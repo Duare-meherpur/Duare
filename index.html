@@ -1897,54 +1897,6 @@ ${c.join(`
 })();
 </script>
 
-<script>
-window.__DUARE_VERSION="2026-12-04-fix5-auth-header";
-(function(){
-  function el(tag, style){var d=document.createElement(tag);d.setAttribute('style',style);return d;}
-  var box = el('div','position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#111;color:#fff;font-size:12px;line-height:1.5;padding:10px;border-radius:10px;font-family:system-ui;box-shadow:0 4px 20px rgba(0,0,0,.4);display:none;');
-  box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;"><b>DUARE Debug • '+window.__DUARE_VERSION+'</b><button id="duare-debug-close" style="background:#333;color:#fff;border:0;padding:4px 10px;border-radius:6px;">X</button></div><div id="duare-debug-body" style="margin-top:6px;white-space:pre-wrap;word-break:break-all;">লোড হচ্ছে...</div><div style="margin-top:8px;display:flex;gap:6px;"><button id="duare-test-read" style="flex:1;background:#ff7a00;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:700;">Supabase Read Test</button><button id="duare-test-save" style="flex:1;background:#0a7a42;color:#fff;border:0;padding:8px;border-radius:6px;font-weight:700;">Supabase Save Test</button></div><div style="margin-top:6px;opacity:.8;">এই বক্সের স্ক্রিনশট পাঠালে আসল Error বোঝা যাবে।</div>';
-  document.body.appendChild(box);
-  document.getElementById('duare-debug-close').onclick=function(){box.style.display='none';};
-  function show(){
-    var info = window.__duareLoadInfo||{};
-    var saveErr = window.__duareLastSaveError||'—';
-    var txt = 'File Version: '+window.__DUARE_VERSION+'\n';
-    txt += 'Supabase Read: '+(info.source||'—')+' | Count: '+(info.readCount!=null?info.readCount:'—')+'\n';
-    if(info.error) txt += 'Read Error: '+info.error+'\n';
-    txt += 'Last Save Error: '+saveErr+'\n';
-    txt += 'PIN Set: '+(window.__duarePin?'YES':'NO')+'\n';
-    txt += 'Time: '+new Date().toLocaleString('bn-BD');
-    document.getElementById('duare-debug-body').textContent = txt;
-  }
-  // Show box when ?debug=1 or when admin panel opens, and update every 2s
-  if(location.search.indexOf('debug=1')!==-1){box.style.display='block';}
-  // Also show a small floating button to open debug
-  var fab = el('button','position:fixed;right:10px;bottom:10px;z-index:99998;background:#111;color:#fff;border:0;padding:8px 12px;border-radius:999px;font-size:12px;');
-  fab.textContent='Debug দেখো';
-  fab.onclick=function(){box.style.display='block';show();};
-  document.body.appendChild(fab);
-  setInterval(function(){if(box.style.display==='block') show();},2000);
-  // Test buttons
-  document.getElementById('duare-test-read').onclick=async function(){
-    var body=document.getElementById('duare-debug-body');
-    body.textContent='Read Test চলছে...';
-    try{
-      var r=await fetch('https://uanmmbsyexjrrddxfbde.supabase.co/rest/v1/site_data?key=eq.catalog&select=key,value',{headers:{apikey:'sb_publishable_g0tFlA-Gljfsp33AhcPrWA_FbiU5fFa',Authorization:'Bearer sb_publishable_g0tFlA-Gljfsp33AhcPrWA_FbiU5fFa'}});
-      var t=await r.text();
-      body.textContent='READ Status: '+r.status+'\nBody (first 500 chars):\n'+t.slice(0,800);
-    }catch(e){ body.textContent='READ Fail: '+(e&&e.message||e); }
-  };
-  document.getElementById('duare-test-save').onclick=async function(){
-    var body=document.getElementById('duare-debug-body');
-    if(!window.__duarePin){body.textContent='আগে Admin PIN দিয়ে ঢুকো, তারপর Save Test চাপো।';return;}
-    body.textContent='Save Test চলছে...';
-    try{
-      var r=await fetch('https://uanmmbsyexjrrddxfbde.supabase.co/rest/v1/rpc/save_catalog',{method:'POST',headers:{apikey:'sb_publishable_g0tFlA-Gljfsp33AhcPrWA_FbiU5fFa',Authorization:'Bearer sb_publishable_g0tFlA-Gljfsp33AhcPrWA_FbiU5fFa','Content-Type':'application/json'},body:JSON.stringify({p_pin:window.__duarePin,p_value:{products:[{id:'test-123',name:'TEST123',category:'চাল',unit:'১ কেজি'}],categories:[],settings:{},updatedAt:new Date().toISOString()}})});
-      var t=await r.text();
-      body.textContent='SAVE Status: '+r.status+'\nBody:\n'+t.slice(0,800)+'\n\nযদি Status 200 আর Body true হয়, তাহলে Save ঠিক আছে।';
-    }catch(e){ body.textContent='SAVE Fail: '+(e&&e.message||e); }
-  };
-})();
-</script>
+<!-- DUARE final clean - 2026-12-04 - auth-header fix kept, debug removed -->
 </body>
 </html>
