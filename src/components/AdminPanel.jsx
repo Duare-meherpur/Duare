@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from '../lib/supabase.js'
+import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
+import { uploadProductImage, deleteProductImage } from '../lib/image.js'
+
+const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
+const STATUS_KEYS = Object.keys(STATUS)
+
+export default function AdminPanel({ settings, onClose, onSaved }) {
+  const [session, setSession] = useState(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
+  const [loggingIn, setLoggingIn] = useState(false)
+  const [tab, setTab] = useState('products')
+  const [msg, setMsg] = useState(null)
+  const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
+  const [orders, setOrders] = useState([])
+  const [orderFilter, setOrderFilter] = useState('all')
+  const [search, setSearch] = useState('')
+  const [editing, setEditing] = useState(null) // product form
+  const [form, setForm] = useState({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' })
+  const [imageFile, setImageFile] = useState(null)
+  const [imageBusy, setImageBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [settingsForm, setSettingsForm] = useState(settings)
+  const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#FFF0D6' })
+  const [newPass, setNewPass] = useState('')
+  const [newPass2, setNewPass2] = useState('')
+  const [soundOn, setSoundOn] = useState(false)
+  const audioRef = useRef(null)
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  const loadAll = async () => {
+    const [pr, ct, od] = await Promise.all([
+      supabase.from('products').select('*').order('sort'),
+      supabase.from('categories').select('*').order('sort'),
+      supabase.from('shop_orders').select('*').order('created_at', { ascending: false }).limit(100),
+    ])
+    if (!pr.error) setProducts(pr.data || [])
+    if (!ct.error) setCategories(ct.data || [])
+    if (!od.error) setOrders(od.data || [])
+  }
+  useEffect(() => { if (session) loadAll() }, [session])
+
+  // Realtime: নতুন অর্ডার এলে তালিকা রিফ্রেশ + (ঐচ্ছিক) আওয়াজ
+  useEffect(() => {
+    if (!session) return
+    const ch = supabase.channel('shop_orders_admin').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shop_orders' }, (payload) => {
+      setOrders((prev) => [payload.new, ...prev])
+      if (soundOn) { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(); o.stop(ctx.currentTime + 0.4) } catch {} }
+      setMsg({ type: 'ok', text: '🔔 নতুন অর্ডার এসেছে: #' + (payload.new.order_no || '') })
+    }).subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [session, soundOn])
+
+  const login = async (e) => {
+    e.preventDefault(); setLoginError(''); setLoggingIn(true)
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    setLoggingIn(false)
+    if (error) setLoginError('লগইন হয়নি: ' + (error.message === 'Invalid login credentials' ? 'ইমেইল বা পাসওয়ার্ড ভুল।' : error.message))
+    else setPassword('')
+  }
+  const logout = async () => { await supabase.auth.signOut(); setSession(null) }
+
+  const saveProduct = async () => {
+    if (!form.name.trim()) { setMsg({ type: 'err', text: 'পণ্যের নাম লিখুন' }); return }
+    setSaving(true); setMsg(null)
+    try {
+      let image_url = form.image_url
+      if (imageFile) {
+        setImageBusy(true)
+        const old = image_url
+        image_url = await uploadProductImage(imageFile, editing?.id || form.name)
+        if (old && old !== image_url) await deleteProductImage(old)
+        setImageBusy(false)
+      }
+      const payload = {
+        name: form.name.trim(), brand: form.brand.trim() || null, category: form.category || categories[0]?.label || 'চাল',
+        unit: form.unit, price: form.price === '' ? null : Number(toEnDigits(form.price)), description: form.description || null,
+        image_url: image_url || null, icon: form.icon, color: form.color,
+        active: true, sort: editing ? editing.sort : (products.length + 1),
+      }
+      let err
+      if (editing) ({ error: err } = await supabase.from('products').update(payload).eq('id', editing.id))
+      else {
+        const id = form.name.trim().toLowerCase().replace(/[^a-z0-9\u0980-\u09FF]+/g, '-').replace(/^-|-$/g, '') || ('p-' + Date.now())
+        const { error } = await supabase.from('products').insert({ id, ...payload })
+        err = error
+      }
+      if (err) throw err
+      setMsg({ type: 'ok', text: editing ? 'পণ্য বদলে গেছে' : 'পণ্য যোগ হয়েছে' })
+      setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null)
+      await loadAll(); onSaved?.()
+    } catch (e) { setMsg({ type: 'err', text: 'সেভ হয়নি: ' + e.message }) }
+    setSaving(false)
+  }
+  const deleteProduct = async (p) => {
+    if (!window.confirm('ডিলিট করবেন? ' + p.name)) return
+    const { error } = await supabase.from('products').delete().eq('id', p.id)
+    if (error) { setMsg({ type: 'err', text: 'ডিলিট হয়নি: ' + error.message }); return }
+    if (p.image_url) await deleteProductImage(p.image_url)
+    setMsg({ type: 'ok', text: 'পণ্য ডিলিট হয়েছে' }); loadAll(); onSaved?.()
+  }
+  const saveSettings = async () => {
+    if (!settingsForm.whatsapp.trim() || !settingsForm.phone.trim()) { setMsg({ type: 'err', text: 'WhatsApp ও ফোন নম্বর দিন' }); return }
+    if (!settingsForm.logoText.trim()) { setMsg({ type: 'err', text: 'লোগোর লেখা দিন' }); return }
+    setSaving(true)
+    const { error } = await supabase.from('app_settings').upsert({ key: 'settings', value: settingsForm }, { onConflict: 'key' })
+    setSaving(false)
+    if (error) setMsg({ type: 'err', text: 'সেভ হয়নি: ' + error.message })
+    else { setMsg({ type: 'ok', text: 'পেজের ডিজাইন সেভ হয়েছে' }); onSaved?.() }
+  }
+  const addCategory = async () => {
+    if (!newCat.label.trim()) { setMsg({ type: 'err', text: 'ক্যাটাগরির নাম লিখুন' }); return }
+    if (categories.some((c) => c.label === newCat.label.trim())) { setMsg({ type: 'err', text: 'এই ক্যাটাগরি আগেই আছে' }); return }
+    const { error } = await supabase.from('categories').insert({ id: newCat.label.trim(), label: newCat.label.trim(), short: newCat.short.trim() || newCat.label.trim(), bg: newCat.bg, sort: categories.length + 1 })
+    if (error) setMsg({ type: 'err', text: 'ক্যাটাগরি যোগ হয়নি: ' + error.message })
+    else { setMsg({ type: 'ok', text: 'ক্যাটাগরি যোগ হয়েছে' }); setNewCat({ label: '', short: '', bg: '#FFF0D6' }); loadAll(); onSaved?.() }
+  }
+  const deleteCategory = async (c) => {
+    if (products.some((p) => p.category === c.label)) { setMsg({ type: 'err', text: 'এই ক্যাটাগরিতে পণ্য আছে — আগে পণ্যগুলো সরান বা অন্য ক্যাটাগরিতে নিন।' }); return }
+    if (!window.confirm('ডিলিট করবেন? ' + c.label)) return
+    const { error } = await supabase.from('categories').delete().eq('id', c.id)
+    if (error) setMsg({ type: 'err', text: 'ডিলিট হয়নি: ' + error.message })
+    else { setMsg({ type: 'ok', text: 'ক্যাটাগরি ডিলিট হয়েছে' }); loadAll(); onSaved?.() }
+  }
+  const changePassword = async () => {
+    if (newPass.length < 6) { setMsg({ type: 'err', text: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' }); return }
+    if (newPass !== newPass2) { setMsg({ type: 'err', text: 'দুইবার একই পাসওয়ার্ড দিন' }); return }
+    const { error } = await supabase.auth.updateUser({ password: newPass })
+    if (error) setMsg({ type: 'err', text: 'পাসওয়ার্ড বদলানো যায়নি: ' + error.message })
+    else { setMsg({ type: 'ok', text: 'পাসওয়ার্ড বদলে গেছে!' }); setNewPass(''); setNewPass2('') }
+  }
+  const setOrderStatus = async (o, status) => {
+    const { error } = await supabase.from('shop_orders').update({ status }).eq('id', o.id)
+    if (error) setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি: ' + error.message })
+    else { setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, status } : x)); setMsg({ type: 'ok', text: 'স্ট্যাটাস বদলে গেছে' }) }
+  }
+  const notifyCustomer = (o) => {
+    const phone = cleanPhone(o.phone)
+    const wa = phone.startsWith('+880') ? phone.slice(1) : phone.startsWith('880') ? phone : phone.startsWith('0') ? '880' + phone.slice(1) : phone
+    const text = `আসসালামু আলাইকুম, DUARE থেকে বলছি। আপনার অর্ডার #${o.order_no} (${STATUS[o.status] || o.status}) — ${o.items?.map((i) => i.name + ' × ' + toBnDigits(i.qty)).join(', ') || ''}। আমরা শীঘ্রই যোগাযোগ করছি।`
+    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank')
+  }
+
+  if (!session) {
+    return <div className="admin"><h1>DUARE — অ্যাডমিন লগইন</h1><p className="note">ইমেইল + পাসওয়ার্ড দিয়ে লগইন করুন। সাইন-আপ বন্ধ আছে।</p>
+      <form onSubmit={login}><div className="field"><label>ইমেইল</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" /></div>
+      <div className="field"><label>পাসওয়ার্ড</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="পাসওয়ার্ড" /></div>
+      {loginError && <div className="msg err">{loginError}</div>}
+      <button className="btn btn-navy btn-block" style={{ marginTop: 14 }} disabled={loggingIn}>{loggingIn ? 'লগইন হচ্ছে...' : 'লগইন'}</button></form>
+      <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={onClose}>← হোমে ফিরুন</button></div>
+  }
+
+  const filteredOrders = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter)
+  const filteredProducts = products.filter((p) => !search || p.name.includes(search) || (p.brand || '').includes(search))
+
+  return <div className="admin">
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
+    <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
+    <div className="tabs">
+      <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
+      <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি + সেটিংস</button>
+      <button className={`tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>অর্ডার ({toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন)</button>
+      <button className={`tab ${tab === 'password' ? 'active' : ''}`} onClick={() => setTab('password')}>পাসওয়ার্ড</button>
+    </div>
+    {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+
+    {tab === 'products' && <>
+      <div className="field"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
+      <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
+      <div className="admin-card"><h3>{editing ? 'পণ্য এডিট' : 'পণ্য যোগ করুন'}</h3>
+        <div className="field"><label>পণ্যের নাম</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: মিনিকেট চাল" /></div>
+        <div className="row"><div className="field"><label>ব্র্যান্ড (ঐচ্ছিক)</label><input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="যেমন: প্রাণ, রাঁধুনী, তীর" /></div>
+        <div className="field"><label>দাম (টাকা, ঐচ্ছিক)</label><input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ১২০" inputMode="numeric" /></div></div>
+        <div className="row"><div className="field"><label>ক্যাটাগরি</label><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((c) => <option key={c.id} value={c.label}>{c.label}</option>)}</select></div>
+        <div className="field"><label>ইউনিট</label><select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>{['১ কেজি', '৫০০ গ্রাম', '২৫০ গ্রাম', '১০০ গ্রাম', '১ লিটার', '১ প্যাকেট', '১টি', '১ ডজন'].map((u) => <option key={u}>{u}</option>)}</select></div></div>
+        <div className="field"><label>পণ্যের বিবরণ (ঐচ্ছিক)</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="এই পণ্য সম্পর্কে কয়েক লাইন লিখুন" /></div>
+        <div className="field"><label>পণ্যের ছবি (ঐচ্ছিক)</label>
+          {form.image_url && <div><img src={form.image_url} alt="" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 12 }} /><button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={async () => { await deleteProductImage(form.image_url); setForm({ ...form, image_url: '' }) }}>ছবি মুছুন</button></div>}
+          <input type="file" accept="image/*" style={{ marginTop: 8 }} onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
+          <p className="note">ছবি স্বয়ংক্রিয়ভাবে সর্বোচ্চ ৪০০px, WebP ~৭৫% করা হবে।</p>
+          {imageFile && <p className="note">বেছে নেওয়া: {imageFile.name} — সেভ করলে আপলোড হবে।</p>}
+        </div>
+        <div className="row"><button className="btn btn-orange" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null) }}>বাতিল</button>}</div>
+      </div>
+      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><h3>{p.name}</h3><p className="note">{p.category} · {p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p><div className="row"><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, price: p.price != null ? String(p.price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#FFF0D6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
+    </>}
+
+    {tab === 'settings' && <>
+      <div className="admin-card"><h3>ক্যাটাগরি</h3>
+        {categories.map((c) => <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #F5E8C8' }}><span>{c.label} ({c.short})</span><button className="btn btn-ghost" onClick={() => deleteCategory(c)}>ডিলিট</button></div>)}
+        <div className="field"><label>নতুন ক্যাটাগরি</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
+        <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
+        <button className="btn btn-navy" style={{ marginTop: 10 }} onClick={addCategory}>ক্যাটাগরি যোগ করুন</button>
+      </div>
+      <div className="admin-card"><h3>পেজ ডিজাইন</h3>
+        <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
+        <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
+        <div className="row"><div className="field"><label>WhatsApp নম্বর</label><input value={settingsForm.whatsapp} onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })} /></div><div className="field"><label>ফোন নম্বর</label><input value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} /></div></div>
+        <div className="row"><div className="field"><label>লোগোর লেখা</label><input value={settingsForm.logoText} onChange={(e) => setSettingsForm({ ...settingsForm, logoText: e.target.value })} /></div><div className="field"><label>নিচের লেখা (ফুটার)</label><input value={settingsForm.footerText} onChange={(e) => setSettingsForm({ ...settingsForm, footerText: e.target.value })} /></div></div>
+        <div className="field"><label>ডেলিভারি চার্জ লেখা</label><input value={settingsForm.delivery} onChange={(e) => setSettingsForm({ ...settingsForm, delivery: e.target.value })} /></div>
+        <h3 style={{ marginTop: 14 }}>কোন অংশ দেখাবে</h3>
+        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক'], ['showPrice', 'পণ্যের দাম দেখান']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
+        <button className="btn btn-orange" style={{ marginTop: 12 }} disabled={saving} onClick={saveSettings}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>
+      </div>
+    </>}
+
+    {tab === 'orders' && <>
+      <div className="tabs"><button className={`tab ${orderFilter === 'all' ? 'active' : ''}`} onClick={() => setOrderFilter('all')}>সব</button>{STATUS_KEYS.map((k) => <button key={k} className={`tab ${orderFilter === k ? 'active' : ''}`} onClick={() => setOrderFilter(k)}>{STATUS[k]}</button>)}</div>
+      <label className="toggle"><span>🔔 নতুন অর্ডারে আওয়াজ</span><input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.target.checked)} /></label>
+      {filteredOrders.length === 0 && <div className="empty" style={{ marginTop: 12 }}>এই ফিল্টারে কোনো অর্ডার নেই।</div>}
+      {filteredOrders.map((o) => <div className="order-card" key={o.id}>
+        <h4>অর্ডার #{o.order_no} · <span className="status">{STATUS[o.status] || o.status}</span></h4>
+        <p className="note">{new Date(o.created_at).toLocaleString('bn-BD')} · {o.name}</p>
+        <p>📞 <a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · 📍 {o.address}</p>
+        {o.note && <p className="note">মন্তব্য: {o.note}</p>}
+        <div>{(o.items || []).map((i, idx) => <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>)}</div>
+        <div className="row" style={{ marginTop: 10 }}>{STATUS_KEYS.map((k) => <button key={k} className="btn btn-ghost" style={{ flex: '1 1 30%' }} onClick={() => setOrderStatus(o, k)}>{STATUS[k]}</button>)}</div>
+        <div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a><button className="btn btn-green" style={{ flex: 1 }} onClick={() => notifyCustomer(o)}>💬 WhatsApp-এ জানান</button></div>
+      </div>)}
+    </>}
+
+    {tab === 'password' && <div className="admin-card"><h3>পাসওয়ার্ড বদলান</h3>
+      <div className="field"><label>নতুন পাসওয়ার্ড</label><input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="কমপক্ষে ৬ অক্ষর" /></div>
+      <div className="field"><label>আবার নতুন পাসওয়ার্ড</label><input type="password" value={newPass2} onChange={(e) => setNewPass2(e.target.value)} /></div>
+      <button className="btn btn-navy" style={{ marginTop: 12 }} onClick={changePassword}>পাসওয়ার্ড সেভ করুন</button></div>}
+  </div>
+}
