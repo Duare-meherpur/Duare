@@ -13,6 +13,12 @@ const DEFAULT_SETTINGS = {
   detailPage: true, quickAdd: true, showPrice: false,
 }
 const POPULAR_IDS = ['miniket', 'mosur', 'soybean', 'holud', 'lpg-12', 'farm-dim']
+const VENDORS = [
+  { id: 'grocery', name: 'মুদি দোকান', desc: 'চাল, ডাল, তেল ও নিত্য প্রয়োজনীয়', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_grocery.png', bg: '#FFF0D6' },
+  { id: 'medicine', name: 'ঔষধ', desc: 'প্রেসক্রিপশন দিয়ে অর্ডার করুন', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_medicine.png', bg: '#E6F7EE' },
+  { id: 'bakery', name: 'বেকারি', desc: 'কেক, বিস্কুট ও নাস্তা', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_bakery.png', bg: '#FFEEDD' },
+  { id: 'restaurant', name: 'রেস্টুরেন্ট', desc: 'গরম খাবার হোম ডেলিভারি', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_restaurant.png', bg: '#FFE9E9' },
+]
 const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪' }
 const iconFor = (p) => ICONS[p.icon] || '🛒'
 
@@ -182,7 +188,24 @@ export default function App() {
           </div>
         </section>
       )}
-
+      {/* দোকান বেছে নিন */}
+      <section className="section">
+        <h2>দোকান বেছে নিন</h2>
+        <div className="cat-grid">
+          {VENDORS.map((v) => (
+            <button key={v.id} className="cat-item" onClick={() => {
+              if (v.id === 'grocery') { setActiveCat('সব'); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+              else { window.open(waLink(`আসসালামু আলাইকুম, ${v.name} থেকে অর্ডার করতে চাই।`), '_blank') }
+            }}>
+              <span className="cat-icon" style={{ background: v.bg, height: 64, width: 64 }}>
+                <img src={v.img} alt={v.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              </span>
+              <span>{v.name}</span>
+              <small style={{ fontSize: 11, color: '#7A6F5E' }}>{v.desc}</small>
+            </button>
+          ))}
+        </div>
+      </section>
       {settings.showSearch && (
         <div className="section"><div className="search-box"><span>🔍</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="সব পণ্যে খুঁজুন... (নাম, ব্র্যান্ড, ক্যাটাগরি)" aria-label="পণ্য খুঁজুন" />{query && <button onClick={() => setQuery('')} aria-label="খোঁজ মুছুন">✕</button>}</div></div>
       )}
