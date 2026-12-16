@@ -23,6 +23,7 @@ const VENDORS = [
 const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪' }
 const iconFor = (p) => ICONS[p.icon] || '🛒'
 const KG_OPTIONS = [1, 2, 3, 5, 10, 25]
+const IMO_NUMBER = '01340-848175' // imo নম্বর আলাদা হলে এখানে বদলান
 
 function ProductImage({ p, eager = false }) {
   if (p.image_url) {
@@ -76,6 +77,8 @@ export default function App() {
   const [activeCat, setActiveCat] = useState('সব')
   const [selected, setSelected] = useState(null)
   const [cartOpen, setCartOpen] = useState(false)
+  const [medOpen, setMedOpen] = useState(false)
+  const [imoCopied, setImoCopied] = useState(false)
   const [customer, setCustomer] = useState(() => loadCustomer())
   const [formErrors, setFormErrors] = useState({})
   const [placing, setPlacing] = useState(false)
@@ -225,7 +228,7 @@ export default function App() {
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
   const browsing = activeCat !== 'সব' || query !== ''
-  const sheetOpen = cartOpen || !!orderResult
+  const sheetOpen = cartOpen || !!orderResult || medOpen
   const depth = (browsing ? 1 : 0) + (selected ? 1 : 0) + (sheetOpen ? 1 : 0)
   const layersRef = useRef({})
   layersRef.current = { browsing, selected: !!selected, sheetOpen, depth, adminMode }
@@ -252,7 +255,7 @@ export default function App() {
       const now = layersRef.current
       let extra = now.depth - (e.state?.duare || 0)
       if (extra <= 0) { syncHistory(); return }
-      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); extra-- }
+      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); extra-- }
       if (extra > 0 && now.selected) { setSelected(null); extra-- }
       if (extra > 0 && now.browsing) { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0 }) }
     }
@@ -308,6 +311,7 @@ export default function App() {
           {VENDORS.map((v) => (
             <button key={v.id} type="button" className="vendor-card" onClick={() => {
               if (v.id === 'grocery') { setActiveCat('সব'); scrollToId('all-products') }
+              else if (v.id === 'medicine') { setImoCopied(false); setMedOpen(true) }
               else { window.open(waLink(`আসসালামু আলাইকুম, ${v.name} থেকে অর্ডার করতে চাই।`), '_blank') }
             }}>
               <span className="vendor-img" style={{ background: v.bg }}>
@@ -391,6 +395,25 @@ export default function App() {
         <button type="button" onClick={() => setCartOpen(true)}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
+
+      {/* ওষুধ অর্ডারের নিয়ম */}
+      {medOpen && (
+        <div className="overlay" onClick={() => setMedOpen(false)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-head"><h2>ওষুধ অর্ডার করবেন যেভাবে</h2><button className="close-btn" onClick={() => setMedOpen(false)} aria-label="বন্ধ করুন">✕</button></div>
+          <ol style={{ paddingLeft: 22, lineHeight: 1.7, fontSize: 15 }}>
+            <li><b>প্রেসক্রিপশনের ছবি</b> পরিষ্কার করে তুলুন।</li>
+            <li>WhatsApp বা imo-তে ছবি, আপনার <b>নাম, ফোন ও ঠিকানা</b> পাঠান।</li>
+            <li>ফার্মেসি প্রেসক্রিপশন যাচাই করবে, তারপর আমরা <b>দাম</b> জানাব।</li>
+            <li>আপনি রাজি হলে রসিদসহ ওষুধ পৌঁছে দেব।</li>
+          </ol>
+          <div className="order-summary" style={{ display: 'block', lineHeight: 1.6 }}>প্রেসক্রিপশনের ওষুধ ও অ্যান্টিবায়োটিক প্রেসক্রিপশন ছাড়া দেওয়া হয় না। ডেলিভারি চার্জ {settings.delivery}।</div>
+          <a className="btn btn-green btn-block" style={{ marginTop: 14 }} href={waLink('আসসালামু আলাইকুম, ওষুধ অর্ডার করতে চাই। প্রেসক্রিপশনের ছবি পাঠাচ্ছি।\nনাম: \nফোন: \nঠিকানা: ')}>WhatsApp-এ ছবি পাঠান</a>
+          <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={async () => { try { await navigator.clipboard.writeText(cleanPhone(IMO_NUMBER)); setImoCopied(true) } catch {} }}>{imoCopied ? '✅ নম্বর কপি হয়েছে' : 'imo নম্বর কপি করুন'}</button>
+          <p className="note" style={{ textAlign: 'center', marginTop: 6 }}>imo নম্বর: <b style={{ userSelect: 'all' }}>{IMO_NUMBER}</b> · imo খুলে এই নম্বরে ছবি পাঠান</p>
+          <a className="btn btn-ghost btn-block" style={{ marginTop: 8 }} href={`tel:${cleanPhone(settings.phone)}`}>📞 বুঝতে সমস্যা? কল করুন</a>
+          <p className="note" style={{ textAlign: 'center', marginTop: 10 }}>আপনার প্রেসক্রিপশন শুধু এই অর্ডারের কাজে ব্যবহার হবে।</p>
+        </div></div>
+      )}
 
       {/* পণ্যের বিবরণ */}
       {selected && (
