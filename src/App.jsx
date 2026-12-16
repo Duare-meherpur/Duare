@@ -406,7 +406,6 @@ export default function App() {
             <li>ফার্মেসি প্রেসক্রিপশন যাচাই করবে, তারপর আমরা <b>দাম</b> জানাব।</li>
             <li>আপনি রাজি হলে রসিদসহ ওষুধ পৌঁছে দেব।</li>
           </ol>
-          <div className="order-summary" style={{ display: 'block', lineHeight: 1.6 }}>প্রেসক্রিপশনের ওষুধ ও অ্যান্টিবায়োটিক প্রেসক্রিপশন ছাড়া দেওয়া হয় না। ডেলিভারি চার্জ {settings.delivery}।</div>
           <a className="btn btn-green btn-block" style={{ marginTop: 14 }} href={waLink('আসসালামু আলাইকুম, ওষুধ অর্ডার করতে চাই। প্রেসক্রিপশনের ছবি পাঠাচ্ছি।\nনাম: \nফোন: \nঠিকানা: ')}>WhatsApp-এ ছবি পাঠান</a>
           <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={async () => { try { await navigator.clipboard.writeText(cleanPhone(IMO_NUMBER)); setImoCopied(true) } catch {} }}>{imoCopied ? '✅ নম্বর কপি হয়েছে' : 'imo নম্বর কপি করুন'}</button>
           <p className="note" style={{ textAlign: 'center', marginTop: 6 }}>imo নম্বর: <b style={{ userSelect: 'all' }}>{IMO_NUMBER}</b> · imo খুলে এই নম্বরে ছবি পাঠান</p>
