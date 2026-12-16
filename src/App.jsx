@@ -139,7 +139,7 @@ export default function App() {
     else if (tapRef.current.count >= 7) setTapHint('আর ' + toBnDigits(10 - tapRef.current.count) + ' বার ট্যাপ করুন')
   }
 
-  const cartCount = cart.reduce((s, i) => s + i.qty, 0)
+  const cartCount = cart.length
   const cartTotal = cart.reduce((s, i) => s + (Number(i.price) || 0) * i.qty, 0)
   const hasAnyPrice = cart.some((i) => i.price != null && i.price !== '')
 
@@ -170,7 +170,7 @@ export default function App() {
   const waLink = (text) => `https://wa.me/${waPhone(settings)}?text=${encodeURIComponent(text)}`
   const buildWaText = (orderNo, items, cust) => {
     const lines = items.map((i) => `• ${i.name} — ${toBnDigits(i.qty)} × ${i.unit}`).join('\n')
-    return `DUARE অর্ডার${orderNo ? ' #' + orderNo : ''}\n\n${lines}\n\nমোট আইটেম: ${toBnDigits(items.reduce((s, i) => s + i.qty, 0))}\nনাম: ${cust.name}\nফোন: ${cust.phone}\nঠিকানা: ${cust.address}${cust.note ? '\nমন্তব্য: ' + cust.note : ''}\n\nদয়া করে মোট খরচ জানাবেন।`
+    return `DUARE অর্ডার${orderNo ? ' #' + orderNo : ''}\n\n${lines}\n\nমোট আইটেম: ${toBnDigits(items.length)}টি\nনাম: ${cust.name}\nফোন: ${cust.phone}\nঠিকানা: ${cust.address}${cust.note ? '\nমন্তব্য: ' + cust.note : ''}\n\nদয়া করে মোট খরচ জানাবেন।`
   }
 
   const validateForm = () => {
@@ -222,6 +222,45 @@ export default function App() {
   const goHome = () => { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const goCategory = () => scrollToId('categories')
   const openCategory = (label) => { setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
+
+  // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
+  const browsing = activeCat !== 'সব' || query !== ''
+  const sheetOpen = cartOpen || !!orderResult
+  const depth = (browsing ? 1 : 0) + (selected ? 1 : 0) + (sheetOpen ? 1 : 0)
+  const layersRef = useRef({})
+  layersRef.current = { browsing, selected: !!selected, sheetOpen, depth, adminMode }
+  const goingBackRef = useRef(false)
+
+  const syncHistory = () => {
+    const { depth, adminMode } = layersRef.current
+    if (adminMode || goingBackRef.current) return
+    const current = window.history.state?.duare || 0
+    if (depth > current) {
+      for (let n = current + 1; n <= depth; n++) window.history.pushState({ duare: n }, '')
+    } else if (depth < current) {
+      goingBackRef.current = true
+      window.history.go(depth - current)
+    }
+  }
+
+  useEffect(() => {
+    window.history.scrollRestoration = 'manual'
+    window.history.replaceState({ duare: 0 }, '')
+    const onPop = (e) => {
+      if (goingBackRef.current) { goingBackRef.current = false; syncHistory(); return }
+      if (window.location.hash === '#/admin') return
+      const now = layersRef.current
+      let extra = now.depth - (e.state?.duare || 0)
+      if (extra <= 0) { syncHistory(); return }
+      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); extra-- }
+      if (extra > 0 && now.selected) { setSelected(null); extra-- }
+      if (extra > 0 && now.browsing) { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0 }) }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  useEffect(() => { syncHistory() }, [depth, adminMode])
 
   if (adminMode) {
     return <AdminPanel settings={settings} onClose={() => { setAdminMode(false); window.location.hash = ''; loadCatalog() }} onSaved={loadCatalog} />
@@ -327,7 +366,7 @@ export default function App() {
           <h2>আগের অর্ডার</h2>
           <button className="btn btn-ghost btn-block" onClick={() => setShowPast(!showPast)}>{showPast ? 'লুকান' : 'আগের অর্ডার দেখুন'}</button>
           {showPast && pastOrders.slice(0, 5).map((o, i) => (
-            <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.reduce((s, x) => s + x.qty, 0))}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button></div></div>
+            <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.length)}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button></div></div>
           ))}
         </section>
       )}
