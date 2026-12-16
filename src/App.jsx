@@ -4,6 +4,7 @@ import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidB
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
 import AdminPanel from './components/AdminPanel.jsx'
 import './index.css'
+
 const DEFAULT_SETTINGS = {
   whatsapp: '01340-848175', phone: '01998-179885', delivery: '১০-৩০ টাকা',
   heroTitle: 'নিত্যপ্রয়োজনীয় সবকিছু,\nএক ফোনেই', heroSubtitle: '',
@@ -22,12 +23,14 @@ const VENDORS = [
 const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪' }
 const iconFor = (p) => ICONS[p.icon] || '🛒'
 const KG_OPTIONS = [1, 2, 3, 5, 10, 25]
+
 function ProductImage({ p, eager = false }) {
   if (p.image_url) {
     return <img src={p.image_url} alt={p.name} loading={eager ? 'eager' : 'lazy'} decoding="async" width="400" height="300" onError={(e) => { e.currentTarget.style.display = 'none' }} />
   }
   return <span className="icon-fallback" aria-hidden>{iconFor(p)}</span>
 }
+
 function ProductCard({ p, settings, qty, onAdd, onSetQty, onOpen, eager = false }) {
   const isKg = /কেজি|kg/i.test(p.unit || '')
   return (
@@ -61,20 +64,7 @@ function ProductCard({ p, settings, qty, onAdd, onSetQty, onOpen, eager = false 
     </article>
   )
 }
-function parseHash(hash) {
-  const h = hash || window.location.hash || ''
-  if (h === '#/admin' || h === '#/admin/') return { type: 'admin' }
-  if (h === '#/cart' || h === '#/cart/') return { type: 'cart' }
-  if (h.startsWith('#/product/')) {
-    const id = decodeURIComponent(h.slice('#/product/'.length))
-    if (id) return { type: 'product', id }
-  }
-  if (h.startsWith('#/category/')) {
-    const label = decodeURIComponent(h.slice('#/category/'.length))
-    if (label) return { type: 'category', label }
-  }
-  return { type: 'home' }
-}
+
 export default function App() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -97,11 +87,7 @@ export default function App() {
   const [tapHint, setTapHint] = useState('')
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [isInstalled, setIsInstalled] = useState(false)
-  const productsRef = useRef([])
-  const pendingProductRef = useRef(null)
-  const prevRouteRef = useRef(null)
-  const applyRouteRef = useRef(null)
-  useEffect(() => { productsRef.current = products }, [products])
+
   const loadCatalog = async () => {
     setLoading(true); setLoadError('')
     const [pr, ct, st] = await Promise.all([
@@ -116,126 +102,12 @@ export default function App() {
     setCategories(ct.data || [])
     if (st.data?.value) setSettings({ ...DEFAULT_SETTINGS, ...st.data.value })
     setLoading(false)
-    if (pendingProductRef.current) {
-      const found = (pr.data || []).find((x) => String(x.id) === String(pendingProductRef.current))
-      if (found) setSelected(found)
-      pendingProductRef.current = null
-    }
   }
-  const scrollToId = (id) => {
-    const el = document.getElementById(id)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-  const applyRoute = (route) => {
-    const prev = prevRouteRef.current
-    prevRouteRef.current = route
-    if (route.type === 'admin') { setAdminMode(true); return }
-    if (prev && prev.type === 'admin') {
-      setAdminMode(false)
-      setTimeout(() => { loadCatalog() }, 60)
-    } else {
-      setAdminMode(false)
-    }
-    if (route.type === 'cart') { setCartOpen(true); return }
-    if (prev && prev.type === 'cart') { setOrderResult(null) }
-    setCartOpen(false)
-    if (route.type === 'product') {
-      const found = productsRef.current.find((x) => String(x.id) === String(route.id))
-      if (found) { setSelected(found); pendingProductRef.current = null }
-      else if (productsRef.current.length > 0) { setSelected(null); pendingProductRef.current = null }
-      else { pendingProductRef.current = String(route.id) }
-      return
-    }
-    setSelected(null)
-    if (route.type === 'category') {
-      setActiveCat(route.label); setQuery('')
-      if (!prev || prev.type !== 'cart') {
-        setTimeout(() => { scrollToId('all-products') }, 90)
-      }
-      return
-    }
-    setActiveCat('সব'); setQuery('')
-    if (prev && (prev.type === 'category' || prev.type === 'product' || prev.type === 'admin')) {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
-  }
-  const goHome = () => {
-    const cur = parseHash(window.location.hash)
-    if (cur.type === 'category' || cur.type === 'product') { window.history.back(); return }
-    setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-  const goCategory = () => scrollToId('categories')
-  const openCategory = (label) => {
-    const cur = parseHash(window.location.hash)
-    if (label === 'সব') {
-      if (cur.type === 'category' || cur.type === 'product') { window.history.back(); return }
-      setActiveCat('সব'); return
-    }
-    if (cur.type === 'category' && cur.label === label) { window.history.back(); return }
-    if (cur.type === 'category' || cur.type === 'product') {
-      const nh = '#/category/' + encodeURIComponent(label)
-      try { window.history.replaceState(null, '', nh) } catch {}
-      if (applyRouteRef.current) applyRouteRef.current({ type: 'category', label })
-      else applyRoute({ type: 'category', label })
-      return
-    }
-    if (cur.type === 'cart' || cur.type === 'admin') return
-    window.location.hash = '#/category/' + encodeURIComponent(label)
-  }
-  const openProduct = (p) => {
-    if (!p || !settings.detailPage) return
-    const cur = parseHash(window.location.hash)
-    if (cur.type === 'product' && String(cur.id) === String(p.id)) return
-    if (cur.type === 'category' || cur.type === 'product') {
-      const nh = '#/product/' + encodeURIComponent(String(p.id))
-      try { window.history.replaceState(null, '', nh) } catch {}
-      if (applyRouteRef.current) applyRouteRef.current({ type: 'product', id: String(p.id) })
-      else applyRoute({ type: 'product', id: String(p.id) })
-      return
-    }
-    if (cur.type === 'cart' || cur.type === 'admin') return
-    window.location.hash = '#/product/' + encodeURIComponent(String(p.id))
-  }
-  const openCart = () => {
-    const cur = parseHash(window.location.hash)
-    if (cur.type === 'cart') { setCartOpen(true); return }
-    if (cur.type === 'admin') return
-    window.location.hash = '#/cart'
-  }
-  const closeCart = () => {
-    const cur = parseHash(window.location.hash)
-    if (cur.type === 'cart') { window.history.back(); return }
-    setCartOpen(false); setOrderResult(null)
-  }
-  const closeProduct = () => {
-    const cur = parseHash(window.location.hash)
-    if (cur.type === 'product') { window.history.back(); return }
-    setSelected(null)
-  }
-  useEffect(() => { applyRouteRef.current = applyRoute })
-  useEffect(() => {
-    const onHash = () => {
-      const r = parseHash(window.location.hash)
-      if (applyRouteRef.current) applyRouteRef.current(r)
-      else applyRoute(r)
-    }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [])
-  useEffect(() => {
-    const initialHash = window.location.hash
-    const r = parseHash(initialHash)
-    if (r.type !== 'home') {
-      try {
-        window.history.replaceState(null, '', '#/')
-        window.history.pushState(null, '', initialHash)
-      } catch {}
-    }
-    applyRoute(r)
-  }, [])
   useEffect(() => { loadCatalog() }, [])
   useEffect(() => { saveCart(cart) }, [cart])
   useEffect(() => { saveCustomer(customer) }, [customer])
+
+  // PWA: service worker register + install prompt
   useEffect(() => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {})
@@ -250,12 +122,14 @@ export default function App() {
       window.removeEventListener('appinstalled', onInstalled)
     }
   }, [])
+
   const handleInstall = async () => {
     if (!deferredPrompt) return
     deferredPrompt.prompt()
     try { await deferredPrompt.userChoice } catch {}
     setDeferredPrompt(null)
   }
+
   const onLogoTap = () => {
     const now = Date.now()
     if (now - tapRef.current.last > 2000) tapRef.current.count = 0
@@ -264,21 +138,24 @@ export default function App() {
     if (tapRef.current.count >= 10) { tapRef.current.count = 0; setAdminMode(true); window.location.hash = '#/admin' }
     else if (tapRef.current.count >= 7) setTapHint('আর ' + toBnDigits(10 - tapRef.current.count) + ' বার ট্যাপ করুন')
   }
-  const cartCount = cart.length
-  const cartQtyTotal = cart.reduce((s, i) => s + i.qty, 0)
+
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0)
   const cartTotal = cart.reduce((s, i) => s + (Number(i.price) || 0) * i.qty, 0)
   const hasAnyPrice = cart.some((i) => i.price != null && i.price !== '')
+
   const filtered = useMemo(() => {
     let list = products
     if (activeCat !== 'সব') list = list.filter((p) => p.category === activeCat)
     if (query.trim()) list = list.filter((p) => matchesSearch(p, query))
     return list
   }, [products, activeCat, query])
+
   const popular = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]))
     const list = POPULAR_IDS.map((id) => byId.get(id)).filter(Boolean)
     return list.length ? list : products.slice(0, 6)
   }, [products])
+
   const qtyOf = (id) => cart.find((i) => i.id === id)?.qty || 0
   const setQty = (p, qty) => {
     setCart((prev) => {
@@ -289,12 +166,13 @@ export default function App() {
     })
   }
   const addOne = (p) => setQty(p, qtyOf(p.id) + 1)
+
   const waLink = (text) => `https://wa.me/${waPhone(settings)}?text=${encodeURIComponent(text)}`
   const buildWaText = (orderNo, items, cust) => {
     const lines = items.map((i) => `• ${i.name} — ${toBnDigits(i.qty)} × ${i.unit}`).join('\n')
-    const qtyTotal = items.reduce((s, i) => s + i.qty, 0)
-    return `DUARE অর্ডার${orderNo ? ' #' + orderNo : ''}\n\n${lines}\n\nমোট আইটেম: ${toBnDigits(items.length)}টি\nমোট পরিমাণ: ${toBnDigits(qtyTotal)}টি\nনাম: ${cust.name}\nফোন: ${cust.phone}\nঠিকানা: ${cust.address}${cust.note ? '\nমন্তব্য: ' + cust.note : ''}\n\nদয়া করে মোট খরচ জানাবেন।`
+    return `DUARE অর্ডার${orderNo ? ' #' + orderNo : ''}\n\n${lines}\n\nমোট আইটেম: ${toBnDigits(items.reduce((s, i) => s + i.qty, 0))}\nনাম: ${cust.name}\nফোন: ${cust.phone}\nঠিকানা: ${cust.address}${cust.note ? '\nমন্তব্য: ' + cust.note : ''}\n\nদয়া করে মোট খরচ জানাবেন।`
   }
+
   const validateForm = () => {
     const errs = {}
     if (!customer.name.trim()) errs.name = 'নাম দিন'
@@ -304,6 +182,7 @@ export default function App() {
     setFormErrors(errs)
     return Object.keys(errs).length === 0
   }
+
   const placeOrder = async () => {
     if (!cart.length) return
     if (!validateForm()) return
@@ -328,15 +207,24 @@ export default function App() {
       setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
     } finally { setPlacing(false) }
   }
+
   const reorder = (past) => {
     setCart(past.items.map((i) => ({ ...i, qty: i.qty })))
     if (past.customer) setCustomer({ ...past.customer })
-    setShowPast(false)
-    openCart()
+    setCartOpen(true); setShowPast(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  const scrollToId = (id) => {
+    const el = document.getElementById(id)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const goHome = () => { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const goCategory = () => scrollToId('categories')
+  const openCategory = (label) => { setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
+
   if (adminMode) {
-    return <AdminPanel settings={settings} onClose={() => { setAdminMode(false); if (window.location.hash === '#/admin') window.history.back(); else window.location.hash = ''; loadCatalog() }} onSaved={loadCatalog} />
+    return <AdminPanel settings={settings} onClose={() => { setAdminMode(false); window.location.hash = ''; loadCatalog() }} onSaved={loadCatalog} />
   }
   if (loading) {
     return <div className="app"><div className="section"><div className="empty">পণ্য লোড হচ্ছে…</div></div></div>
@@ -344,8 +232,10 @@ export default function App() {
   if (loadError) {
     return <div className="app"><div className="section"><div className="msg err">{loadError}</div><button className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={loadCatalog}>আবার চেষ্টা করুন</button></div></div>
   }
+
   return (
     <div className={`app ${cartCount > 0 ? 'has-cart' : ''}`}>
+      {/* 1. সাদা sticky header */}
       <header className="topbar">
         <button type="button" className="logo" onClick={onLogoTap} aria-label="DUARE হোম">
           <span className="logo-icon" aria-hidden>🏠</span>
@@ -353,32 +243,45 @@ export default function App() {
         </button>
         <div className="top-actions">
           <a className="icon-btn call-btn" aria-label="কল করুন" href={`tel:${cleanPhone(settings.phone)}`}>📞</a>
-          <button className="icon-btn cart-btn" onClick={openCart} aria-label="কার্ট খুলুন">🛒<b>{toBnDigits(cartCount)}</b></button>
+          <button className="icon-btn cart-btn" onClick={() => setCartOpen(true)} aria-label="কার্ট খুলুন">🛒<b>{toBnDigits(cartCount)}</b></button>
         </div>
       </header>
       {tapHint && <div style={{ textAlign: 'center', fontSize: 12, color: '#7A6F5E' }}>{tapHint}</div>}
+
+      {/* 2. হালকা কমলা স্ট্রিপ */}
       <div className="delivery-strip"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
+
+      {/* অ্যাপ ইনস্টল - শুধু ইনস্টল সম্ভব হলে */}
       {!isInstalled && deferredPrompt && (
         <div className="section" style={{ paddingBottom: 0 }}>
           <button type="button" className="install-btn" onClick={handleInstall}>⬇️ অ্যাপ ইনস্টল করুন</button>
         </div>
       )}
+
+      {/* 3. সার্চ বার */}
       {settings.showSearch && (
         <div className="section"><div className="search-box"><span>🔍</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="সব পণ্যে খুঁজুন... (নাম, ব্র্যান্ড, ক্যাটাগরি)" aria-label="পণ্য খুঁজুন" />{query && <button onClick={() => setQuery('')} aria-label="খোঁজ মুছুন">✕</button>}</div></div>
       )}
+
+      {/* 4. ২×২ বড় Vendor কার্ড */}
       <section className="section" id="vendors">
         <div className="vendor-grid">
           {VENDORS.map((v) => (
             <button key={v.id} type="button" className="vendor-card" onClick={() => {
-              if (v.id === 'grocery') { goHome(); setTimeout(() => scrollToId('all-products'), 120) }
+              if (v.id === 'grocery') { setActiveCat('সব'); scrollToId('all-products') }
               else { window.open(waLink(`আসসালামু আলাইকুম, ${v.name} থেকে অর্ডার করতে চাই।`), '_blank') }
             }}>
-              <span className="vendor-img" style={{ background: v.bg }}><img src={v.img} alt={v.name} loading="lazy" decoding="async" /></span>
-              <strong>{v.name}</strong><small>{v.desc}</small>
+              <span className="vendor-img" style={{ background: v.bg }}>
+                <img src={v.img} alt={v.name} loading="lazy" decoding="async" />
+              </span>
+              <strong>{v.name}</strong>
+              <small>{v.desc}</small>
             </button>
           ))}
         </div>
       </section>
+
+      {/* 5. ক্যাটাগরি গ্রিড */}
       {settings.showCategories && categories.length > 0 && (
         <section className="section" id="categories">
           <h2>ক্যাটাগরি</h2>
@@ -392,99 +295,128 @@ export default function App() {
           </div>
         </section>
       )}
+
       {settings.showPopular && !query && activeCat === 'সব' && (
         <section className="section">
           <h2>জনপ্রিয় পণ্য</h2>
-          <div className="grid">{popular.map((p) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => openProduct(p)} />)}</div>
+          <div className="grid">{popular.map((p) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => settings.detailPage && setSelected(p)} />)}</div>
         </section>
       )}
+
       <section className="section" id="all-products">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>{query ? 'খোঁজার ফলাফল' : activeCat === 'সব' ? 'সব পণ্য' : activeCat}</h2><span style={{ color: '#7A6F5E', fontSize: 13 }}>{toBnDigits(filtered.length)}টি পণ্য</span></div>
         <div className="chips" style={{ marginBottom: 10 }}>
-          <button className={`chip ${activeCat === 'সব' ? 'active' : ''}`} onClick={() => openCategory('সব')}>সব</button>
-          {categories.map((c) => <button key={c.id} className={`chip ${activeCat === c.label ? 'active' : ''}`} onClick={() => openCategory(c.label)}>{c.label}</button>)}
+          <button className={`chip ${activeCat === 'সব' ? 'active' : ''}`} onClick={() => setActiveCat('সব')}>সব</button>
+          {categories.map((c) => <button key={c.id} className={`chip ${activeCat === c.label ? 'active' : ''}`} onClick={() => setActiveCat(c.label)}>{c.label}</button>)}
         </div>
-        {filtered.length === 0 ? <div className="empty">কোনো পণ্য পাওয়া যায়নি<br /><button className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => { setQuery(''); openCategory('সব') }}>সব পণ্য দেখুন</button></div> : (
-          <div className="grid">{filtered.map((p, i) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} eager={i < 4} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => openProduct(p)} />)}</div>
+        {filtered.length === 0 ? <div className="empty">কোনো পণ্য পাওয়া যায়নি<br /><button className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => { setQuery(''); setActiveCat('সব') }}>সব পণ্য দেখুন</button></div> : (
+          <div className="grid">{filtered.map((p, i) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} eager={i < 4} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => settings.detailPage && setSelected(p)} />)}</div>
         )}
       </section>
+
+      {/* 6. WhatsApp ব্যানার */}
       <section className="section">
         <div className="wa-banner">
           <div><strong>WhatsApp-এ অর্ডার করুন</strong><span>লিস্ট পাঠিয়ে দিন, মোট খরচ জানিয়ে দিবো</span></div>
           <a className="btn btn-green" href={waLink('আসসালামু আলাইকুম, DUARE থেকে অর্ডার করতে চাই।')}>WhatsApp</a>
         </div>
       </section>
+
       {pastOrders.length > 0 && (
         <section className="section">
           <h2>আগের অর্ডার</h2>
           <button className="btn btn-ghost btn-block" onClick={() => setShowPast(!showPast)}>{showPast ? 'লুকান' : 'আগের অর্ডার দেখুন'}</button>
           {showPast && pastOrders.slice(0, 5).map((o, i) => (
-            <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.length)}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button></div></div>
+            <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.reduce((s, x) => s + x.qty, 0))}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button></div></div>
           ))}
         </section>
       )}
+
       {settings.showDelivery && (
         <section className="section"><div className="delivery-bar"><span style={{ fontSize: 22 }}>🚚</span><span><b>দ্রুত ডেলিভারি</b><br />ডেলিভারি চার্জ {settings.delivery} · ফোন {settings.phone}</span></div></section>
       )}
+
       {settings.showFooter && (
         <footer className="footer"><h3>{settings.logoText}</h3><p>{settings.footerText}</p><p>WhatsApp: <a href={waLink('আসসালামু আলাইকুম')}>{settings.whatsapp}</a> · ফোন: <a href={`tel:${cleanPhone(settings.phone)}`}>{settings.phone}</a></p><p style={{ fontSize: 12, opacity: .7 }}>নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</p></footer>
       )}
+
+      {/* 8. কার্ট থাকলে অর্ডার বার - bottom nav এর ঠিক ওপরে */}
       {cartCount > 0 && (
-        <div className="order-bar"><b>কার্ট ({toBnDigits(cartCount)}টি) {settings.showPrice && hasAnyPrice ? '· ' + toBnPrice(cartTotal) : ''}</b><button onClick={openCart}>অর্ডার করুন →</button></div>
+        <div className="order-bar"><b>কার্ট ({toBnDigits(cartCount)}টি) {settings.showPrice && hasAnyPrice ? '· ' + toBnPrice(cartTotal) : ''}</b><button onClick={() => setCartOpen(true)}>অর্ডার করুন →</button></div>
       )}
+
+      {/* 7. নিচে fixed menu */}
       <nav className="bottom-nav" aria-label="মূল মেনু">
         <button type="button" className={activeCat === 'সব' && !cartOpen ? 'active' : ''} onClick={goHome}><span>🏠</span>হোম</button>
         <button type="button" onClick={goCategory}><span>▦</span>ক্যাটাগরি</button>
-        <button type="button" onClick={openCart}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
+        <button type="button" onClick={() => setCartOpen(true)}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
+
+      {/* পণ্যের বিবরণ */}
       {selected && (
-        <div className="overlay" onClick={closeProduct}><div className="sheet" onClick={(e) => e.stopPropagation()}>
-          <div className="sheet-head"><h2>{selected.name}</h2><button className="close-btn" onClick={closeProduct} aria-label="বন্ধ করুন">✕</button></div>
-          <div className="card-img" style={{ background: selected.color || '#FFF8EF', marginTop: 12 }}><ProductImage p={selected} eager /></div>
-          <p className="note" style={{ marginTop: 10 }}>{selected.unit}{selected.brand ? ` · ব্র্যান্ড: ${selected.brand}` : ''}</p>
-          {selected.description && <p>{selected.description}</p>}
+        <div className="overlay" onClick={() => setSelected(null)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-head"><h2>পণ্যের বিবরণ</h2><button className="close-btn" onClick={() => setSelected(null)}>✕</button></div>
+          <div className="card-img" style={{ background: selected.color, borderRadius: 16, marginTop: 12 }}><ProductImage p={selected} eager /></div>
+          <h2 style={{ marginTop: 12 }}>{selected.name}</h2>
+          <p className="note">পরিমাণ / প্যাকেট: {selected.unit}{selected.brand ? ` · ব্র্যান্ড: ${selected.brand}` : ''}</p>
           {settings.showPrice && selected.price != null && selected.price !== '' && <p className="price">{toBnPrice(selected.price)}</p>}
-          <div style={{ marginTop: 12 }}>
-            {qtyOf(selected.id) === 0 ? <button className="btn btn-orange btn-block" onClick={() => addOne(selected)}>+ যোগ করুন</button> : (
-              <div className="qty-ctl large"><button className="qty-btn" onClick={() => setQty(selected, qtyOf(selected.id) - 1)}>−</button><span className="qty-num">{toBnDigits(qtyOf(selected.id))}</span><button className="qty-btn" onClick={() => setQty(selected, qtyOf(selected.id) + 1)}>+</button></div>
-            )}
+          {selected.description && <p style={{ lineHeight: 1.6 }}>{selected.description}</p>}
+          {!selected.description && <p className="note">এই পণ্য সম্পর্কে আরও জানতে বা অর্ডারের জন্য WhatsApp-এ যোগাযোগ করুন।</p>}
+          {/কেজি|kg/i.test(selected.unit || '') && (
+            <div><p className="note" style={{ marginTop: 12 }}>পরিমাণ বেছে নিন (কেজি):</p><div className="kg-chips">{KG_OPTIONS.map((n) => <button key={n} type="button" className={`kg-chip ${qtyOf(selected.id) === n ? 'active' : ''}`} onClick={() => setQty(selected, n)}>{toBnDigits(n)} কেজি</button>)}</div></div>
+          )}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn btn-orange btn-block" onClick={() => { addOne(selected); setSelected(null); setCartOpen(true) }}>কার্টে যোগ করুন</button>
+            <a className="btn btn-green btn-block" href={waLink(`এই পণ্যটি সম্পর্কে জানতে চাই: ${selected.name} (${selected.unit})`)}>WhatsApp-এ জিজ্ঞাসা করুন</a>
           </div>
+          {products.filter((p) => p.category === selected.category && p.id !== selected.id).slice(0, 4).length > 0 && <><h3 style={{ marginTop: 16 }}>একই ক্যাটাগরির আরও পণ্য</h3><div className="grid">{products.filter((p) => p.category === selected.category && p.id !== selected.id).slice(0, 4).map((p) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => setSelected(p)} />)}</div></>}
         </div></div>
       )}
-      {cartOpen && (
-        <div className="overlay" onClick={closeCart}><div className="sheet" onClick={(e) => e.stopPropagation()}>
-          <div className="sheet-head"><h2>কার্ট ({toBnDigits(cartCount)}টি)</h2><button className="close-btn" onClick={closeCart} aria-label="বন্ধ করুন">✕</button></div>
-          {orderResult ? (
-            <div className="success">
-              <div className="big">✅</div><h2>অর্ডার পাঠানো হয়েছে</h2>
-              {orderResult.orderNo && <div className="order-no">অর্ডার #{orderResult.orderNo}</div>}
-              {orderResult.error && <div className="msg err">{orderResult.error}</div>}
-              <p className="note">মোট আইটেম: {toBnDigits(orderResult.items.length)}টি · মোট পরিমাণ: {toBnDigits(orderResult.items.reduce((s, i) => s + i.qty, 0))}টি</p>
-              <a className="btn btn-green btn-block" href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
-              <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={closeCart}>চালিয়ে যান</button>
+
+      {/* কার্ট + অর্ডার ফর্ম */}
+      {cartOpen && !orderResult && (
+        <div className="overlay" onClick={() => setCartOpen(false)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-head"><h2>কার্ট</h2><button className="close-btn" onClick={() => setCartOpen(false)}>✕</button></div>
+          {cart.length === 0 ? <div className="empty" style={{ marginTop: 12 }}>কার্ট এখনো খালি<br /><button className="btn btn-navy" style={{ marginTop: 10 }} onClick={() => setCartOpen(false)}>পণ্য দেখুন</button></div> : <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+              {cart.map((i) => (
+                <div className="cart-item" key={i.id}>
+                  {i.image_url ? <img src={i.image_url} alt="" loading="lazy" decoding="async" /> : <span style={{ fontSize: 28 }}>{iconFor(i)}</span>}
+                  <div className="ci"><h4>{i.name}</h4><small>{i.unit}{i.price != null && i.price !== '' && settings.showPrice ? ` · ${toBnPrice(i.price)}` : ''}</small></div>
+                  <div className="qty-ctl"><button className="qty-btn" aria-label="কমান" onClick={() => setQty(i, i.qty - 1)}>−</button><span className="qty-num">{toBnDigits(i.qty)}</span><button className="qty-btn" aria-label="বাড়ান" onClick={() => setQty(i, i.qty + 1)}>+</button></div>
+                  <button className="close-btn" aria-label="মুছুন" onClick={() => setQty(i, 0)}>🗑️</button>
+                </div>
+              ))}
             </div>
-          ) : cart.length === 0 ? (
-            <div className="empty" style={{ marginTop: 12 }}>কার্ট খালি। পণ্য যোগ করুন।</div>
-          ) : (
-            <>
-              <p className="note" style={{ marginTop: 8 }}>মোট পণ্য: {toBnDigits(cartCount)}টি · মোট পরিমাণ: {toBnDigits(cartQtyTotal)}টি</p>
-              <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
-                {cart.map((i) => (
-                  <div className="cart-item" key={i.id}>
-                    {i.image_url ? <img src={i.image_url} alt="" /> : <span style={{ fontSize: 28 }}>{iconFor(i)}</span>}
-                    <div className="ci"><h4>{i.name}</h4><small>{i.unit}</small></div>
-                    <div className="qty-ctl"><button className="qty-btn" onClick={() => setQty(i, i.qty - 1)}>−</button><span className="qty-num">{toBnDigits(i.qty)}</span><button className="qty-btn" onClick={() => setQty(i, i.qty + 1)}>+</button></div>
-                  </div>
-                ))}
-              </div>
-              <div className="field"><label>নাম</label><input value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} placeholder="আপনার নাম" />{formErrors.name && <div className="err">{formErrors.name}</div>}</div>
-              <div className="field"><label>ফোন</label><input value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} placeholder="০১XXXXXXXXX" inputMode="tel" />{formErrors.phone && <div className="err">{formErrors.phone}</div>}</div>
-              <div className="field"><label>ঠিকানা</label><textarea value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} placeholder="বাসা / রোড / এলাকা" />{formErrors.address && <div className="err">{formErrors.address}</div>}</div>
-              <div className="field"><label>মন্তব্য (ঐচ্ছিক)</label><textarea value={customer.note || ''} onChange={(e) => setCustomer({ ...customer, note: e.target.value })} placeholder="কিছু জানাতে চাইলে" /></div>
-              <button className="btn btn-orange btn-block" style={{ marginTop: 14 }} onClick={placeOrder} disabled={placing}>{placing ? 'পাঠানো হচ্ছে…' : 'অর্ডার কনফার্ম করুন'}</button>
-            </>
-          )}
+            <div className="field"><label>আপনার নাম *</label><input value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} placeholder="আপনার নাম" className={formErrors.name ? 'invalid' : ''} />{formErrors.name && <div className="err">{formErrors.name}</div>}</div>
+            <div className="field"><label>ফোন *</label><input value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} placeholder="০১XXXXXXXXX" inputMode="tel" className={formErrors.phone ? 'invalid' : ''} />{formErrors.phone && <div className="err">{formErrors.phone}</div>}<div className="note">বাংলা বা ইংরেজি — যেকোনো সংখ্যায় লিখতে পারেন।</div></div>
+            <div className="field"><label>ঠিকানা *</label><input value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} placeholder="বাসা / রোড / এলাকা, মেহেরপুর সদর" className={formErrors.address ? 'invalid' : ''} />{formErrors.address && <div className="err">{formErrors.address}</div>}</div>
+            <div className="field"><label>মন্তব্য (ঐচ্ছিক)</label><input value={customer.note || ''} onChange={(e) => setCustomer({ ...customer, note: e.target.value })} placeholder="যেমন: প্রেসক্রিপশন আছে, বিকালে দিবেন" /></div>
+            <div className="order-summary">
+              <span>মোট আইটেম: <b>{toBnDigits(cartCount)}টি</b></span>
+              {settings.showPrice && hasAnyPrice ? <span>মোট: <b>{toBnPrice(cartTotal)}</b></span> : <span className="note">মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে</span>}
+            </div>
+            <button className="btn btn-orange btn-block" disabled={placing} onClick={placeOrder} style={{ marginTop: 12 }}>{placing ? 'অর্ডার পাঠানো হচ্ছে…' : 'অর্ডার কনফার্ম করুন'}</button>
+            <a className="btn btn-green btn-block" style={{ marginTop: 8 }} href={waLink(buildWaText('', cart, { ...customer, phone: cleanPhone(customer.phone) }))} onClick={(e) => { if (!validateForm()) e.preventDefault() }}>WhatsApp-এ অর্ডার পাঠান</a>
+            <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setCart([]); saveCart([]) }}>কার্ট খালি করুন</button>
+            <p className="note" style={{ textAlign: 'center', marginTop: 10 }}>পেমেন্ট: Cash on Delivery · ডেলিভারি: মেহেরপুর সদর</p>
+          </>}
+        </div></div>
+      )}
+
+      {/* অর্ডার রেজাল্ট */}
+      {orderResult && (
+        <div className="overlay" onClick={() => { setOrderResult(null); setCartOpen(false) }}><div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-head"><h2>{orderResult.error ? 'WhatsApp দিয়ে পাঠান' : 'অর্ডার পাওয়া গেছে ✅'}</h2><button className="close-btn" onClick={() => { setOrderResult(null); setCartOpen(false) }}>✕</button></div>
+          {orderResult.orderNo && <p style={{ marginTop: 12 }}><b>অর্ডার #{orderResult.orderNo}</b></p>}
+          {orderResult.error && <div className="msg err" style={{ marginTop: 12 }}>{orderResult.error}</div>}
+          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {orderResult.items.map((i, idx) => <div key={idx} className="cart-item"><div className="ci"><h4>{i.name}</h4><small>{toBnDigits(i.qty)} × {i.unit}</small></div></div>)}
+          </div>
+          <p className="note" style={{ marginTop: 12 }}>নাম: {orderResult.customer.name} · ফোন: {orderResult.customer.phone} · ঠিকানা: {orderResult.customer.address}</p>
+          <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
+          <button className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={() => { setOrderResult(null); setCartOpen(false) }}>আরও কেনাকাটা করুন</button>
         </div></div>
       )}
     </div>
