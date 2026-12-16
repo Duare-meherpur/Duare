@@ -1,17 +1,19 @@
 {
-  "name": "DUARE — নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই",
+  "name": "DUARE — নিত্যপ্রয়োজনীয় সবকিছু",
   "short_name": "DUARE",
   "description": "মেহেরপুর সদরে হোম ডেলিভারি। WhatsApp / ফোনে অর্ডার, Cash on Delivery।",
   "lang": "bn",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#FFF8EF",
-  "theme_color": "#102A4C",
+  "background_color": "#FFF6E8",
+  "theme_color": "#102A4A",
   "icons": [
-    { "src": "./final_grocery.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "./final_grocery.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./final_grocery.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }
