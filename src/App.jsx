@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.js'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
-import AdminPanel from './components/AdminPanel.jsx'
 import './index.css'
 
 const DEFAULT_SETTINGS = {
@@ -85,9 +84,6 @@ export default function App() {
   const [orderResult, setOrderResult] = useState(null)
   const [pastOrders, setPastOrders] = useState(() => loadPastOrders())
   const [showPast, setShowPast] = useState(false)
-  const [adminMode, setAdminMode] = useState(() => window.location.hash === '#/admin' || new URLSearchParams(window.location.search).get('admin') === '1')
-  const tapRef = useRef({ count: 0, last: 0 })
-  const [tapHint, setTapHint] = useState('')
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [isInstalled, setIsInstalled] = useState(false)
 
@@ -131,15 +127,6 @@ export default function App() {
     deferredPrompt.prompt()
     try { await deferredPrompt.userChoice } catch {}
     setDeferredPrompt(null)
-  }
-
-  const onLogoTap = () => {
-    const now = Date.now()
-    if (now - tapRef.current.last > 2000) tapRef.current.count = 0
-    tapRef.current.last = now
-    tapRef.current.count += 1
-    if (tapRef.current.count >= 10) { tapRef.current.count = 0; setAdminMode(true); window.location.hash = '#/admin' }
-    else if (tapRef.current.count >= 7) setTapHint('আর ' + toBnDigits(10 - tapRef.current.count) + ' বার ট্যাপ করুন')
   }
 
   const cartCount = cart.length
@@ -231,12 +218,12 @@ export default function App() {
   const sheetOpen = cartOpen || !!orderResult || medOpen
   const depth = (browsing ? 1 : 0) + (selected ? 1 : 0) + (sheetOpen ? 1 : 0)
   const layersRef = useRef({})
-  layersRef.current = { browsing, selected: !!selected, sheetOpen, depth, adminMode }
+  layersRef.current = { browsing, selected: !!selected, sheetOpen, depth }
   const goingBackRef = useRef(false)
 
   const syncHistory = () => {
-    const { depth, adminMode } = layersRef.current
-    if (adminMode || goingBackRef.current) return
+    const { depth } = layersRef.current
+    if (goingBackRef.current) return
     const current = window.history.state?.duare || 0
     if (depth > current) {
       for (let n = current + 1; n <= depth; n++) window.history.pushState({ duare: n }, '')
@@ -251,7 +238,6 @@ export default function App() {
     window.history.replaceState({ duare: 0 }, '')
     const onPop = (e) => {
       if (goingBackRef.current) { goingBackRef.current = false; syncHistory(); return }
-      if (window.location.hash === '#/admin') return
       const now = layersRef.current
       let extra = now.depth - (e.state?.duare || 0)
       if (extra <= 0) { syncHistory(); return }
@@ -263,11 +249,8 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  useEffect(() => { syncHistory() }, [depth, adminMode])
+  useEffect(() => { syncHistory() }, [depth])
 
-  if (adminMode) {
-    return <AdminPanel settings={settings} onClose={() => { setAdminMode(false); window.location.hash = ''; loadCatalog() }} onSaved={loadCatalog} />
-  }
   if (loading) {
     return <div className="app"><div className="section"><div className="empty">পণ্য লোড হচ্ছে…</div></div></div>
   }
@@ -279,7 +262,7 @@ export default function App() {
     <div className={`app ${cartCount > 0 ? 'has-cart' : ''}`}>
       {/* 1. সাদা sticky header */}
       <header className="topbar">
-        <button type="button" className="logo" onClick={onLogoTap} aria-label="DUARE হোম">
+        <button type="button" className="logo" aria-label="DUARE হোম">
           <span className="logo-icon" aria-hidden>🏠</span>
           <span className="logo-text"><strong>{settings.logoText}</strong><small>নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</small></span>
         </button>
@@ -288,7 +271,6 @@ export default function App() {
           <button className="icon-btn cart-btn" onClick={() => setCartOpen(true)} aria-label="কার্ট খুলুন">🛒<b>{toBnDigits(cartCount)}</b></button>
         </div>
       </header>
-      {tapHint && <div style={{ textAlign: 'center', fontSize: 12, color: '#7A6F5E' }}>{tapHint}</div>}
 
       {/* 2. হালকা কমলা স্ট্রিপ */}
       <div className="delivery-strip"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
