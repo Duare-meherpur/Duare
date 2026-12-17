@@ -123,3 +123,5 @@ button{font-family:inherit}
 @keyframes duare-order-slide-up{from{transform:translate(-50%,100%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @media (prefers-reduced-motion:reduce){.app>.bottom-nav,.app>.bottom-nav>button,.app>.bottom-nav>a{transition:none}.app>.order-bar{animation:none}}
 /* DUARE-FLOATING-NAV-END */
+
+.topbar{padding-top:calc(10px + env(safe-area-inset-top, 0px))}
