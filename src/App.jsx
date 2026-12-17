@@ -68,6 +68,15 @@ function ProductCard({ p, settings, qty, onAdd, onSetQty, onOpen, eager = false 
 export default function App() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+const [splashTimedOut, setSplashTimedOut] = useState(false)
+const [splashRetrying, setSplashRetrying] = useState(false)
+useEffect(() => {
+const start = window.__DUARE_SPLASH_START__ || performance.now()
+const wait = Math.max(0, 4000 - (performance.now() - start))
+const t = window.setTimeout(() => { setSplashTimedOut(true); if (window.__duareHideSplash) window.__duareHideSplash() }, wait)
+return () => window.clearTimeout(t)
+}, [])
+useEffect(() => { if (!loading) { setSplashRetrying(false); if (window.__duareHideSplash) window.__duareHideSplash() } }, [loading])
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
@@ -306,14 +315,22 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
 
   useEffect(() => { syncHistory() }, [depth])
 
-  if (loading) {
-    return <div className="app"><div className="section"><div className="empty">পণ্য লোড হচ্ছে…</div></div></div>
-  }
-  if (loadError) {
-    return <div className="app"><div className="section"><div className="msg err">{loadError}</div><button className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={loadCatalog}>আবার চেষ্টা করুন</button></div></div>
-  }
+  if (loading && !splashTimedOut && !loadError) {
+return null
+}
 
-  return (
+if (loadError || (loading && splashTimedOut)) {
+return (
+<div className="app">
+<div className="section">
+<div className="msg err" role="alert">{loadError || 'পণ্য লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'}</div>
+<button type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }} disabled={splashRetrying} onClick={() => { setSplashRetrying(true); loadCatalog() }}>{splashRetrying ? 'আবার চেষ্টা হচ্ছে…' : 'আবার চেষ্টা করুন'}</button>
+</div>
+</div>
+)
+}
+
+return (
     <div className={`app ${cartCount > 0 ? 'has-cart' : ''}`}>
       {/* 1. সাদা sticky header */}
       <header className="topbar">
