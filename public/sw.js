@@ -1,5 +1,5 @@
 /* DUARE SW v2 - app shell only, never cache Supabase / orders */
-const CACHE = 'duare-v4';
+const CACHE = 'duare-v5';
 const CORE = ['./', './index.html', './manifest.webmanifest'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -23,8 +23,16 @@ self.addEventListener('fetch', (e) => {
     }).catch(() => caches.match('./index.html')));
     return;
   }
-  // Static: stale-while-revalidate, images + JS/CSS only
-  if (url.origin === self.location.origin && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname.endsWith('.png') || url.pathname.endsWith('.jpg') || url.pathname.endsWith('.webp') || url.pathname.endsWith('.webmanifest'))) {
+  // Manifest: network-first (never old theme color)
+if (url.origin === self.location.origin && url.pathname.endsWith('.webmanifest')) {
+  e.respondWith(fetch(e.request.url, { cache: 'no-store' }).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+    return res;
+  }).catch(() => caches.match(e.request)));
+  return;
+}
+// Static: stale-while-revalidate, images + JS/CSS only
+  if (url.origin === self.location.origin && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname.endsWith('.png') || url.pathname.endsWith('.jpg') || url.pathname.endsWith('.webp'))) {
     e.respondWith(caches.match(e.request).then((cached) => {
       const net = fetch(e.request).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
