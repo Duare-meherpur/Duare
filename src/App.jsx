@@ -367,13 +367,13 @@ export default function App() {
 
       {/* 8. কার্ট থাকলে অর্ডার বার - bottom nav এর ঠিক ওপরে */}
       {cartCount > 0 && (
-        <div className="order-bar"><b>কার্ট ({toBnDigits(cartCount)}টি) {settings.showPrice && hasAnyPrice ? '· ' + toBnPrice(cartTotal) : ''}</b><button onClick={() => setCartOpen(true)}>অর্ডার করুন →</button></div>
+        <button type="button" className="order-bar" onClick={() => setCartOpen(true)}>{toBnDigits(cartCount)}টি পণ্য{settings.showPrice && hasAnyPrice ? ' · ' + toBnPrice(cartTotal) : ''} · অর্ডার করুন →</button>
       )}
 
       {/* 7. নিচে fixed menu */}
       <nav className="bottom-nav" aria-label="মূল মেনু">
         <button type="button" className={activeCat === 'সব' && !cartOpen ? 'active' : ''} onClick={goHome}><span>🏠</span>হোম</button>
-        <button type="button" onClick={goCategory}><span>▦</span>ক্যাটাগরি</button>
+        <button type="button" className={activeCat !== 'সব' ? 'active' : ''} onClick={goCategory}><span>▦</span>ক্যাটাগরি</button>
         <button type="button" onClick={() => setCartOpen(true)}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
