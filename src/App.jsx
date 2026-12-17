@@ -86,6 +86,7 @@ export default function App() {
   const [showPast, setShowPast] = useState(false)
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [isInstalled, setIsInstalled] = useState(false)
+  const [installHelp, setInstallHelp] = useState(false)
 
   const loadCatalog = async () => {
     setLoading(true); setLoadError('')
@@ -123,7 +124,7 @@ export default function App() {
   }, [])
 
   const handleInstall = async () => {
-    if (!deferredPrompt) return
+    if (!deferredPrompt) { setInstallHelp((v) => !v); return }
     deferredPrompt.prompt()
     try { await deferredPrompt.userChoice } catch {}
     setDeferredPrompt(null)
@@ -276,9 +277,16 @@ export default function App() {
       <div className="delivery-strip"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
 
       {/* অ্যাপ ইনস্টল - শুধু ইনস্টল সম্ভব হলে */}
-      {!isInstalled && deferredPrompt && (
+      {!isInstalled && (
         <div className="section" style={{ paddingBottom: 0 }}>
           <button type="button" className="install-btn" onClick={handleInstall}>⬇️ অ্যাপ ইনস্টল করুন</button>
+          {installHelp && !deferredPrompt && (
+            <p className="note" role="status" style={{ marginTop: 8, fontSize: 14 }}>
+              {/iphone|ipad|ipod/i.test(navigator.userAgent)
+                ? 'Safari-তে সাইটটি খুলুন → নিচের Share বাটন চাপুন → "Add to Home Screen" বেছে নিন।'
+                : 'ব্রাউজারের ⋮ মেনু চাপুন → "Add to Home screen" বা "Install app" বেছে নিন। Facebook বা Messenger থেকে খুললে আগে Chrome-এ খুলুন।'}
+            </p>
+          )}
         </div>
       )}
 
