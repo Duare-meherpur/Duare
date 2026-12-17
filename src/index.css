@@ -108,3 +108,18 @@ button{font-family:inherit}
 .row{display:flex;gap:8px}
 .row .btn{flex:1}
 @media (min-width:431px){.app{box-shadow:0 0 0 1px #F0E6D6}}
+
+/* DUARE-FLOATING-NAV-START */
+.app{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+.app.has-cart{padding-bottom:calc(152px + env(safe-area-inset-bottom))}
+.app>.bottom-nav{position:fixed;left:50%;right:auto;top:auto;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(402px,calc(100% - 28px));height:68px;margin:0;padding:6px;display:flex;gap:2px;background:#fff;border:0;border-radius:999px;box-shadow:0 10px 30px rgba(16,42,76,.16),0 2px 8px rgba(16,42,76,.08),inset 0 0 0 1px rgba(240,230,214,.9);z-index:60;transition:border-radius .3s ease}
+.app.has-cart>.bottom-nav{border-radius:0 0 32px 32px}
+.app>.bottom-nav>button,.app>.bottom-nav>a{flex:1 1 0;min-width:0;height:56px;margin:0;padding:5px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:999px;background:transparent;color:#7A6F5E;font:inherit;font-size:12px;font-weight:600;line-height:1.15;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:background .25s ease,color .25s ease}
+.app>.bottom-nav>button.active,.app>.bottom-nav>a.active{background:#E8F1FE;color:#0B5ED7}
+.app>.bottom-nav>button:focus-visible,.app>.bottom-nav>a:focus-visible,.app>button.order-bar:focus-visible{outline:2px solid #0B5ED7;outline-offset:2px}
+.app>.order-bar{position:fixed;left:50%;right:auto;top:auto;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom));width:min(402px,calc(100% - 28px));height:48px;margin:0;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--orange);color:#fff;border:0;border-radius:32px 32px 0 0;box-shadow:0 -8px 24px rgba(16,42,76,.12),inset 1px 0 0 rgba(240,230,214,.9),inset -1px 0 0 rgba(240,230,214,.9),inset 0 1px 0 rgba(240,230,214,.9);font:inherit;font-size:15px;font-weight:800;line-height:1;cursor:pointer;z-index:59;animation:duare-order-slide-up .38s cubic-bezier(.22,1,.36,1);-webkit-tap-highlight-color:transparent}
+.app>.order-bar b{font-weight:800}
+.app>.order-bar button{background:transparent;color:#fff;border:0;padding:0;min-height:0;font:inherit;font-weight:800;cursor:pointer}
+@keyframes duare-order-slide-up{from{transform:translate(-50%,100%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.app>.bottom-nav,.app>.bottom-nav>button,.app>.bottom-nav>a{transition:none}.app>.order-bar{animation:none}}
+/* DUARE-FLOATING-NAV-END */
