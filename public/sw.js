@@ -1,6 +1,6 @@
 /* DUARE SW v2 - app shell only, never cache Supabase / orders */
-const CACHE = 'duare-v6';
-const CORE = ['./', './index.html'];
+const CACHE = 'duare-v7';
+const CORE = ['./', './index.html', './splash_logo.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
