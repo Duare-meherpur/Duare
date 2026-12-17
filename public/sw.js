@@ -1,5 +1,5 @@
 /* DUARE SW v2 - app shell only, never cache Supabase / orders */
-const CACHE = 'duare-v3';
+const CACHE = 'duare-v4';
 const CORE = ['./', './index.html', './manifest.webmanifest'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
