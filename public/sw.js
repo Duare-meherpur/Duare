@@ -1,6 +1,6 @@
 /* DUARE SW v2 - app shell only, never cache Supabase / orders */
-const CACHE = 'duare-v5';
-const CORE = ['./', './index.html', './manifest.webmanifest'];
+const CACHE = 'duare-v6';
+const CORE = ['./', './index.html'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
@@ -10,6 +10,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const duareRequestUrl = new URL(e.request.url)
   if (duareRequestUrl.pathname.endsWith('/admin.html')) return
+
+  if (duareRequestUrl.pathname.endsWith('.webmanifest')) { e.respondWith(fetch(e.request, { cache: 'no-store' })); return; }
 
   const url = new URL(e.request.url);
   // Supabase / API / RPC / POST - never cache
