@@ -16,8 +16,16 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>DUARE — নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</title>
-  </head>
+  <!-- DUARE SPLASH HEAD START -->
+<link rel="preload" as="image" href="%BASE_URL%splash_logo.png">
+<style id="duare-splash-style">html,body{background:#FFF8EF}#duare-splash{position:fixed;inset:0;z-index:9999;background:#FFF8EF;display:flex;align-items:center;justify-content:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom));opacity:1;transition:opacity .38s ease}#duare-splash img{width:min(76vw,340px);max-height:62vh;object-fit:contain;animation:duare-splash-in .45s ease both}#duare-splash.duare-splash-hide{opacity:0;pointer-events:none}@keyframes duare-splash-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){#duare-splash{transition:none}#duare-splash img{animation:none}}</style>
+<!-- DUARE SPLASH HEAD END -->
+</head>
   <body>
+<!-- DUARE SPLASH START -->
+<div id="duare-splash" aria-hidden="true"><img src="%BASE_URL%splash_logo.png" alt=""></div>
+<script>(function(){var start=performance.now();window.__DUARE_SPLASH_START__=start;var hiding=false;window.__duareHideSplash=function(){if(hiding)return;hiding=true;var wait=Math.max(0,1000-(performance.now()-start));window.setTimeout(function(){var el=document.getElementById('duare-splash');if(!el)return;el.classList.add('duare-splash-hide');window.setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el)},420)},wait)};window.setTimeout(function(){window.__duareHideSplash()},4000)})();</script>
+<!-- DUARE SPLASH END -->
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
