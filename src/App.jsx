@@ -76,6 +76,60 @@ export default function App() {
   const [activeCat, setActiveCat] = useState('সব')
   const [selected, setSelected] = useState(null)
   const [cartOpen, setCartOpen] = useState(false)
+const [scrollTab, setScrollTab] = useState('home')
+const navLockRef = useRef(null)
+const cartOpenRef = useRef(false)
+cartOpenRef.current = cartOpen
+const wasCartOpenRef = useRef(false)
+const updateNavHighlight = () => {
+  if (cartOpenRef.current) return
+  const el = document.getElementById('categories') || document.getElementById('all-products')
+  const next = el && el.getBoundingClientRect().top <= window.innerHeight * 0.45 ? 'category' : 'home'
+  const lock = navLockRef.current
+  if (lock && Date.now() < lock.until && next !== lock.tab) return
+  if (lock && (next === lock.tab || Date.now() >= lock.until)) navLockRef.current = null
+  setScrollTab(next)
+}
+const lockNavHighlight = (tab) => {
+  navLockRef.current = { tab, until: Date.now() + 4000 }
+  setScrollTab(tab)
+  window.setTimeout(() => {
+    if (navLockRef.current && navLockRef.current.tab === tab && Date.now() >= navLockRef.current.until) navLockRef.current = null
+  }, 4050)
+}
+useEffect(() => {
+  const justClosed = wasCartOpenRef.current && !cartOpen
+  wasCartOpenRef.current = cartOpen
+  if (cartOpen) return
+  if (!justClosed) updateNavHighlight()
+  const unlock = (e) => {
+    if (!e.target.closest || !e.target.closest('.bottom-nav,.order-bar,.overlay')) navLockRef.current = null
+  }
+  const unlockNow = () => { navLockRef.current = null }
+  window.addEventListener('scroll', updateNavHighlight, { passive: true })
+  window.addEventListener('resize', updateNavHighlight)
+  window.addEventListener('touchstart', unlock, { passive: true })
+  window.addEventListener('wheel', unlockNow, { passive: true })
+  window.addEventListener('keydown', unlockNow)
+  return () => {
+    window.removeEventListener('scroll', updateNavHighlight)
+    window.removeEventListener('resize', updateNavHighlight)
+    window.removeEventListener('touchstart', unlock)
+    window.removeEventListener('wheel', unlockNow)
+    window.removeEventListener('keydown', unlockNow)
+  }
+}, [cartOpen, loading, categories.length])
+const navBrowsing = activeCat !== 'সব' || query !== ''
+const prevNavBrowsingRef = useRef(false)
+useEffect(() => {
+  const was = prevNavBrowsingRef.current
+  prevNavBrowsingRef.current = navBrowsing
+  if (was && !navBrowsing && (!navLockRef.current || navLockRef.current.tab !== 'home')) {
+    navLockRef.current = null
+    updateNavHighlight()
+  }
+}, [navBrowsing])
+const navHighlight = cartOpen ? 'cart' : scrollTab
   const [medOpen, setMedOpen] = useState(false)
   const [imoCopied, setImoCopied] = useState(false)
   const [customer, setCustomer] = useState(() => loadCustomer())
@@ -210,8 +264,8 @@ export default function App() {
     const el = document.getElementById(id)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const goHome = () => { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const goCategory = () => scrollToId('categories')
+  const goHome = () => { lockNavHighlight('home'); setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const goCategory = () => { lockNavHighlight('category'); scrollToId('categories') }
   const openCategory = (label) => { setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
@@ -380,9 +434,9 @@ export default function App() {
 
       {/* 7. নিচে fixed menu */}
       <nav className="bottom-nav" aria-label="মূল মেনু">
-        <button type="button" className={activeCat === 'সব' && !cartOpen ? 'active' : ''} onClick={goHome}><span>🏠</span>হোম</button>
-        <button type="button" className={activeCat !== 'সব' ? 'active' : ''} onClick={goCategory}><span>▦</span>ক্যাটাগরি</button>
-        <button type="button" onClick={() => setCartOpen(true)}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
+        <button type="button" className={navHighlight === 'home' ? 'active' : ''} onClick={goHome}><span>🏠</span>হোম</button>
+        <button type="button" className={navHighlight === 'category' ? 'active' : ''} onClick={goCategory}><span>▦</span>ক্যাটাগরি</button>
+        <button type="button" className={navHighlight === 'cart' ? 'active' : ''} onClick={() => setCartOpen(true)}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
 
