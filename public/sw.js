@@ -1,6 +1,6 @@
-/* DUARE SW v5 - app shell only, never cache Supabase / orders */
+/* DUARE SW v6 - app shell only, never cache Supabase / orders */
 
-const CACHE = 'duare-v8';
+const CACHE = 'duare-v9';
 
 const CORE = ['./', './index.html', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
