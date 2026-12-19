@@ -20,7 +20,7 @@ const VENDORS = [
   { id: 'bakery', name: 'বেকারি ও মিষ্টি', desc: 'কেক · মিষ্টি', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_bakery.png', bg: '#FFEEDD' },
   { id: 'restaurant', name: 'রেস্টুরেন্ট', desc: 'বিরিয়ানি · ফাস্টফুড', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_restaurant.png', bg: '#FFE9E9' },
 ]
-const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪' }
+const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪', cake: '🍰', sweets: '🍮', snacks: '🍿', drink: '🧃', restaurant: '🍛' }
 const iconFor = (p) => ICONS[p.icon] || '🛒'
 const KG_OPTIONS = [1, 2, 3, 5, 10, 25]
 const IMO_NUMBER = '01340-848175' // imo নম্বর আলাদা হলে এখানে বদলান
@@ -262,7 +262,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       setOrderResult({ orderNo, trackToken, items, customer: cust })
       setCart([]); saveCart([])
     } catch (e) {
-      setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
+      setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। কারণ: ' + ((e && (e.message || e.code)) || 'জানা যায়নি') + '। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
     } finally { setPlacing(false) }
   }
 
@@ -398,7 +398,7 @@ return (
           <div className="cat-grid">
             {categories.map((c) => (
               <button key={c.id} type="button" className={`cat-item ${activeCat === c.label ? 'active' : ''}`} onClick={() => openCategory(activeCat === c.label ? 'সব' : c.label)}>
-                <span className="cat-icon" style={{ background: c.bg || '#FFF0D6' }}>{iconFor({ icon: c.label === 'চাল' ? 'rice' : c.label === 'মসলা' ? 'masala' : c.label === 'এলপিজি ও গ্যাস' ? 'gas' : c.icon || '🛒' })}</span>
+                <span className="cat-icon" style={{ background: c.bg || '#FFF0D6' }}>{iconFor({ icon: ({ 'চাল': 'rice', 'চাল, আটা ও মুদি': 'rice', 'ডাল ও মুদি': 'dal', 'মসলা': 'masala', 'মসলা ও রান্না': 'masala', 'দুধ, ডিম ও ফ্রেশ': 'milk', 'বেকারি ও নাস্তা': 'cake', 'মিষ্টি ও দই': 'sweets', 'স্ন্যাকস ও চকলেট': 'snacks', 'পানীয়': 'drink', 'রেস্টুরেন্ট ও তৈরি খাবার': 'restaurant', 'এলপিজি গ্যাস': 'gas', 'এলপিজি ও গ্যাস': 'gas', 'হাউসহোল্ড ও ক্লিনিং': 'cleaner', 'পার্সোনাল কেয়ার ও বেবি': 'soap', 'স্টেশনারি ও অন্যান্য': 'notebook' })[c.label] || c.icon || '🛒' })}</span>
                 <span>{c.short || c.label}</span>
               </button>
             ))}
@@ -452,7 +452,7 @@ return (
 
       {/* 8. কার্ট থাকলে অর্ডার বার - bottom nav এর ঠিক ওপরে */}
       {cartCount > 0 && (
-        <button type="button" className="order-bar" onClick={() => setCartOpen(true)}>{toBnDigits(cartCount)}টি পণ্য{settings.showPrice && hasAnyPrice ? ' · ' + toBnPrice(cartTotal) : ''} · অর্ডার করুন →</button>
+        <button type="button" className="order-bar" style={{ position: 'fixed', left: 12, right: 12, width: 'auto', bottom: 'calc(94px + env(safe-area-inset-bottom))', borderRadius: 999, zIndex: 60, boxShadow: '0 10px 24px rgba(16,42,74,.28)' }} onClick={() => setCartOpen(true)}>{toBnDigits(cartCount)}টি পণ্য{settings.showPrice && hasAnyPrice ? ' · ' + toBnPrice(cartTotal) : ''} · অর্ডার করুন →</button>
       )}
 
       {/* 7. নিচে fixed menu */}
@@ -544,6 +544,7 @@ return (
           </div>
           <p className="note" style={{ marginTop: 12 }}>নাম: {orderResult.customer.name} · ফোন: {orderResult.customer.phone} · ঠিকানা: {orderResult.customer.address}</p>
           {orderResult.trackToken && <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={() => { const r = { orderNo: orderResult.orderNo, token: orderResult.trackToken }; setOrderResult(null); setCartOpen(false); setTrackRoute(r) }}>📍 অর্ডার ট্র্যাক করুন</button>}
+      {orderResult.error && <button type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }} onClick={() => { setOrderResult(null); setCartOpen(true) }}>🔁 আবার চেষ্টা করুন</button>}
       <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
           <button className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={() => { setOrderResult(null); setCartOpen(false) }}>আরও কেনাকাটা করুন</button>
         </div></div>
