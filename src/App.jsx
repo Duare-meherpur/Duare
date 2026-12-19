@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.js'
+import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
 import './index.css'
@@ -147,6 +148,8 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   const [orderResult, setOrderResult] = useState(null)
   const [pastOrders, setPastOrders] = useState(() => loadPastOrders())
   const [showPast, setShowPast] = useState(false)
+  const [trackRoute, setTrackRoute] = useState(() => parseTrackHash())
+  useEffect(() => { const onHash = () => setTrackRoute(parseTrackHash()); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [isInstalled, setIsInstalled] = useState(false)
   const [installHelp, setInstallHelp] = useState(false)
@@ -250,12 +253,13 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       })
       if (error) throw error
       let orderNo = ''
+      let trackToken = ''
+      const row = Array.isArray(data) ? data[0] : data
       if (typeof data === 'string') orderNo = data
-      else if (data && typeof data === 'object') orderNo = data.order_no || data.orderNo || data.order_number || ''
-      else if (Array.isArray(data) && data[0]) orderNo = data[0].order_no || ''
-      const record = { order_no: orderNo, items, customer: cust, at: new Date().toISOString() }
+      else if (row && typeof row === 'object') { orderNo = row.order_no || row.orderNo || row.order_number || ''; trackToken = row.track_token || '' }
+      const record = { order_no: orderNo, track_token: trackToken, items, customer: cust, at: new Date().toISOString() }
       addPastOrder(record); setPastOrders(loadPastOrders())
-      setOrderResult({ orderNo, items, customer: cust })
+      setOrderResult({ orderNo, trackToken, items, customer: cust })
       setCart([]); saveCart([])
     } catch (e) {
       setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
@@ -279,7 +283,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
   const browsing = activeCat !== 'সব' || query !== ''
-  const sheetOpen = cartOpen || !!orderResult || medOpen
+  const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute
   const depth = (browsing ? 1 : 0) + (selected ? 1 : 0) + (sheetOpen ? 1 : 0)
   const layersRef = useRef({})
   layersRef.current = { browsing, selected: !!selected, sheetOpen, depth }
@@ -305,7 +309,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       const now = layersRef.current
       let extra = now.depth - (e.state?.duare || 0)
       if (extra <= 0) { syncHistory(); return }
-      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); extra-- }
+      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); extra-- }
       if (extra > 0 && now.selected) { setSelected(null); extra-- }
       if (extra > 0 && now.browsing) { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0 }) }
     }
@@ -314,6 +318,8 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   }, [])
 
   useEffect(() => { syncHistory() }, [depth])
+
+  if (trackRoute) return <OrderTrack orderNo={trackRoute.orderNo} token={trackRoute.token} phone={settings.phone} onHome={() => { setTrackRoute(null); if (window.location.hash.startsWith('#/track/')) window.history.replaceState({ duare: 0 }, '', window.location.pathname + window.location.search) }} />
 
   if (loading && !splashTimedOut && !loadError) {
 return null
@@ -431,7 +437,7 @@ return (
           <h2>আগের অর্ডার</h2>
           <button className="btn btn-ghost btn-block" onClick={() => setShowPast(!showPast)}>{showPast ? 'লুকান' : 'আগের অর্ডার দেখুন'}</button>
           {showPast && pastOrders.slice(0, 5).map((o, i) => (
-            <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.length)}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button></div></div>
+            <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.length)}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button>{o.track_token && <button className="btn btn-navy" style={{ marginLeft: 8 }} onClick={() => setTrackRoute({ orderNo: o.order_no, token: o.track_token })}>📍 ট্র্যাক করুন</button>}</div></div>
           ))}
         </section>
       )}
@@ -537,7 +543,8 @@ return (
             {orderResult.items.map((i, idx) => <div key={idx} className="cart-item"><div className="ci"><h4>{i.name}</h4><small>{toBnDigits(i.qty)} × {i.unit}</small></div></div>)}
           </div>
           <p className="note" style={{ marginTop: 12 }}>নাম: {orderResult.customer.name} · ফোন: {orderResult.customer.phone} · ঠিকানা: {orderResult.customer.address}</p>
-          <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
+          {orderResult.trackToken && <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={() => { const r = { orderNo: orderResult.orderNo, token: orderResult.trackToken }; setOrderResult(null); setCartOpen(false); setTrackRoute(r) }}>📍 অর্ডার ট্র্যাক করুন</button>}
+      <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
           <button className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={() => { setOrderResult(null); setCartOpen(false) }}>আরও কেনাকাটা করুন</button>
         </div></div>
       )}
