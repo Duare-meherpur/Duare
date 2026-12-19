@@ -222,7 +222,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       return [...prev, { id: p.id, name: p.name, unit: p.unit, price: p.price ?? null, qty, image_url: p.image_url || null, icon: p.icon, color: p.color, category: p.category, brand: p.brand || '' }]
     })
   }
-  const addOne = (p) => setQty(p, qtyOf(p.id) + 1)
+  const addOne = (p) => { setQty(p, qtyOf(p.id) + 1); setSelected(null); setCartOpen(true) } // cart করলেই order confirmation
 
   const waLink = (text) => `https://wa.me/${waPhone(settings)}?text=${encodeURIComponent(text)}`
   const buildWaText = (orderNo, items, cust) => {
@@ -337,7 +337,7 @@ return (
 }
 
 return (
-    <div className={`app ${cartCount > 0 ? 'has-cart' : ''}`}>
+    <div className="app" data-duare="floating-bar-original">
       {/* 1. সাদা sticky header */}
       <header className="topbar">
         <button type="button" className="logo" aria-label="DUARE হোম">
@@ -450,10 +450,7 @@ return (
         <footer className="footer"><h3>{settings.logoText}</h3><p>{settings.footerText}</p><p>WhatsApp: <a href={waLink('আসসালামু আলাইকুম')}>{settings.whatsapp}</a> · ফোন: <a href={`tel:${cleanPhone(settings.phone)}`}>{settings.phone}</a></p><p style={{ fontSize: 12, opacity: .7 }}>নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</p></footer>
       )}
 
-      {/* 8. কার্ট থাকলে অর্ডার বার - bottom nav এর ঠিক ওপরে */}
-      {cartCount > 0 && (
-        <button type="button" className="order-bar" style={{ position: 'fixed', left: 12, right: 12, width: 'auto', bottom: 'calc(94px + env(safe-area-inset-bottom))', borderRadius: 999, zIndex: 60, boxShadow: '0 10px 24px rgba(16,42,74,.28)' }} onClick={() => setCartOpen(true)}>{toBnDigits(cartCount)}টি পণ্য{settings.showPrice && hasAnyPrice ? ' · ' + toBnPrice(cartTotal) : ''} · অর্ডার করুন →</button>
-      )}
+      {/* floating bar আগের মতো: কার্ট ওখানেই */}
 
       {/* 7. নিচে fixed menu */}
       <nav className="bottom-nav" aria-label="মূল মেনু">
