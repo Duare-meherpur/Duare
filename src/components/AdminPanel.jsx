@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage } from '../lib/image.js'
+import AdminOrderControls from './AdminOrderControls.jsx'
 
-const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
+const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
 const STATUS_KEYS = Object.keys(STATUS)
 
 export default function AdminPanel({ settings, onClose, onSaved }) {
@@ -223,8 +224,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <p>📞 <a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · 📍 {o.address}</p>
         {o.note && <p className="note">মন্তব্য: {o.note}</p>}
         <div>{(o.items || []).map((i, idx) => <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>)}</div>
-        <div className="row" style={{ marginTop: 10 }}>{STATUS_KEYS.map((k) => <button key={k} className="btn btn-ghost" style={{ flex: '1 1 30%' }} onClick={() => setOrderStatus(o, k)}>{STATUS[k]}</button>)}</div>
-        <div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a><button className="btn btn-green" style={{ flex: 1 }} onClick={() => notifyCustomer(o)}>💬 WhatsApp-এ জানান</button></div>
+        <AdminOrderControls order={o} onUpdated={(updated) => setOrders((prev) => prev.map((x) => x.id === updated.id ? updated : x))} onMsg={setMsg} />
+<div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a></div>
       </div>)}
     </>}
 
