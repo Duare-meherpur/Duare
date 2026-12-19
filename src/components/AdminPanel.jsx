@@ -29,7 +29,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#FFF0D6' })
   const [newPass, setNewPass] = useState('')
   const [newPass2, setNewPass2] = useState('')
-  const [soundOn, setSoundOn] = useState(false)
+  const [soundOn, setSoundOn] = useState(() => { try { return localStorage.getItem('duare-sound') !== '0' } catch { return true } })
   const audioRef = useRef(null)
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (!session) return
     const ch = supabase.channel('shop_orders_admin').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shop_orders' }, (payload) => {
       setOrders((prev) => [payload.new, ...prev])
-      if (soundOn) { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(); o.stop(ctx.currentTime + 0.4) } catch {} }
+      if (soundOn) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); const title = '🔔 নতুন DUARE অর্ডার #' + (payload.new.order_no || ''); const body = (payload.new.name || '') + ' · ' + (payload.new.phone || ''); if ('Notification' in window && Notification.permission === 'granted') { if (navigator.serviceWorker && navigator.serviceWorker.ready) { navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: 'duare-order-' + payload.new.id })).catch(() => { try { new Notification(title, { body }) } catch {} }) } else { try { new Notification(title, { body }) } catch {} } } const ctx = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.45, 0.9].forEach((delay) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + 0.35) }) } catch {} }
       setMsg({ type: 'ok', text: '🔔 নতুন অর্ডার এসেছে: #' + (payload.new.order_no || '') })
     }).subscribe()
     return () => { supabase.removeChannel(ch) }
@@ -216,7 +216,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
 
     {tab === 'orders' && <>
       <div className="tabs"><button className={`tab ${orderFilter === 'all' ? 'active' : ''}`} onClick={() => setOrderFilter('all')}>সব</button>{STATUS_KEYS.map((k) => <button key={k} className={`tab ${orderFilter === k ? 'active' : ''}`} onClick={() => setOrderFilter(k)}>{STATUS[k]}</button>)}</div>
-      <label className="toggle"><span>🔔 নতুন অর্ডারে আওয়াজ</span><input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.target.checked)} /></label>
+      <label className="toggle"><span>🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</span><input type="checkbox" checked={soundOn} onChange={async (e) => { const on = e.target.checked; setSoundOn(on); try { localStorage.setItem('duare-sound', on ? '1' : '0') } catch {} if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission() } catch {} } }} /></label><p className="note">Admin পাতা খোলা বা background-এ থাকলে আওয়াজ ও নোটিফিকেশন আসবে। ফোনে সব বন্ধ থাকলেও পেতে ntfy সেটআপ লাগবে।</p>
       {filteredOrders.length === 0 && <div className="empty" style={{ marginTop: 12 }}>এই ফিল্টারে কোনো অর্ডার নেই।</div>}
       {filteredOrders.map((o) => <div className="order-card" key={o.id}>
         <h4>অর্ডার #{o.order_no} · <span className="status">{STATUS[o.status] || o.status}</span></h4>
