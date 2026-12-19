@@ -125,3 +125,7 @@ button{font-family:inherit}
 /* DUARE-FLOATING-NAV-END */
 
 .topbar{padding-top:calc(10px + env(safe-area-inset-top, 0px))}
+
+/* DUARE floating bar fix */
+.order-bar{position:fixed!important;left:12px!important;right:12px!important;width:auto!important;bottom:calc(94px + env(safe-area-inset-bottom))!important;border-radius:999px!important;z-index:60!important}
+.app.has-cart{padding-bottom:200px!important}
