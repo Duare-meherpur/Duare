@@ -810,51 +810,29 @@ body.duare-admin-page .da-product-form.da-sheet .da-save-btn {
 #da-toast.da-toast-error { background: #b42318 !important; color: #ffffff !important; }
 
 
-/* Delivery steps: every step starts as transparent water color of
-   its own theme. Only the current / clicked step turns solid theme
-   color. The :not(.da-status-current) rules must stay specific
-   enough to beat the older solid rules above. */
+/* Delivery steps: SAME theme color for every step, the dark navy
+   #102a4a of the WhatsApp button. Every step starts as transparent
+   water color of that navy. Only the current / clicked step turns
+   solid navy with white text. */
 body.duare-admin-page button.da-status-btn {
+  background: rgba(16, 42, 74, 0.08) !important;
+  border: 1.5px solid rgba(16, 42, 74, 0.35) !important;
+  color: #102a4a !important;
   box-shadow: none !important;
   font-weight: 700 !important;
   opacity: 1 !important;
-  border-width: 1.5px !important;
-  border-style: solid !important;
 }
-body.duare-admin-page button.da-status-btn[data-status="new"]:not(.da-status-current) {
-  background: rgba(232, 93, 4, 0.11) !important;
-  border-color: rgba(232, 93, 4, 0.45) !important;
-  color: #9a4200 !important;
+body.duare-admin-page button.da-status-btn[data-status]:not(.da-status-current) {
+  background: rgba(16, 42, 74, 0.08) !important;
+  border-color: rgba(16, 42, 74, 0.35) !important;
+  color: #102a4a !important;
 }
-body.duare-admin-page button.da-status-btn[data-status="confirmed"]:not(.da-status-current) {
-  background: rgba(37, 99, 235, 0.10) !important;
-  border-color: rgba(37, 99, 235, 0.45) !important;
-  color: #1d4ed8 !important;
-}
-body.duare-admin-page button.da-status-btn[data-status="packing"]:not(.da-status-current) {
-  background: rgba(217, 119, 6, 0.12) !important;
-  border-color: rgba(217, 119, 6, 0.48) !important;
-  color: #92400e !important;
-}
-body.duare-admin-page button.da-status-btn[data-status="way"]:not(.da-status-current) {
-  background: rgba(124, 58, 237, 0.10) !important;
-  border-color: rgba(124, 58, 237, 0.45) !important;
-  color: #5b21b6 !important;
-}
-body.duare-admin-page button.da-status-btn[data-status="delivered"]:not(.da-status-current) {
-  background: rgba(21, 153, 71, 0.11) !important;
-  border-color: rgba(21, 153, 71, 0.45) !important;
-  color: #137333 !important;
-}
-body.duare-admin-page button.da-status-btn[data-status="cancelled"]:not(.da-status-current) {
-  background: rgba(220, 38, 38, 0.08) !important;
-  border-color: rgba(220, 38, 38, 0.40) !important;
-  color: #b42318 !important;
-}
-body.duare-admin-page button.da-status-btn.da-status-current {
-  border-width: 2px !important;
-  font-weight: 800 !important;
+body.duare-admin-page button.da-status-btn.da-status-current,
+body.duare-admin-page button.da-status-btn.da-status-current[data-status] {
+  background: #102a4a !important;
+  border: 2px solid #102a4a !important;
   color: #ffffff !important;
+  font-weight: 800 !important;
   opacity: 1 !important;
 }
 body.duare-admin-page button.da-status-btn.da-status-current::before {
@@ -863,36 +841,6 @@ body.duare-admin-page button.da-status-btn.da-status-current::before {
 body.duare-admin-page button.da-status-btn.da-status-current[data-status="cancelled"]::before {
   content: "● ";
   font-size: 11px;
-}
-body.duare-admin-page button.da-status-btn.da-status-current[data-status="new"] {
-  background: #e85d04 !important;
-  border-color: #e85d04 !important;
-  color: #ffffff !important;
-}
-body.duare-admin-page button.da-status-btn.da-status-current[data-status="confirmed"] {
-  background: #2563eb !important;
-  border-color: #2563eb !important;
-  color: #ffffff !important;
-}
-body.duare-admin-page button.da-status-btn.da-status-current[data-status="packing"] {
-  background: #d97706 !important;
-  border-color: #d97706 !important;
-  color: #ffffff !important;
-}
-body.duare-admin-page button.da-status-btn.da-status-current[data-status="way"] {
-  background: #7c3aed !important;
-  border-color: #7c3aed !important;
-  color: #ffffff !important;
-}
-body.duare-admin-page button.da-status-btn.da-status-current[data-status="delivered"] {
-  background: #159947 !important;
-  border-color: #159947 !important;
-  color: #ffffff !important;
-}
-body.duare-admin-page button.da-status-btn.da-status-current[data-status="cancelled"] {
-  background: #dc2626 !important;
-  border-color: #dc2626 !important;
-  color: #ffffff !important;
 }
 body.duare-admin-page .da-status-chip[data-status="packing"] {
   background: rgba(217, 119, 6, 0.14) !important;
@@ -1147,4 +1095,15 @@ body.duare-admin-page .da-form-position-row button.da-form-position-on {
   body.duare-admin-page .da-form-position-row button {
     font-size: 13.5px !important;
   }
+}
+
+/* v9: status label chip also same navy water color, and no blur
+   behind the floating button (blur while scrolling lags on phones). */
+body.duare-admin-page .da-status-chip[data-status] {
+  background: rgba(16, 42, 74, 0.08) !important;
+  color: #102a4a !important;
+}
+#da-fab {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
