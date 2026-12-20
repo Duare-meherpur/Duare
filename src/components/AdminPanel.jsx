@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage } from '../lib/image.js'
@@ -19,6 +19,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [categories, setCategories] = useState([])
   const [orders, setOrders] = useState([])
   const [orderFilter, setOrderFilter] = useState('all')
+  const [visibleOrderCount, setVisibleOrderCount] = useState(20)
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(null) // product form
   const [form, setForm] = useState({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' })
@@ -160,7 +161,20 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={onClose}>← হোমে ফিরুন</button></div>
   }
 
+    const handleOrderUpdated = useCallback((u) => {
+    if (!u || u.id == null) return
+    setOrders((prev) => prev.map((x) => x.id === u.id ? { ...x, ...u } : x))
+  }, [])
+  const handleOrderMsg = useCallback((m) => setMsg(m), [])
+  const showMoreOrders = useCallback(() => {
+    setVisibleOrderCount((count) => count + 20)
+  }, [])
+  const changeOrderFilter = useCallback((key) => {
+    setOrderFilter(key)
+    setVisibleOrderCount(20)
+  }, [])
   const filteredOrders = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter)
+  const visibleOrders = filteredOrders.slice(0, visibleOrderCount)
   const filteredProducts = products.filter((p) => !search || p.name.includes(search) || (p.brand || '').includes(search))
 
   return <div className="admin">
@@ -215,18 +229,19 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'orders' && <>
-      <div className="tabs"><button className={`tab ${orderFilter === 'all' ? 'active' : ''}`} onClick={() => setOrderFilter('all')}>সব</button>{STATUS_KEYS.map((k) => <button key={k} className={`tab ${orderFilter === k ? 'active' : ''}`} onClick={() => setOrderFilter(k)}>{STATUS[k]}</button>)}</div>
+      <div className="tabs"><button className={`tab ${orderFilter === 'all' ? 'active' : ''}`} onClick={() => changeOrderFilter('all')}>সব</button>{STATUS_KEYS.map((k) => <button key={k} className={`tab ${orderFilter === k ? 'active' : ''}`} onClick={() => changeOrderFilter(k)}>{STATUS[k]}</button>)}</div>
       <label className="toggle"><span>🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</span><input type="checkbox" checked={soundOn} onChange={async (e) => { const on = e.target.checked; setSoundOn(on); try { localStorage.setItem('duare-sound', on ? '1' : '0') } catch {} if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission() } catch {} } }} /></label><p className="note">Admin পাতা খোলা বা background-এ থাকলে আওয়াজ ও নোটিফিকেশন আসবে। ফোনে সব বন্ধ থাকলেও পেতে ntfy সেটআপ লাগবে।</p>
       {filteredOrders.length === 0 && <div className="empty" style={{ marginTop: 12 }}>এই ফিল্টারে কোনো অর্ডার নেই।</div>}
-      {filteredOrders.map((o) => <div className="order-card" key={o.id}>
+      {visibleOrders.map((o) => <div className="order-card" key={o.id}>
         <h4>অর্ডার #{o.order_no} · <span className="status">{STATUS[o.status] || o.status}</span></h4>
         <p className="note">{new Date(o.created_at).toLocaleString('bn-BD')} · {o.name}</p>
         <p>📞 <a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · 📍 {o.address}</p>
         {o.note && <p className="note">মন্তব্য: {o.note}</p>}
         <div>{(o.items || []).map((i, idx) => <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>)}</div>
-        <AdminOrderControls order={o} onUpdated={(updated) => setOrders((prev) => prev.map((x) => x.id === updated.id ? updated : x))} onMsg={setMsg} />
+        <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
 <div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a></div>
       </div>)}
+        {filteredOrders.length > visibleOrders.length && (<button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={showMoreOrders}>আরও দেখান</button>)}
     </>}
 
     {tab === 'password' && <div className="admin-card"><h3>পাসওয়ার্ড বদলান</h3>

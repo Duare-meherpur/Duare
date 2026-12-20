@@ -18,6 +18,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   var logoutButton = null;
   var emailText = "";
   var scanTimer = null;
+  var heavyScanTimer = null;
+  var headerPiecesDone = false;
   var totalEl = null;
   var toastEl = null;
   var awaitingSave = false;
@@ -49,8 +51,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   var lastBadgeBodyCheckAt = 0;
   var lastBadgeBodyCount = 0;
 
+  function adminRoot() {
+    return document.getElementById("root") || document.body;
+  }
   function all(selector, root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+    return Array.prototype.slice.call((root || adminRoot()).querySelectorAll(selector));
   }
   function textOf(el) {
     return ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
@@ -140,8 +145,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         activeTab = def.key;
         if (def.key !== "products") closeSheet(false);
         if (original && document.contains(original)) original.click();
-        scheduleScan(80, true);
-        scheduleScan(400, true);
+        scheduleScan(0, false);
+        scheduleScan(140, true);
       });
       tabButtons[def.key] = btn;
       tabbar.appendChild(btn);
@@ -178,13 +183,17 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function findTabs() {
-    var candidates = all('button, a, [role="tab"], [role="button"]').filter(function (el) {
+    var cachedTabs = TAB_DEFS.every(function (def) {
+      return originalTabs[def.key] && document.contains(originalTabs[def.key]);
+    });
+    var candidates = cachedTabs ? [] : all('button, a, [role="tab"], [role="button"]').filter(function (el) {
       if (isOwn(el)) return false;
       var t = textOf(el);
       return t.length > 0 && t.length <= 34 && !/সেভ|যোগ|এডিট|মুছ|বাতিল|লগআউট/.test(t);
     });
     TAB_DEFS.forEach(function (def) {
       var current = originalTabs[def.key];
+      if (cachedTabs) return;
       if (current && document.contains(current)) return;
       var found = candidates.filter(function (el) {
         return def.pattern.test(textOf(el));
@@ -232,6 +241,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function findHeaderPieces() {
+    if (headerPiecesDone && logoutButton && document.contains(logoutButton) && emailText) {
+      setText(menuEmail, emailText);
+      menuEmail.style.display = "";
+      menuLogout.style.display = "";
+      menuButton.style.display = "";
+      return;
+    }
     var buttons = all("button, a").filter(function (el) { return !isOwn(el); });
     logoutButton = buttons.filter(function (el) {
       var t = textOf(el);
@@ -276,6 +292,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
     });
 
+    headerPiecesDone = !!(logoutButton && emailText);
     setText(menuEmail, emailText);
     menuEmail.style.display = emailText ? "" : "none";
     menuLogout.style.display = logoutButton ? "" : "none";
@@ -283,6 +300,14 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function productForm() {
+    var fileInput = all('input[type="file"]').filter(function (input) {
+      return !isOwn(input);
+    })[0];
+    if (fileInput) {
+      var holder = fileInput.closest("form, div.admin-card, section");
+      if (holder && !isOwn(holder)) return holder;
+    }
+    if (activeTab !== "products" && !sheetOpen) return null;
     var best = null;
     var bestScore = 0;
     all("form, div.admin-card, section").forEach(function (form) {
@@ -317,7 +342,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var tries = 0;
     var clickedAdd = false;
     (function attempt() {
-      var form = productForm();
+      var form = (activeTab === "products" || sheetOpen) ? productForm() : null;
       if (form) {
         sheetOpen = true;
         form.classList.add("da-product-form", "da-sheet");
@@ -525,13 +550,16 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function markStatuses() {
+    if (activeTab !== "orders") return;
     all("span, p, div, small, strong, b").forEach(function (el) {
       if (isOwn(el) || el.children.length > 0) return;
       var t = textOf(el);
       STATUS_MAP.forEach(function (status) {
         if (status.pattern.test(t)) {
           el.classList.add("da-status-chip");
-          el.setAttribute("data-status", status.key);
+          if (el.getAttribute("data-status") !== status.key) {
+            el.setAttribute("data-status", status.key);
+          }
         }
       });
     });
@@ -552,7 +580,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       else if (/^বাতিল/.test(t)) key = "cancelled";
       if (key && (btn.closest(".da-order-card") || activeTab === "orders")) {
         btn.classList.add("da-status-btn");
-        btn.setAttribute("data-status", key);
+        if (btn.getAttribute("data-status") !== key) {
+          btn.setAttribute("data-status", key);
+        }
       }
     });
   }
@@ -567,9 +597,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var parent = btn.parentElement;
     var now = Date.now();
     clickedStatusRecords = clickedStatusRecords.filter(function (record) {
-      return record.root !== root && record.parent !== parent && now - record.at < 30000;
+      return record.root !== root && record.parent !== parent && now - record.at < 1500;
     });
     clickedStatusRecords.push({ root: root, parent: parent, key: key, at: now });
+    setTimeout(function () { scheduleScan(0, false); }, 1600);
     all("button.da-status-btn", parent).forEach(function (other) {
       other.classList.toggle("da-status-current", other === btn);
     });
@@ -578,7 +609,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var now = Date.now();
     var found = "";
     clickedStatusRecords = clickedStatusRecords.filter(function (record) {
-      return now - record.at < 8000;
+      return now - record.at < 1500;
     });
     clickedStatusRecords.forEach(function (record) {
       if (record.parent === group.parent ||
@@ -604,6 +635,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var current = clickedStatusForGroup(group);
 
       /* 1) Status label/chip inside the same order card. */
+      if (!current && group.parent && group.parent.closest) {
+        var card = group.parent.closest(".order-card, .da-order-card");
+        if (card) {
+          var cardChips = all(".da-status-chip", card);
+          if (cardChips.length === 1) current = cardChips[0].getAttribute("data-status") || "";
+        }
+      }
       var node = group.parent;
       for (var depth = 0; node && depth < 7 && !current; depth++) {
         var btns = all("button.da-status-btn", node);
@@ -666,46 +704,62 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function markCards() {
-    var blocks = all("div, li, article, section").filter(function (el) {
-      return !isOwn(el) && !el.closest("form") && el.id !== "root";
-    });
+    if (activeTab === "orders") {
+      var orderCards = all(".order-card").filter(function (card) { return !isOwn(card); });
+      if (!orderCards.length) {
+        var blocks = all("div, li, article, section").filter(function (el) {
+          return !isOwn(el) && !el.closest("form") && el.id !== "root";
+        });
+        orderCards = smallestOnly(blocks.filter(function (el) {
+          var t = textOf(el);
+          if (t.length < 20 || t.length > 1800) return false;
+          var hasPhone = /(?:\+?880|0)1[3-9][0-9]{8}/.test(enDigits(t));
+          var hasOrderWord = /অর্ডার নম্বর|অর্ডার নং|order/i.test(t) || /ঠিকানা/.test(t);
+          var hasStatus = /নতুন|কনফার্ম|প্যাকিং|ডেলিভারির পথে|রাস্তায়|ডেলিভারড|বাতিল/.test(t);
+          return hasPhone && hasOrderWord && hasStatus;
+        }));
+      }
+      orderCards.forEach(function (card) {
+        card.classList.add("da-card", "da-order-card");
+        var isNew = !!card.querySelector('.da-status-chip[data-status="new"]') ||
+          /স্ট্যাটাস\s*[:：]?\s*নতুন/.test(textOf(card));
+        card.classList.toggle("da-order-new", isNew);
+      });
+      return lastProductCount;
+    }
 
-    var blockTexts = blocks.map(textOf);
-    var productCandidates = blocks.filter(function (el, blockIndex) {
-      var t = blockTexts[blockIndex];
-      if (t.length < 5 || t.length > 700) return false;
-      if (el.querySelector('input[type="file"]')) return false;
-      return all("button", el).some(function (b) {
+    if (activeTab !== "products") return lastProductCount;
+
+    var productCards = all(".admin-card").filter(function (card) {
+      if (isOwn(card) || card.querySelector('input[type="file"]')) return false;
+      return all("button", card).some(function (b) {
         return /^(এডিট|সম্পাদনা|মুছুন|মুছে ফেলুন|ডিলিট)$/i.test(textOf(b));
       });
     });
-    var productCards = smallestOnly(productCandidates);
+    if (!productCards.length) {
+      var productBlocks = all("div, li, article, section").filter(function (el) {
+        return !isOwn(el) && !el.closest("form") && el.id !== "root";
+      });
+      productCards = smallestOnly(productBlocks.filter(function (el) {
+        var t = textOf(el);
+        if (t.length < 5 || t.length > 700) return false;
+        if (el.querySelector('input[type="file"]')) return false;
+        return all("button", el).some(function (b) {
+          return /^(এডিট|সম্পাদনা|মুছুন|মুছে ফেলুন|ডিলিট)$/i.test(textOf(b));
+        });
+      }));
+    }
     productCards.forEach(function (card) {
       card.classList.add("da-card", "da-product-card");
       var checkbox = card.querySelector('input[type="checkbox"]');
       var inactive = /নিষ্ক্রিয়/.test(textOf(card)) || (checkbox && !checkbox.checked);
       card.classList.toggle("da-is-inactive", !!inactive);
     });
-
-    var orderCandidates = blocks.filter(function (el, blockIndex) {
-      var t = blockTexts[blockIndex];
-      if (t.length < 20 || t.length > 1800) return false;
-      var hasPhone = /(?:\+?880|0)1[3-9][0-9]{8}/.test(enDigits(t));
-      var hasOrderWord = /অর্ডার নম্বর|অর্ডার নং|order/i.test(t) || /ঠিকানা/.test(t);
-      var hasStatus = /নতুন|কনফার্ম|প্যাকিং|ডেলিভারির পথে|রাস্তায়|ডেলিভারড|বাতিল/.test(t);
-      return hasPhone && hasOrderWord && hasStatus;
-    });
-    smallestOnly(orderCandidates).forEach(function (card) {
-      card.classList.add("da-card", "da-order-card");
-      var isNew = !!card.querySelector('.da-status-chip[data-status="new"]') ||
-        /স্ট্যাটাস\s*[:：]?\s*নতুন/.test(textOf(card));
-      card.classList.toggle("da-order-new", isNew);
-    });
-
     return productCards.length;
   }
 
   function markSearchAndTotal(productCount) {
+    if (activeTab !== "products") return;
     var search = all("input").filter(function (input) {
       if (isOwn(input) || input.closest("form")) return false;
       var hint = ((input.getAttribute("placeholder") || "") + " " + (input.type || "")).toLowerCase();
@@ -747,7 +801,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function markMessagesAndPhones() {
-    all("p, div, span, small").forEach(function (el) {
+    var messageEls = activeTab === "orders"
+      ? all("p, div, span, small")
+      : all(".msg, .empty, p.note, small");
+    messageEls.forEach(function (el) {
       if (isOwn(el) || el.children.length > 0) return;
       var t = textOf(el);
       if (!t || t.length > 180) return;
@@ -773,11 +830,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var orderTabText = originalTabs.orders ? enDigits(textOf(originalTabs.orders)) : "";
     var tabMatch = orderTabText.match(/([0-9]+)/);
     if (tabMatch) count = Number(tabMatch[1]);
-    if (!count) {
+    if (!tabMatch) {
       if (Date.now() - lastBadgeBodyCheckAt > 15000) {
         lastBadgeBodyCheckAt = Date.now();
         lastBadgeBodyCount = 0;
-        var bodyText = enDigits(textOf(document.body));
+        var bodyText = enDigits(textOf(adminRoot()));
         var match = bodyText.match(/([0-9]+)\s*(?:টি\s*)?নতুন\s*(?:অর্ডার)?/) ||
           bodyText.match(/নতুন অর্ডার\s*[:：]?\s*([0-9]+)/);
         if (match) lastBadgeBodyCount = Number(match[1]);
@@ -1541,6 +1598,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   function ensurePositionPanel() {
     try {
+      if (activeTab !== "products" || sheetOpen) {
+        if (panelEl) panelEl.style.display = "none";
+        return;
+      }
       var shouldShow = document.body.classList.contains("da-has-tabs") &&
         activeTab === "products" && !sheetOpen;
       var anchor = document.querySelector(".da-search-wrap") ||
@@ -1575,17 +1636,19 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     if (sheetOpen && !form) closeSheet(false);
     markButtons();
-    markStatuses();
+    if (activeTab === "orders") markStatuses();
     var productCount = lastProductCount;
     if (heavy) {
       productCount = markCards();
       lastProductCount = productCount;
-      markStatuses();
+      if (activeTab === "orders") markStatuses();
     }
-    markCurrentStatus();
+    if (activeTab === "orders") markCurrentStatus();
     if (heavy) {
-      markSearchAndTotal(productCount);
-      markFilePickers();
+      if (activeTab === "products") {
+        markSearchAndTotal(productCount);
+        markFilePickers();
+      }
       markMessagesAndPhones();
     }
     ensurePositionPanel();
@@ -1617,14 +1680,51 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
   }
 
+  function isTyping() {
+    var el = document.activeElement;
+    if (!el || isOwn(el)) return false;
+    if (!/INPUT|TEXTAREA|SELECT/.test(el.tagName || "")) return false;
+    return !/checkbox|radio|file|button|submit|hidden/.test(el.type || "");
+  }
+
   function scheduleScan(delay, heavy) {
-    if (heavy) pendingHeavyScan = true;
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(function () {
-      var runHeavy = pendingHeavyScan;
-      pendingHeavyScan = false;
-      scan(runHeavy);
-    }, delay || 220);
+    if (!heavy) {
+      clearTimeout(scanTimer);
+      scanTimer = setTimeout(function () {
+        if (document.hidden) return;
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(function () { scan(false); });
+        } else {
+          scan(false);
+        }
+      }, delay || 0);
+      return;
+    }
+    pendingHeavyScan = true;
+    clearTimeout(heavyScanTimer);
+    heavyScanTimer = setTimeout(function () {
+      if (document.hidden) {
+        scheduleScan(1000, true);
+        return;
+      }
+      if (isTyping()) {
+        scheduleScan(700, true);
+        return;
+      }
+      var run = function () {
+        if (document.hidden) { scheduleScan(1000, true); return; }
+        if (isTyping()) { scheduleScan(700, true); return; }
+        pendingHeavyScan = false;
+        scan(true);
+      };
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(run, { timeout: 350 });
+      } else if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    }, delay == null ? 160 : delay);
   }
 
   document.addEventListener("click", function (e) {
@@ -1668,8 +1768,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   function start() {
     buildChrome();
     scan(true);
-    setTimeout(function () { scan(true); }, 500);
-    setTimeout(function () { scan(true); }, 1500);
+    setTimeout(function () { scan(false); }, 600);
     var observer = new MutationObserver(function (mutations) {
       var relevant = mutations.some(function (m) {
         if (m.target && m.target.closest && m.target.closest("[data-da-own]")) return false;
@@ -1681,12 +1780,18 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         });
         return !ownOnly;
       });
-      if (relevant) scheduleScan(220, true);
+      if (relevant) {
+        scheduleScan(0, false);
+        scheduleScan(160, true);
+      }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
-    /* Safety check only. Real page changes come through the observer
-       above, so this light scan does not need to run often. */
-    setInterval(function () { scan(false); }, 4000);
+    observer.observe(adminRoot(), { childList: true, subtree: true });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) {
+        scheduleScan(0, false);
+        scheduleScan(160, true);
+      }
+    });
   }
 
   if (document.readyState === "loading") {

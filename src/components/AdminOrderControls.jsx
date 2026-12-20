@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, memo, useRef } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { cleanPhone, isValidBdPhone, normalizePhone, toEnDigits } from '../lib/format.js'
 import { trackHash } from './OrderTrack.jsx'
@@ -38,10 +38,27 @@ function messageFor(order, riderName, riderPhone) {
   return text
 }
 
-export default function AdminOrderControls({ order, onUpdated, onMsg }) {
+function AdminOrderControls({ order, onUpdated, onMsg }) {
   const [riderName, setRiderName] = useState(order.rider_name || '')
   const [riderPhone, setRiderPhone] = useState(order.rider_phone || '')
   const [busy, setBusy] = useState(false)
+  const saveSeqRef = useRef(0)
+  const saveRunningRef = useRef(false)
+  const pendingSaveRef = useRef(null)
+  const confirmedRef = useRef({
+    status: order.status,
+    rider_name: order.rider_name || '',
+    rider_phone: order.rider_phone || '',
+  })
+  useEffect(() => {
+    if (!saveRunningRef.current && !pendingSaveRef.current) {
+      confirmedRef.current = {
+        status: order.status,
+        rider_name: order.rider_name || '',
+        rider_phone: order.rider_phone || '',
+      }
+    }
+  }, [order.status, order.rider_name, order.rider_phone])
 
   useEffect(() => {
     setRiderName(order.rider_name || '')
@@ -59,36 +76,71 @@ export default function AdminOrderControls({ order, onUpdated, onMsg }) {
     }
   }
 
-  const save = async (patch, okText) => {
+    /* DUARE optimistic status save: UI first, server in background. */
+  const save = (patch, okText) => {
+    const job = { seq: saveSeqRef.current + 1, patch, okText }
+    saveSeqRef.current = job.seq
+    pendingSaveRef.current = job
+    onUpdated({ id: order.id, ...patch })
     setBusy(true)
-    let { data, error } = await supabase
-      .from('shop_orders')
-      .update({ ...patch, status_updated_at: new Date().toISOString() })
-      .eq('id', order.id)
-      .select('*')
-      .single()
-
-    // SQL চালানোর আগেও যেন পুরোনো স্ট্যাটাস বাটন না ভাঙে
-    if (error && patch.status && /rider_|status_updated_at|column/i.test(error.message || '')) {
-      const retry = await supabase
-        .from('shop_orders')
-        .update({ status: patch.status })
-        .eq('id', order.id)
-        .select('*')
-        .single()
-      data = retry.data
-      error = retry.error
-    }
-
-    setBusy(false)
-    if (error) {
-      onMsg({ type: 'err', text: 'সেভ হয়নি: ' + error.message })
-      return
-    }
-    onUpdated(data)
-    onMsg({ type: 'ok', text: okText })
+    if (saveRunningRef.current) return
+    saveRunningRef.current = true
+    ;(async () => {
+      while (pendingSaveRef.current) {
+        const current = pendingSaveRef.current
+        pendingSaveRef.current = null
+        let data = null
+        let error = null
+        try {
+          const result = await supabase
+            .from('shop_orders')
+            .update({ ...current.patch, status_updated_at: new Date().toISOString() })
+            .eq('id', order.id)
+            .select('id,status,status_updated_at,rider_name,rider_phone,track_token')
+            .single()
+          data = result.data
+          error = result.error
+          if (error && current.patch.status && /rider_|status_updated_at|track_token|column/i.test(error.message || '')) {
+            const retry = await supabase
+              .from('shop_orders')
+              .update({ status: current.patch.status })
+              .eq('id', order.id)
+              .select('id,status')
+              .single()
+            data = retry.data
+            error = retry.error
+          }
+        } catch (e) {
+          error = e
+        }
+        const isLatest = current.seq === saveSeqRef.current && !pendingSaveRef.current
+        if (!error) {
+          confirmedRef.current = {
+            status: (data && data.status) || current.patch.status || confirmedRef.current.status,
+            rider_name: data && data.rider_name != null ? data.rider_name : (current.patch.rider_name != null ? current.patch.rider_name : confirmedRef.current.rider_name),
+            rider_phone: data && data.rider_phone != null ? data.rider_phone : (current.patch.rider_phone != null ? current.patch.rider_phone : confirmedRef.current.rider_phone),
+          }
+          if (isLatest) {
+            if (data) onUpdated(data)
+            onMsg({ type: 'ok', text: current.okText })
+          }
+        } else if (isLatest) {
+          const back = confirmedRef.current
+          onUpdated({ id: order.id, ...back })
+          setRiderName(back.rider_name || '')
+          setRiderPhone(back.rider_phone || '')
+          onMsg({
+            type: 'err',
+            text: current.patch.status
+              ? 'স্ট্যাটাস সেভ হয়নি, ইন্টারনেট দেখে আবার চেষ্টা করুন'
+              : 'রাইডারের তথ্য সেভ হয়নি, ইন্টারনেট দেখে আবার চেষ্টা করুন',
+          })
+        }
+      }
+      saveRunningRef.current = false
+      setBusy(false)
+    })()
   }
-
   const changeStatus = (status) => {
     const rider = riderPatch()
     if (!rider) return
@@ -139,7 +191,6 @@ export default function AdminOrderControls({ order, onUpdated, onMsg }) {
       <button
         type="button"
         className="btn btn-navy btn-block"
-        disabled={busy}
         onClick={saveRider}
       >
         রাইডার সেভ করুন
@@ -152,7 +203,7 @@ export default function AdminOrderControls({ order, onUpdated, onMsg }) {
             type="button"
             className={`btn ${order.status === key ? 'btn-orange' : 'btn-ghost'}`}
             style={{ flex: '1 1 30%' }}
-            disabled={busy || order.status === key}
+            disabled={order.status === key}
             aria-pressed={order.status === key}
             onClick={() => changeStatus(key)}
           >
@@ -161,6 +212,7 @@ export default function AdminOrderControls({ order, onUpdated, onMsg }) {
         ))}
       </div>
 
+      {busy && <p className="note" style={{ marginTop: 8 }}>সেভ হচ্ছে…</p>}
       <button
         type="button"
         className="btn btn-green btn-block"
@@ -172,3 +224,5 @@ export default function AdminOrderControls({ order, onUpdated, onMsg }) {
     </div>
   )
 }
+
+export default memo(AdminOrderControls)
