@@ -11,7 +11,7 @@ const DEFAULT_SETTINGS = {
   heroLine: '', logoText: 'DUARE', footerText: 'দুয়ারে পৌঁছে যাবে',
   theme: 'orange', showHero: true, showCategories: true, showPopular: true,
   showSearch: true, showDelivery: true, showFooter: true,
-  detailPage: true, quickAdd: true, showPrice: false,
+  detailPage: true, quickAdd: true, showPrice: true,
 }
 const POPULAR_IDS = ['miniket', 'mosur', 'soybean', 'holud', 'lpg-12', 'farm-dim']
 const VENDORS = [
@@ -22,7 +22,10 @@ const VENDORS = [
 ]
 const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪', cake: '🍰', sweets: '🍮', snacks: '🍿', drink: '🧃', restaurant: '🍛' }
 const iconFor = (p) => ICONS[p.icon] || '🛒'
-const KG_OPTIONS = [1, 2, 3, 5, 10, 25]
+const KG_OPTIONS = [0.25, 0.5, 1, 2, 3, 5, 10, 25]
+const sellModeOf = (p) => p?.sell_mode === 'kg' ? 'kg' : p?.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p?.unit || '') ? 'kg' : 'unit')
+const weightLabel = (kg) => kg < 1 ? `${toBnDigits(Math.round(kg * 1000))} গ্রাম` : `${toBnDigits(kg)} কেজি`
+const priceLabel = (p) => sellModeOf(p) === 'kg' ? `${toBnPrice(p.price)} / কেজি` : toBnPrice(p.price)
 const IMO_NUMBER = '01340-848175' // imo নম্বর আলাদা হলে এখানে বদলান
 
 function ProductImage({ p, eager = false }) {
@@ -33,7 +36,7 @@ function ProductImage({ p, eager = false }) {
 }
 
 function ProductCard({ p, settings, qty, onAdd, onSetQty, onOpen, eager = false }) {
-  const isKg = /কেজি|kg/i.test(p.unit || '')
+  const isKg = sellModeOf(p) === 'kg'
   return (
     <article className="product-card">
       <button type="button" className="card-img" onClick={onOpen} aria-label={p.name} style={{ background: p.color || '#FFF8EF' }}>
@@ -41,21 +44,21 @@ function ProductCard({ p, settings, qty, onAdd, onSetQty, onOpen, eager = false 
       </button>
       <div className="card-body">
         <h3 onClick={onOpen}>{p.name}</h3>
-        <p className="note">{p.unit}{p.brand ? ` · ব্র্যান্ড: ${p.brand}` : ''}</p>
-        {settings.showPrice && p.price != null && p.price !== '' && <p className="price">{toBnPrice(p.price)}</p>}
+        <p className="note">{isKg && p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ` · ব্র্যান্ড: ${p.brand}` : ''}</p>
+        {p.price != null && p.price !== '' && <p className="price">{priceLabel(p)}</p>}
         {qty === 0 ? (
           <button type="button" className="btn btn-orange btn-add" onClick={onAdd}>+ যোগ করুন</button>
         ) : (
           <>
             <div className="qty-ctl large">
-              <button type="button" className="qty-btn" aria-label="কমান" onClick={() => onSetQty(qty - 1)}>−</button>
-              <span className="qty-num">{toBnDigits(qty)}</span>
-              <button type="button" className="qty-btn" aria-label="বাড়ান" onClick={() => onSetQty(qty + 1)}>+</button>
+              <button type="button" className="qty-btn" aria-label="কমান" onClick={() => onSetQty(isKg ? Math.round((qty - 0.25) * 100) / 100 : qty - 1)}>−</button>
+              <span className="qty-num">{isKg ? weightLabel(qty) : toBnDigits(qty)}</span>
+              <button type="button" className="qty-btn" aria-label="বাড়ান" onClick={() => onSetQty(isKg ? Math.round((qty + 0.25) * 100) / 100 : qty + 1)}>+</button>
             </div>
             {isKg && (
               <div className="kg-chips" aria-label="পরিমাণ বেছে নিন">
                 {KG_OPTIONS.map((n) => (
-                  <button key={n} type="button" className={`kg-chip ${qty === n ? 'active' : ''}`} onClick={() => onSetQty(n)}>{toBnDigits(n)}</button>
+                  <button key={n} type="button" className={`kg-chip ${qty === n ? 'active' : ''}`} onClick={() => onSetQty(n)}>{weightLabel(n)}</button>
                 ))}
               </div>
             )}
@@ -218,15 +221,15 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
     setCart((prev) => {
       if (qty <= 0) return prev.filter((i) => i.id !== p.id)
       const found = prev.find((i) => i.id === p.id)
-      if (found) return prev.map((i) => i.id === p.id ? { ...i, qty } : i)
-      return [...prev, { id: p.id, name: p.name, unit: p.unit, price: p.price ?? null, qty, image_url: p.image_url || null, icon: p.icon, color: p.color, category: p.category, brand: p.brand || '' }]
+      if (found) return prev.map((i) => i.id === p.id ? { ...i, qty, sell_mode: sellModeOf(p), unit: p.unit || i.unit, price: p.price ?? i.price ?? null } : i)
+      return [...prev, { id: p.id, name: p.name, unit: p.unit, sell_mode: sellModeOf(p), price: p.price ?? null, qty, image_url: p.image_url || null, icon: p.icon, color: p.color, category: p.category, brand: p.brand || '' }]
     })
   }
   const addOne = (p) => { setQty(p, qtyOf(p.id) + 1); setSelected(null) } // cart করলেও এই পাতাতেই থাকবে, কার্ট নিজে নিজে খুলবে না
 
   const waLink = (text) => `https://wa.me/${waPhone(settings)}?text=${encodeURIComponent(text)}`
   const buildWaText = (orderNo, items, cust) => {
-    const lines = items.map((i) => `• ${i.name} — ${toBnDigits(i.qty)} × ${i.unit}`).join('\n')
+    const lines = items.map((i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? `• ${i.name} — ${weightLabel(i.qty)}` : `• ${i.name} — ${toBnDigits(i.qty)} × ${i.unit}`).join('\n')
     return `DUARE অর্ডার${orderNo ? ' #' + orderNo : ''}\n\n${lines}\n\nমোট আইটেম: ${toBnDigits(items.length)}টি\nনাম: ${cust.name}\nফোন: ${cust.phone}\nঠিকানা: ${cust.address}${cust.note ? '\nমন্তব্য: ' + cust.note : ''}\n\nদয়া করে মোট খরচ জানাবেন।`
   }
 
@@ -245,7 +248,9 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
     if (!validateForm()) return
     setPlacing(true)
     const cust = { ...customer, phone: cleanPhone(customer.phone) }
-    const items = cart.map((i) => ({ id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null }))
+    const items = cart.map((i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি'
+      ? { id: i.id, name: i.name, unit: weightLabel(i.qty), qty: 1, price: i.price != null && i.price !== '' ? Math.round(Number(i.price) * i.qty) : null }
+      : { id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null })
     try {
       const { data, error } = await supabase.rpc('place_order', {
         p_name: cust.name.trim(), p_phone: normalizePhone(cust.phone), p_address: cust.address.trim(),
@@ -484,12 +489,12 @@ return (
           <div className="sheet-head"><h2>পণ্যের বিবরণ</h2><button className="close-btn" onClick={() => setSelected(null)}>✕</button></div>
           <div className="card-img" style={{ background: selected.color, borderRadius: 16, marginTop: 12 }}><ProductImage p={selected} eager /></div>
           <h2 style={{ marginTop: 12 }}>{selected.name}</h2>
-          <p className="note">পরিমাণ / প্যাকেট: {selected.unit}{selected.brand ? ` · ব্র্যান্ড: ${selected.brand}` : ''}</p>
-          {settings.showPrice && selected.price != null && selected.price !== '' && <p className="price">{toBnPrice(selected.price)}</p>}
+          <p className="note">{sellModeOf(selected) === 'kg' && selected.sell_mode === 'kg' ? 'কেজি দরে বিক্রি' : `পরিমাণ / প্যাকেট: ${selected.unit}`}{selected.brand ? ` · ব্র্যান্ড: ${selected.brand}` : ''}</p>
+          {selected.price != null && selected.price !== '' && <p className="price">{priceLabel(selected)}</p>}
           {selected.description && <p style={{ lineHeight: 1.6 }}>{selected.description}</p>}
           {!selected.description && <p className="note">এই পণ্য সম্পর্কে আরও জানতে বা অর্ডারের জন্য WhatsApp-এ যোগাযোগ করুন।</p>}
-          {/কেজি|kg/i.test(selected.unit || '') && (
-            <div><p className="note" style={{ marginTop: 12 }}>পরিমাণ বেছে নিন (কেজি):</p><div className="kg-chips">{KG_OPTIONS.map((n) => <button key={n} type="button" className={`kg-chip ${qtyOf(selected.id) === n ? 'active' : ''}`} onClick={() => setQty(selected, n)}>{toBnDigits(n)} কেজি</button>)}</div></div>
+          {sellModeOf(selected) === 'kg' && (
+            <div><p className="note" style={{ marginTop: 12 }}>পরিমাণ বেছে নিন:</p><div className="kg-chips">{KG_OPTIONS.map((n) => <button key={n} type="button" className={`kg-chip ${qtyOf(selected.id) === n ? 'active' : ''}`} onClick={() => setQty(selected, n)}>{weightLabel(n)}</button>)}</div></div>
           )}
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn btn-orange btn-block" onClick={() => { addOne(selected); setSelected(null) }}>কার্টে যোগ করুন</button>
@@ -508,8 +513,8 @@ return (
               {cart.map((i) => (
                 <div className="cart-item" key={i.id}>
                   {i.image_url ? <img src={i.image_url} alt="" loading="lazy" decoding="async" /> : <span style={{ fontSize: 28 }}>{iconFor(i)}</span>}
-                  <div className="ci"><h4>{i.name}</h4><small>{i.unit}{i.price != null && i.price !== '' && settings.showPrice ? ` · ${toBnPrice(i.price)}` : ''}</small></div>
-                  <div className="qty-ctl"><button className="qty-btn" aria-label="কমান" onClick={() => setQty(i, i.qty - 1)}>−</button><span className="qty-num">{toBnDigits(i.qty)}</span><button className="qty-btn" aria-label="বাড়ান" onClick={() => setQty(i, i.qty + 1)}>+</button></div>
+                  <div className="ci"><h4>{i.name}</h4><small>{sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? weightLabel(i.qty) : i.unit}{i.price != null && i.price !== '' ? ` · ${toBnPrice(sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round(Number(i.price) * i.qty) : i.price)}` : ''}</small></div>
+                  <div className="qty-ctl"><button className="qty-btn" aria-label="কমান" onClick={() => setQty(i, sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round((i.qty - 0.25) * 100) / 100 : i.qty - 1)}>−</button><span className="qty-num">{sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? weightLabel(i.qty) : toBnDigits(i.qty)}</span><button className="qty-btn" aria-label="বাড়ান" onClick={() => setQty(i, sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round((i.qty + 0.25) * 100) / 100 : i.qty + 1)}>+</button></div>
                   <button className="close-btn" aria-label="মুছুন" onClick={() => setQty(i, 0)}>🗑️</button>
                 </div>
               ))}
@@ -520,7 +525,7 @@ return (
             <div className="field"><label>মন্তব্য (ঐচ্ছিক)</label><input value={customer.note || ''} onChange={(e) => setCustomer({ ...customer, note: e.target.value })} placeholder="যেমন: প্রেসক্রিপশন আছে, বিকালে দিবেন" /></div>
             <div className="order-summary">
               <span>মোট আইটেম: <b>{toBnDigits(cartCount)}টি</b></span>
-              {settings.showPrice && hasAnyPrice ? <span>মোট: <b>{toBnPrice(cartTotal)}</b></span> : <span className="note">মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে</span>}
+              {hasAnyPrice ? <span>মোট: <b>{toBnPrice(Math.round(cartTotal))}</b></span> : <span className="note">মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে</span>}
             </div>
             <button className="btn btn-orange btn-block" disabled={placing} onClick={placeOrder} style={{ marginTop: 12 }}>{placing ? 'অর্ডার পাঠানো হচ্ছে…' : 'অর্ডার কনফার্ম করুন'}</button>
             <a className="btn btn-green btn-block" style={{ marginTop: 8 }} href={waLink(buildWaText('', cart, { ...customer, phone: cleanPhone(customer.phone) }))} onClick={(e) => { if (!validateForm()) e.preventDefault() }}>WhatsApp-এ অর্ডার পাঠান</a>
