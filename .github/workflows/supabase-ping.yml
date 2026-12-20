@@ -18,20 +18,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: ডেটাবেসে ping পাঠান
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         shell: bash
         run: |
           set -euo pipefail
 
-          # URL আর publishable/anon key সাইটের নিজের ফাইল থেকেই নেওয়া হয়।
-          # service_role key এখানে নেই, লাগবেও না।
-          SUPABASE_URL="$(grep -Eo 'https://[a-z0-9]+\.supabase\.co' src/lib/supabase.js | head -n 1 || true)"
-          SUPABASE_KEY="$(grep -Eo '(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)' src/lib/supabase.js | head -n 1 || true)"
-
+          # URL আর key GitHub Secret থেকে আসে, ফাইলে লেখা নেই।
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
-            echo "::error::src/lib/supabase.js-এ Supabase URL বা publishable/anon key পাওয়া যায়নি। key যদি GitHub Secret-এ থাকে, এই workflow বদলাতে হবে।"
+            echo "::error::GitHub Secret-এ VITE_SUPABASE_URL বা VITE_SUPABASE_ANON_KEY পাওয়া যায়নি। Repo Settings > Secrets and variables > Actions-এ এই দুটো আছে কিনা দেখুন।"
             exit 1
           fi
 
