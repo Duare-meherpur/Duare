@@ -20,6 +20,18 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [orders, setOrders] = useState([])
   const [orderFilter, setOrderFilter] = useState('all')
   const [visibleOrderCount, setVisibleOrderCount] = useState(20)
+  const handleOrderUpdated = useCallback((u) => {
+    if (!u || u.id == null) return
+    setOrders((prev) => prev.map((x) => x.id === u.id ? { ...x, ...u } : x))
+  }, [])
+  const handleOrderMsg = useCallback((m) => setMsg(m), [])
+  const showMoreOrders = useCallback(() => {
+    setVisibleOrderCount((count) => count + 20)
+  }, [])
+  const changeOrderFilter = useCallback((key) => {
+    setOrderFilter(key)
+    setVisibleOrderCount(20)
+  }, [])
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(null) // product form
   const [form, setForm] = useState({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' })
@@ -161,18 +173,6 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={onClose}>← হোমে ফিরুন</button></div>
   }
 
-    const handleOrderUpdated = useCallback((u) => {
-    if (!u || u.id == null) return
-    setOrders((prev) => prev.map((x) => x.id === u.id ? { ...x, ...u } : x))
-  }, [])
-  const handleOrderMsg = useCallback((m) => setMsg(m), [])
-  const showMoreOrders = useCallback(() => {
-    setVisibleOrderCount((count) => count + 20)
-  }, [])
-  const changeOrderFilter = useCallback((key) => {
-    setOrderFilter(key)
-    setVisibleOrderCount(20)
-  }, [])
   const filteredOrders = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter)
   const visibleOrders = filteredOrders.slice(0, visibleOrderCount)
   const filteredProducts = products.filter((p) => !search || p.name.includes(search) || (p.brand || '').includes(search))
