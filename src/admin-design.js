@@ -1,0 +1,714 @@
+/* DUARE Admin design layer only.
+   Imported only by src/admin-main.jsx.
+   It never calls Supabase, never changes data and never replaces the
+   existing admin logic. It only adds classes and mirrors the existing
+   tab / logout buttons into a nicer header and bottom tab bar.
+   Mirrored buttons simply click the original buttons, so login,
+   auto-logout, product, order, category, settings, rider, realtime
+   alert and password logic stay exactly as they were. */
+(function () {
+  if (window.__duareAdminDesign) return;
+  window.__duareAdminDesign = true;
+
+  var activeTab = "products";
+  var sheetOpen = false;
+  var originalTabs = {};
+  var logoutButton = null;
+  var emailText = "";
+  var scanTimer = null;
+  var totalEl = null;
+  var toastEl = null;
+  var awaitingSave = false;
+  var msgBeforeSave = "";
+
+  function all(selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  }
+  function textOf(el) {
+    return ((el && el.textContent) || "").replace(/\s+/g, " ").trim();
+  }
+  function isOwn(el) {
+    return !!(el && el.closest && el.closest("[data-da-own]"));
+  }
+  function bnDigits(value) {
+    return String(value).replace(/[0-9]/g, function (d) {
+      return "০১২৩৪৫৬৭৮৯"[Number(d)];
+    });
+  }
+  function enDigits(value) {
+    return String(value).replace(/[০-৯]/g, function (d) {
+      return String("০১২৩৪৫৬৭৮৯".indexOf(d));
+    });
+  }
+  function make(tag, id, className, html) {
+    var el = document.createElement(tag);
+    if (id) el.id = id;
+    if (className) el.className = className;
+    el.setAttribute("data-da-own", "1");
+    if (html) el.innerHTML = html;
+    return el;
+  }
+
+  var ICONS = {
+    products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>',
+    orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22V2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>',
+    categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>',
+    password: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 4l3 3M14 7l2 2"/></svg>'
+  };
+  var TAB_DEFS = [
+    { key: "products", label: "পণ্য", pattern: /^পণ্য/ },
+    { key: "orders", label: "অর্ডার", pattern: /^অর্ডার/ },
+    { key: "categories", label: "ক্যাটাগরি", pattern: /ক্যাটাগরি|সেটিংস/ },
+    { key: "password", label: "পাসওয়ার্ড", pattern: /পাসওয়ার্ড/ }
+  ];
+
+  var header, menuButton, menu, menuEmail, menuLogout, tabbar, fab, overlay, sheetTitle, sheetClose;
+  var tabButtons = {};
+
+  function buildChrome() {
+    document.body.classList.add("duare-admin-page");
+
+    header = make("div", "da-header", "", '<span class="da-header-title">Admin</span>');
+    menuButton = make("button", "da-menu-btn", "", "☰");
+    menuButton.type = "button";
+    menuButton.setAttribute("aria-label", "মেনু");
+    header.appendChild(menuButton);
+    document.body.appendChild(header);
+
+    menu = make("div", "da-menu", "");
+    menuEmail = make("p", "", "da-menu-email", "");
+    menuLogout = make("button", "", "da-menu-logout", "লগআউট");
+    menuLogout.type = "button";
+    menu.appendChild(menuEmail);
+    menu.appendChild(menuLogout);
+    document.body.appendChild(menu);
+
+    menuButton.addEventListener("click", function (e) {
+      e.stopPropagation();
+      menu.classList.toggle("da-open");
+    });
+    document.addEventListener("click", function (e) {
+      if (menu && !isOwn(e.target)) menu.classList.remove("da-open");
+    });
+    menuLogout.addEventListener("click", function () {
+      menu.classList.remove("da-open");
+      if (logoutButton && document.contains(logoutButton)) logoutButton.click();
+    });
+
+    tabbar = make("nav", "da-tabbar", "");
+    TAB_DEFS.forEach(function (def) {
+      var btn = make("button", "", "", ICONS[def.key] + "<span>" + def.label + "</span>");
+      btn.type = "button";
+      btn.setAttribute("data-da-tab", def.key);
+      if (def.key === "orders") {
+        var badge = make("span", "", "da-badge", "");
+        btn.appendChild(badge);
+      }
+      btn.addEventListener("click", function () {
+        var original = originalTabs[def.key];
+        activeTab = def.key;
+        if (def.key !== "products") closeSheet(false);
+        if (original && document.contains(original)) original.click();
+        scheduleScan(80);
+        scheduleScan(400);
+      });
+      tabButtons[def.key] = btn;
+      tabbar.appendChild(btn);
+    });
+    document.body.appendChild(tabbar);
+
+    fab = make("button", "da-fab", "", "+ নতুন পণ্য");
+    fab.type = "button";
+    fab.addEventListener("click", function () {
+      if (activeTab !== "products" && originalTabs.products) {
+        activeTab = "products";
+        originalTabs.products.click();
+      }
+      openSheetSoon(true);
+    });
+    document.body.appendChild(fab);
+
+    overlay = make("div", "da-overlay", "");
+    overlay.addEventListener("click", function () { closeSheet(true); });
+    document.body.appendChild(overlay);
+
+    sheetTitle = make("div", "da-sheet-title", "", "নতুন পণ্য");
+    document.body.appendChild(sheetTitle);
+
+    sheetClose = make("button", "da-sheet-close", "", "✕");
+    sheetClose.type = "button";
+    sheetClose.setAttribute("aria-label", "বন্ধ করুন");
+    sheetClose.addEventListener("click", function () { closeSheet(true); });
+    document.body.appendChild(sheetClose);
+
+    toastEl = make("div", "da-toast", "", "");
+    document.body.appendChild(toastEl);
+  }
+
+  function findTabs() {
+    var candidates = all('button, a, [role="tab"], [role="button"]').filter(function (el) {
+      if (isOwn(el)) return false;
+      var t = textOf(el);
+      return t.length > 0 && t.length <= 34 && !/সেভ|যোগ|এডিট|মুছ|বাতিল|লগআউট/.test(t);
+    });
+    TAB_DEFS.forEach(function (def) {
+      var current = originalTabs[def.key];
+      if (current && document.contains(current)) return;
+      var found = candidates.filter(function (el) {
+        return def.pattern.test(textOf(el));
+      });
+      /* Prefer the shortest label: the tab itself, not a card mentioning it. */
+      found.sort(function (a, b) { return textOf(a).length - textOf(b).length; });
+      if (found.length) originalTabs[def.key] = found[0];
+      else delete originalTabs[def.key];
+    });
+
+    var foundCount = TAB_DEFS.filter(function (d) { return originalTabs[d.key]; }).length;
+    var hasTabs = foundCount >= 3;
+    document.body.classList.toggle("da-has-tabs", hasTabs);
+    tabbar.classList.toggle("da-show", hasTabs);
+    if (hasTabs) {
+      tabbar.style.gridTemplateColumns = "repeat(" + foundCount + ", 1fr)";
+      TAB_DEFS.forEach(function (def) {
+        var original = originalTabs[def.key];
+        tabButtons[def.key].style.display = original ? "" : "none";
+        if (original) {
+          original.classList.add("da-original-hidden");
+          if (original.parentElement && original.parentElement.classList.contains("tabs")) {
+            original.parentElement.classList.add("da-original-hidden");
+          }
+        }
+        tabButtons[def.key].classList.toggle("da-tab-on", activeTab === def.key);
+      });
+      /* Respect an active class / aria state from the original UI. */
+      TAB_DEFS.forEach(function (def) {
+        var original = originalTabs[def.key];
+        if (!original) return;
+        var cls = String(original.className || "");
+        if (/(^|[\s_-])(active|selected|current)([\s_-]|$)/.test(cls) || original.getAttribute("aria-selected") === "true") {
+          if (activeTab !== def.key) {
+            activeTab = def.key;
+            TAB_DEFS.forEach(function (d) {
+              tabButtons[d.key].classList.toggle("da-tab-on", activeTab === d.key);
+            });
+          }
+        }
+      });
+    }
+    fab.classList.toggle("da-show", hasTabs && activeTab === "products" && !sheetOpen);
+    return hasTabs;
+  }
+
+  function findHeaderPieces() {
+    var buttons = all("button, a").filter(function (el) { return !isOwn(el); });
+    logoutButton = buttons.filter(function (el) {
+      var t = textOf(el);
+      return t.length <= 25 && /লগআউট|logout/i.test(t);
+    })[0] || null;
+    if (logoutButton) logoutButton.classList.add("da-original-hidden");
+
+    emailText = "";
+    /* Real markup: <p class="note">লগইন: email · <button>লগআউট</button></p> */
+    all("p, div, span, small, li").forEach(function (el) {
+      if (isOwn(el)) return;
+      var whole = textOf(el);
+      var wholeMatch = whole.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      if (wholeMatch && whole.length <= 90 && /লগইন|লগআউট/.test(whole)) {
+        emailText = wholeMatch[0];
+        el.classList.add("da-original-hidden");
+      }
+    });
+    all("button, a").forEach(function (el) {
+      if (!isOwn(el) && /^(হোম|← হোমে ফিরুন|হোমে ফিরুন)$/.test(textOf(el))) {
+        el.classList.add("da-original-hidden");
+      }
+    });
+    all("p, div, span, small, li").forEach(function (el) {
+      if (isOwn(el) || el.children.length > 0) return;
+      var t = textOf(el);
+      var match = t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      if (match && t.length <= 90) {
+        emailText = match[0];
+        el.classList.add("da-original-hidden");
+        if (el.parentElement && textOf(el.parentElement) === t && !isOwn(el.parentElement)) {
+          el.parentElement.classList.add("da-original-hidden");
+        }
+      }
+      if (/^[০-৯0-9]+\s*নতুন$/.test(t)) el.classList.add("da-original-hidden");
+    });
+
+    all("h1").forEach(function (el) {
+      if (!isOwn(el) && /DUARE/i.test(textOf(el)) && /অ্যাডমিন|admin/i.test(textOf(el))) {
+        el.classList.add("da-original-hidden");
+      }
+    });
+
+    menuEmail.textContent = emailText;
+    menuEmail.style.display = emailText ? "" : "none";
+    menuLogout.style.display = logoutButton ? "" : "none";
+    menuButton.style.display = (logoutButton || emailText) ? "" : "none";
+  }
+
+  function productForm() {
+    var best = null;
+    var bestScore = 0;
+    all("form, div.admin-card, section").forEach(function (form) {
+      if (isOwn(form)) return;
+      var t = textOf(form);
+      var score = 0;
+      if (form.querySelector('input[type="file"]')) score += 3;
+      if (/পণ্য যোগ করুন|পণ্য এডিট/.test(t)) score += 3;
+      if (/পণ্যের নাম|নাম/.test(t)) score += 1;
+      if (/দাম|মূল্য|price/i.test(t)) score += 2;
+      if (/ব্র্যান্ড|brand/i.test(t)) score += 1;
+      if (/ক্যাটাগরি|category/i.test(t)) score += 1;
+      if (/সেভ|যোগ করুন|আপডেট/.test(t)) score += 1;
+      if (/পাসওয়ার্ড|password/i.test(t) && !form.querySelector('input[type="file"]')) score -= 3;
+      if (score > bestScore) { bestScore = score; best = form; }
+    });
+    return bestScore >= 6 ? best : null;
+  }
+
+  function isEditMode(form) {
+    if (!form) return false;
+    var saveText = all("button", form).map(textOf).join(" ");
+    return /আপডেট|এডিট.*সেভ|পরিবর্তন.*সেভ/.test(saveText) || /পণ্য এডিট|সম্পাদনা/.test(textOf(form));
+  }
+
+  function openSheetSoon(allowAddButton) {
+    var tries = 0;
+    var clickedAdd = false;
+    (function attempt() {
+      var form = productForm();
+      if (form) {
+        sheetOpen = true;
+        form.classList.add("da-product-form", "da-sheet");
+        overlay.classList.add("da-show");
+        sheetTitle.textContent = isEditMode(form) ? "পণ্য এডিট" : "নতুন পণ্য";
+        sheetTitle.classList.add("da-show");
+        sheetClose.classList.add("da-show");
+        fab.classList.remove("da-show");
+        form.scrollTop = 0;
+        scheduleScan(60);
+        return;
+      }
+      if (allowAddButton && !clickedAdd) {
+        var addBtn = all("button, a").filter(function (el) {
+          return !isOwn(el) && /নতুন পণ্য|পণ্য যোগ/.test(textOf(el)) && textOf(el).length <= 30;
+        })[0];
+        if (addBtn) { clickedAdd = true; addBtn.click(); }
+      }
+      tries += 1;
+      if (tries < 24) setTimeout(attempt, 150);
+    })();
+  }
+
+  function closeSheet(userClosed) {
+    var form = productForm();
+    var wasEdit = form && isEditMode(form);
+    sheetOpen = false;
+    if (form) form.classList.remove("da-sheet");
+    if (overlay) overlay.classList.remove("da-show");
+    if (sheetTitle) sheetTitle.classList.remove("da-show");
+    if (sheetClose) sheetClose.classList.remove("da-show");
+    /* Closing an edit must not leave the form silently editing that
+       product when the shopkeeper next taps "+ নতুন পণ্য". Use the
+       form's own cancel button if it has one. New-product typing is
+       kept, so an accidental close does not lose work. */
+    if (userClosed && wasEdit && form) {
+      var cancel = all("button", form).filter(function (el) {
+        return /^(বাতিল|ক্যানসেল|cancel)$/i.test(textOf(el));
+      })[0];
+      if (cancel) cancel.click();
+    }
+    scheduleScan(80);
+  }
+
+  function directChildOf(form, el) {
+    var node = el;
+    while (node && node.parentElement && node.parentElement !== form) node = node.parentElement;
+    return node && node.parentElement === form ? node : null;
+  }
+
+  function labelTextFor(control) {
+    var parts = [
+      control.getAttribute("aria-label") || "",
+      control.getAttribute("placeholder") || "",
+      control.getAttribute("name") || "",
+      control.id || ""
+    ];
+    if (control.id) {
+      var linked = document.querySelector('label[for="' + control.id + '"]');
+      if (linked) parts.push(textOf(linked));
+    }
+    var wrapping = control.closest("label");
+    if (wrapping) parts.push(textOf(wrapping));
+    var prev = control.previousElementSibling;
+    if (prev && /LABEL|SPAN|P|DIV/.test(prev.tagName) && textOf(prev).length <= 40) parts.push(textOf(prev));
+    if (control.parentElement) {
+      var parentPrev = control.parentElement.previousElementSibling;
+      if (parentPrev && textOf(parentPrev).length <= 40) parts.push(textOf(parentPrev));
+    }
+    return parts.join(" ").toLowerCase();
+  }
+
+  function markProductFields(form) {
+    if (!form) return;
+    form.classList.add("da-product-form");
+    all("input, select, textarea", form).forEach(function (control) {
+      var label = labelTextFor(control);
+      var field = "";
+      if (control.type === "file" || /ছবি|image|photo/.test(label)) field = "image";
+      else if (/বিবরণ|description|details/.test(label)) field = "description";
+      else if (/ব্র্যান্ড|brand/.test(label)) field = "brand";
+      else if (/দাম|মূল্য|price/.test(label)) field = "price";
+      else if (/ক্যাটাগরি|category/.test(label)) field = "category";
+      else if (/ইউনিট|unit/.test(label)) field = "unit";
+      else if (/নাম|name|title/.test(label)) field = "name";
+      if (!field) return;
+      var holder = directChildOf(form, control);
+      if (!holder) return;
+      var existing = holder.getAttribute("data-da-field");
+      if (existing && existing !== field) holder.removeAttribute("data-da-field");
+      else holder.setAttribute("data-da-field", field);
+    });
+  }
+
+  function markFilePickers() {
+    all('input[type="file"]').forEach(function (input) {
+      if (isOwn(input)) return;
+      input.classList.add("da-file-input-hidden");
+      var parent = input.parentElement;
+      if (!parent) return;
+      var box = parent.querySelector(":scope > .da-file-box");
+      if (!box) {
+        box = make("div", "", "da-file-box",
+          '<span aria-hidden="true" style="font-size:28px;line-height:1">🖼</span>' +
+          '<span class="da-file-label">ছবি বাছুন</span>' +
+          '<span class="da-file-change" style="display:none">বদলান</span>');
+        var preview = document.createElement("img");
+        preview.className = "da-file-preview";
+        preview.alt = "";
+        preview.style.display = "none";
+        box.insertBefore(preview, box.firstChild);
+        box.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          input.click();
+        });
+        input.addEventListener("change", function () {
+          var file = input.files && input.files[0];
+          if (!file) return;
+          preview.src = URL.createObjectURL(file);
+          preview.style.display = "";
+          box.querySelector(".da-file-label").textContent = "ছবি বাছা হয়েছে";
+          box.querySelector(".da-file-change").style.display = "";
+        });
+        parent.insertBefore(box, input);
+      }
+      /* Show the product's existing image while editing. */
+      var form = input.closest("form, .admin-card, section");
+      var previewImg = box.querySelector(".da-file-preview");
+      if (form && previewImg && !(input.files && input.files[0])) {
+        var existing = all("img", form).filter(function (img) {
+          return !img.classList.contains("da-file-preview") && img.src;
+        })[0];
+        if (existing && previewImg.getAttribute("data-da-src") !== existing.src) {
+          previewImg.src = existing.src;
+          previewImg.setAttribute("data-da-src", existing.src);
+          previewImg.style.display = "";
+          box.querySelector(".da-file-label").textContent = "ছবি আছে";
+          box.querySelector(".da-file-change").style.display = "";
+        }
+      }
+    });
+  }
+
+  function markButtons() {
+    all("button, input[type='submit']").forEach(function (btn) {
+      if (isOwn(btn)) return;
+      var t = textOf(btn) || btn.value || "";
+      if (/সেভ|সংরক্ষণ|আপডেট করুন|লগইন/.test(t) && t.length <= 30) btn.classList.add("da-save-btn");
+      if (/^(\+?\s*)?(নতুন পণ্য|পণ্য যোগ|যোগ করুন)/.test(t) && t.length <= 30) btn.classList.add("da-btn-orange");
+      if (/^(এডিট|সম্পাদনা|edit)$/i.test(t)) btn.classList.add("da-btn-edit");
+      if (/^(মুছুন|মুছে ফেলুন|ডিলিট|ছবি মুছুন|delete)$/i.test(t)) btn.classList.add("da-btn-delete");
+      if (/^(বাতিল|ক্যানসেল|cancel)$/i.test(t)) btn.classList.add("da-btn-cancel");
+      if (/^সক্রিয়/.test(t) && t.length <= 22) { btn.classList.add("da-btn-active"); btn.classList.remove("da-btn-inactive"); }
+      if (/^নিষ্ক্রিয়/.test(t) && t.length <= 22) { btn.classList.add("da-btn-inactive"); btn.classList.remove("da-btn-active"); }
+    });
+
+    /* Order filter chips, only if the existing UI already has them.
+       No new filtering logic is invented here. */
+    all("button").forEach(function (btn) {
+      if (isOwn(btn) || !btn.parentElement) return;
+      var siblings = all("button", btn.parentElement).map(textOf);
+      var isStatusFilter = siblings.indexOf("সব") !== -1 &&
+        (siblings.indexOf("কনফার্মড") !== -1 || siblings.indexOf("চলমান") !== -1 || siblings.indexOf("শেষ") !== -1);
+      if (isStatusFilter) {
+        btn.classList.add("da-filter-chip");
+        if (btn.classList.contains("active") || btn.getAttribute("aria-pressed") === "true") {
+          btn.classList.add("da-chip-on");
+        } else {
+          btn.classList.remove("da-chip-on");
+        }
+      }
+    });
+  }
+
+  var STATUS_MAP = [
+    { key: "new", pattern: /^নতুন$/ },
+    { key: "confirmed", pattern: /^(কনফার্মড|কনফার্ম করা হয়েছে|নিশ্চিত)$/ },
+    { key: "packing", pattern: /^(প্যাকিং)$/ },
+    { key: "way", pattern: /^(রাস্তায়|ডেলিভারিতে|ডেলিভারির পথে|পথে আছে|পাঠানো হয়েছে)$/ },
+    { key: "delivered", pattern: /^(ডেলিভারড|পৌঁছেছে|ডেলিভারি হয়েছে)$/ },
+    { key: "cancelled", pattern: /^(বাতিল|বাতিল করা হয়েছে)$/ }
+  ];
+
+  function markStatuses() {
+    all("span, p, div, small, strong, b").forEach(function (el) {
+      if (isOwn(el) || el.children.length > 0) return;
+      var t = textOf(el);
+      STATUS_MAP.forEach(function (status) {
+        if (status.pattern.test(t)) {
+          el.classList.add("da-status-chip");
+          el.setAttribute("data-status", status.key);
+        }
+      });
+    });
+    all("button").forEach(function (btn) {
+      if (isOwn(btn) || btn.classList.contains("da-filter-chip")) return;
+      var t = textOf(btn);
+      if (t.length > 32) return;
+      var key = "";
+      if (/কনফার্ম/.test(t)) key = "confirmed";
+      else if (/প্যাকিং/.test(t)) key = "packing";
+      else if (/রাস্তায়|ডেলিভারিতে|ডেলিভারির পথে|পাঠান/.test(t)) key = "way";
+      else if (/ডেলিভারড|পৌঁছেছে|ডেলিভারি সম্পন্ন/.test(t)) key = "delivered";
+      else if (/^বাতিল/.test(t)) key = "cancelled";
+      if (key && (btn.closest(".da-order-card") || activeTab === "orders")) {
+        btn.classList.add("da-status-btn");
+        btn.setAttribute("data-status", key);
+      }
+    });
+  }
+
+  function smallestOnly(candidates) {
+    return candidates.filter(function (el) {
+      return !candidates.some(function (other) {
+        return other !== el && el.contains(other);
+      });
+    });
+  }
+
+  function markCards() {
+    var blocks = all("div, li, article, section").filter(function (el) {
+      return !isOwn(el) && !el.closest("form") && el.id !== "root";
+    });
+
+    var productCandidates = blocks.filter(function (el) {
+      var t = textOf(el);
+      if (t.length < 5 || t.length > 700) return false;
+      if (el.querySelector('input[type="file"]')) return false;
+      return all("button", el).some(function (b) {
+        return /^(এডিট|সম্পাদনা|মুছুন|মুছে ফেলুন|ডিলিট)$/i.test(textOf(b));
+      });
+    });
+    var productCards = smallestOnly(productCandidates);
+    productCards.forEach(function (card) {
+      card.classList.add("da-card", "da-product-card");
+      var checkbox = card.querySelector('input[type="checkbox"]');
+      var inactive = /নিষ্ক্রিয়/.test(textOf(card)) || (checkbox && !checkbox.checked);
+      card.classList.toggle("da-is-inactive", !!inactive);
+    });
+
+    var orderCandidates = blocks.filter(function (el) {
+      var t = textOf(el);
+      if (t.length < 20 || t.length > 1800) return false;
+      var hasPhone = /(?:\+?880|0)1[3-9][0-9]{8}/.test(enDigits(t));
+      var hasOrderWord = /অর্ডার নম্বর|অর্ডার নং|order/i.test(t) || /ঠিকানা/.test(t);
+      var hasStatus = /নতুন|কনফার্ম|প্যাকিং|ডেলিভারির পথে|রাস্তায়|ডেলিভারড|বাতিল/.test(t);
+      return hasPhone && hasOrderWord && hasStatus;
+    });
+    smallestOnly(orderCandidates).forEach(function (card) {
+      card.classList.add("da-card", "da-order-card");
+      var isNew = !!card.querySelector('.da-status-chip[data-status="new"]') ||
+        /স্ট্যাটাস\s*[:：]?\s*নতুন/.test(textOf(card));
+      card.classList.toggle("da-order-new", isNew);
+    });
+
+    return productCards.length;
+  }
+
+  function markSearchAndTotal(productCount) {
+    var search = all("input").filter(function (input) {
+      if (isOwn(input) || input.closest("form")) return false;
+      var hint = ((input.getAttribute("placeholder") || "") + " " + (input.type || "")).toLowerCase();
+      return /খুঁজ|সার্চ|search/.test(hint);
+    })[0];
+
+    var originalTotal = null;
+    all("p, div, span, small").forEach(function (el) {
+      if (!isOwn(el) && el.children.length === 0 && /মোট পণ্য/.test(textOf(el))) {
+        originalTotal = el;
+        el.classList.add("da-total-text");
+      }
+    });
+
+    if (!search) {
+      if (totalEl) { totalEl.remove(); totalEl = null; }
+      return;
+    }
+    var wrap = search.parentElement;
+    if (wrap && all("input, button", wrap).length <= 3 && wrap.getBoundingClientRect().height < 170) {
+      wrap.classList.add("da-search-wrap");
+    } else {
+      wrap = search;
+    }
+
+    if (originalTotal) {
+      if (totalEl) { totalEl.remove(); totalEl = null; }
+      return;
+    }
+    if (activeTab !== "products") return;
+    if (!totalEl) {
+      totalEl = make("p", "", "da-total-text", "");
+      if (wrap.parentElement) wrap.parentElement.insertBefore(totalEl, wrap.nextSibling);
+    }
+    var searching = !!(search.value && search.value.trim());
+    totalEl.textContent = searching
+      ? "দেখাচ্ছে: " + bnDigits(productCount) + "টি পণ্য"
+      : "মোট পণ্য: " + bnDigits(productCount) + "টি";
+  }
+
+  function markMessagesAndPhones() {
+    all("p, div, span, small").forEach(function (el) {
+      if (isOwn(el) || el.children.length > 0) return;
+      var t = textOf(el);
+      if (!t || t.length > 180) return;
+      if (/লোড হচ্ছে|অপেক্ষা করুন/.test(t) || /কোনো .* নেই|পাওয়া যায়নি|এখনো .* আসেনি/.test(t)) {
+        el.classList.add("da-msg");
+      } else if (/ভুল হয়েছে|ব্যর্থ|সমস্যা হয়েছে|error/i.test(t)) {
+        el.classList.add("da-msg", "da-msg-error");
+      } else if (/সফল|সেভ হয়েছে|সংরক্ষণ হয়েছে/.test(t)) {
+        el.classList.add("da-msg", "da-msg-success");
+      }
+      var phone = enDigits(t).match(/(?:\+?880|0)1[3-9][0-9]{8}/);
+      if (phone && t.length <= 40 && !el.closest("button, a")) {
+        el.classList.add("da-phone");
+        el.setAttribute("data-da-phone", phone[0]);
+      }
+    });
+  }
+
+  function updateBadge() {
+    var badge = tabButtons.orders ? tabButtons.orders.querySelector(".da-badge") : null;
+    if (!badge) return;
+    var count = 0;
+    var orderTabText = originalTabs.orders ? enDigits(textOf(originalTabs.orders)) : "";
+    var tabMatch = orderTabText.match(/([0-9]+)/);
+    if (tabMatch) count = Number(tabMatch[1]);
+    if (!count) {
+      var bodyText = enDigits(textOf(document.body));
+      var match = bodyText.match(/([0-9]+)\s*(?:টি\s*)?নতুন\s*(?:অর্ডার)?/) ||
+        bodyText.match(/নতুন অর্ডার\s*[:：]?\s*([0-9]+)/);
+      if (match) count = Number(match[1]);
+    }
+    badge.textContent = count > 0 ? bnDigits(count) : "";
+    badge.classList.toggle("da-show", count > 0);
+  }
+
+  function scan() {
+    if (!document.body || !header) return;
+    findTabs();
+    findHeaderPieces();
+    var form = productForm();
+    markProductFields(form);
+    if (sheetOpen && form && !form.classList.contains("da-sheet")) {
+      form.classList.add("da-sheet");
+      sheetTitle.textContent = isEditMode(form) ? "পণ্য এডিট" : "নতুন পণ্য";
+    }
+    if (sheetOpen && !form) closeSheet(false);
+    markButtons();
+    markStatuses();
+    var productCount = markCards();
+    markSearchAndTotal(productCount);
+    markFilePickers();
+    markMessagesAndPhones();
+    checkSaveResult();
+    updateBadge();
+    fab.classList.toggle(
+      "da-show",
+      document.body.classList.contains("da-has-tabs") && activeTab === "products" && !sheetOpen
+    );
+  }
+
+  function checkSaveResult() {
+    if (!awaitingSave || !toastEl) return;
+    var msgEl = all(".msg").filter(function (el) { return !isOwn(el); })[0];
+    if (!msgEl) return;
+    var t = textOf(msgEl);
+    if (!t || t === msgBeforeSave) return;
+    awaitingSave = false;
+    toastEl.textContent = t;
+    toastEl.className = msgEl.classList.contains("err") ? "da-toast-error da-show" : "da-toast-ok da-show";
+    setTimeout(function () { toastEl.classList.remove("da-show"); }, 3200);
+    if (!msgEl.classList.contains("err") && sheetOpen) {
+      setTimeout(function () { closeSheet(false); }, 900);
+    }
+  }
+
+  function scheduleScan(delay) {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(scan, delay || 220);
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("button") : null;
+    if (btn && !isOwn(btn)) {
+      if (/সেভ করুন/.test(textOf(btn)) && sheetOpen) {
+        var currentMsg = all(".msg").filter(function (el) { return !isOwn(el); })[0];
+        msgBeforeSave = currentMsg ? textOf(currentMsg) : "";
+        awaitingSave = true;
+      }
+      if (/^(এডিট|সম্পাদনা|edit)$/i.test(textOf(btn))) {
+        activeTab = "products";
+        setTimeout(function () { openSheetSoon(false); }, 260);
+      }
+      if (btn.classList.contains("da-filter-chip") && btn.parentElement) {
+        all(".da-filter-chip", btn.parentElement).forEach(function (chip) {
+          chip.classList.toggle("da-chip-on", chip === btn);
+        });
+      }
+    }
+    var phoneEl = e.target.closest ? e.target.closest(".da-phone") : null;
+    if (phoneEl && !e.target.closest("button, a")) {
+      var number = phoneEl.getAttribute("data-da-phone");
+      if (number) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = "tel:" + number;
+      }
+    }
+  }, true);
+
+  function start() {
+    buildChrome();
+    scan();
+    setTimeout(scan, 500);
+    setTimeout(scan, 1500);
+    var observer = new MutationObserver(function (mutations) {
+      var relevant = mutations.some(function (m) {
+        return !(m.target && m.target.closest && m.target.closest("[data-da-own]"));
+      });
+      if (relevant) scheduleScan(220);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    setInterval(scan, 2500);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
+  }
+})();

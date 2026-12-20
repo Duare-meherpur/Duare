@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { supabase } from './lib/supabase.js'
 import AdminPanel from './components/AdminPanel.jsx'
 import './index.css'
+import './admin.css';
+import './admin-design.js';
 
 const DEFAULT_SETTINGS = {
   whatsapp: '01340-848175', phone: '01998-179885', delivery: '১০-৩০ টাকা',
