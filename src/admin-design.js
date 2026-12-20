@@ -44,6 +44,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   var formPositionApplying = false;
   var formPositionFallbackTimers = [];
   var clickedStatusRecords = [];
+  var pendingHeavyScan = false;
+  var lastProductCount = 0;
+  var lastBadgeBodyCheckAt = 0;
+  var lastBadgeBodyCount = 0;
 
   function all(selector, root) {
     return Array.prototype.slice.call((root || document).querySelectorAll(selector));
@@ -63,6 +67,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return String(value).replace(/[০-৯]/g, function (d) {
       return String("০১২৩৪৫৬৭৮৯".indexOf(d));
     });
+  }
+  function setText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
   }
   function make(tag, id, className, html) {
     var el = document.createElement(tag);
@@ -133,8 +140,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         activeTab = def.key;
         if (def.key !== "products") closeSheet(false);
         if (original && document.contains(original)) original.click();
-        scheduleScan(80);
-        scheduleScan(400);
+        scheduleScan(80, true);
+        scheduleScan(400, true);
       });
       tabButtons[def.key] = btn;
       tabbar.appendChild(btn);
@@ -235,10 +242,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     emailText = "";
     /* Real markup: <p class="note">লগইন: email · <button>লগআউট</button></p> */
     all("p, div, span, small, li").forEach(function (el) {
-      if (isOwn(el)) return;
+      if (isOwn(el) || el.children.length > 2) return;
       var whole = textOf(el);
+      if (whole.length > 90) return;
       var wholeMatch = whole.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
-      if (wholeMatch && whole.length <= 90 && /লগইন|লগআউট/.test(whole)) {
+      if (wholeMatch && /লগইন|লগআউট/.test(whole)) {
         emailText = wholeMatch[0];
         el.classList.add("da-original-hidden");
       }
@@ -268,7 +276,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
     });
 
-    menuEmail.textContent = emailText;
+    setText(menuEmail, emailText);
     menuEmail.style.display = emailText ? "" : "none";
     menuLogout.style.display = logoutButton ? "" : "none";
     menuButton.style.display = (logoutButton || emailText) ? "" : "none";
@@ -319,7 +327,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         sheetClose.classList.add("da-show");
         fab.classList.remove("da-show");
         form.scrollTop = 0;
-        scheduleScan(60);
+        scheduleScan(60, true);
         return;
       }
       if (allowAddButton && !clickedAdd) {
@@ -475,19 +483,25 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
     /* Order filter chips, only if the existing UI already has them.
        No new filtering logic is invented here. */
+    var checkedFilterParents = [];
     all("button").forEach(function (btn) {
       if (isOwn(btn) || !btn.parentElement) return;
-      var siblings = all("button", btn.parentElement).map(textOf);
+      if (!/^(সব|নতুন|কনফার্মড|চলমান|শেষ)$/.test(textOf(btn))) return;
+      var parent = btn.parentElement;
+      if (checkedFilterParents.indexOf(parent) !== -1) return;
+      checkedFilterParents.push(parent);
+      var siblingButtons = all("button", parent);
+      if (siblingButtons.length > 12) return;
+      var siblings = siblingButtons.map(textOf);
       var isStatusFilter = siblings.indexOf("সব") !== -1 &&
         (siblings.indexOf("কনফার্মড") !== -1 || siblings.indexOf("চলমান") !== -1 || siblings.indexOf("শেষ") !== -1);
-      if (isStatusFilter) {
-        btn.classList.add("da-filter-chip");
-        if (btn.classList.contains("active") || btn.getAttribute("aria-pressed") === "true") {
-          btn.classList.add("da-chip-on");
-        } else {
-          btn.classList.remove("da-chip-on");
-        }
-      }
+      if (!isStatusFilter) return;
+      siblingButtons.forEach(function (chip) {
+        if (isOwn(chip)) return;
+        chip.classList.add("da-filter-chip");
+        chip.classList.toggle("da-chip-on",
+          chip.classList.contains("active") || chip.getAttribute("aria-pressed") === "true");
+      });
     });
   }
 
@@ -635,12 +649,20 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     });
   }
 
+  function elementDepth(el) {
+    var depth = 0;
+    while (el && el.parentElement) { depth += 1; el = el.parentElement; }
+    return depth;
+  }
   function smallestOnly(candidates) {
-    return candidates.filter(function (el) {
-      return !candidates.some(function (other) {
-        return other !== el && el.contains(other);
-      });
+    var kept = [];
+    candidates.slice().sort(function (a, b) {
+      return elementDepth(b) - elementDepth(a);
+    }).forEach(function (el) {
+      var containsKept = kept.some(function (other) { return el.contains(other); });
+      if (!containsKept) kept.push(el);
     });
+    return kept;
   }
 
   function markCards() {
@@ -648,8 +670,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       return !isOwn(el) && !el.closest("form") && el.id !== "root";
     });
 
-    var productCandidates = blocks.filter(function (el) {
-      var t = textOf(el);
+    var blockTexts = blocks.map(textOf);
+    var productCandidates = blocks.filter(function (el, blockIndex) {
+      var t = blockTexts[blockIndex];
       if (t.length < 5 || t.length > 700) return false;
       if (el.querySelector('input[type="file"]')) return false;
       return all("button", el).some(function (b) {
@@ -664,8 +687,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       card.classList.toggle("da-is-inactive", !!inactive);
     });
 
-    var orderCandidates = blocks.filter(function (el) {
-      var t = textOf(el);
+    var orderCandidates = blocks.filter(function (el, blockIndex) {
+      var t = blockTexts[blockIndex];
       if (t.length < 20 || t.length > 1800) return false;
       var hasPhone = /(?:\+?880|0)1[3-9][0-9]{8}/.test(enDigits(t));
       var hasOrderWord = /অর্ডার নম্বর|অর্ডার নং|order/i.test(t) || /ঠিকানা/.test(t);
@@ -718,9 +741,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       if (wrap.parentElement) wrap.parentElement.insertBefore(totalEl, wrap.nextSibling);
     }
     var searching = !!(search.value && search.value.trim());
-    totalEl.textContent = searching
+    setText(totalEl, searching
       ? "দেখাচ্ছে: " + bnDigits(productCount) + "টি পণ্য"
-      : "মোট পণ্য: " + bnDigits(productCount) + "টি";
+      : "মোট পণ্য: " + bnDigits(productCount) + "টি");
   }
 
   function markMessagesAndPhones() {
@@ -751,12 +774,17 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var tabMatch = orderTabText.match(/([0-9]+)/);
     if (tabMatch) count = Number(tabMatch[1]);
     if (!count) {
-      var bodyText = enDigits(textOf(document.body));
-      var match = bodyText.match(/([0-9]+)\s*(?:টি\s*)?নতুন\s*(?:অর্ডার)?/) ||
-        bodyText.match(/নতুন অর্ডার\s*[:：]?\s*([0-9]+)/);
-      if (match) count = Number(match[1]);
+      if (Date.now() - lastBadgeBodyCheckAt > 15000) {
+        lastBadgeBodyCheckAt = Date.now();
+        lastBadgeBodyCount = 0;
+        var bodyText = enDigits(textOf(document.body));
+        var match = bodyText.match(/([0-9]+)\s*(?:টি\s*)?নতুন\s*(?:অর্ডার)?/) ||
+          bodyText.match(/নতুন অর্ডার\s*[:：]?\s*([0-9]+)/);
+        if (match) lastBadgeBodyCount = Number(match[1]);
+      }
+      count = lastBadgeBodyCount;
     }
-    badge.textContent = count > 0 ? bnDigits(count) : "";
+    setText(badge, count > 0 ? bnDigits(count) : "");
     badge.classList.toggle("da-show", count > 0);
   }
 
@@ -919,12 +947,12 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var popBtn = panelEl.querySelector(".da-panel-popular");
     var chipsEl = panelEl.querySelector(".da-panel-chips");
     var errEl = panelEl.querySelector(".da-panel-error");
-    errEl.textContent = panelError || "";
+    setText(errEl, panelError || "");
     errEl.style.display = panelError ? "" : "none";
 
     if (!panelData) {
-      posEl.textContent = panelLoading ? "তালিকা আসছে..." : "";
-      popBtn.textContent = "☆ জনপ্রিয়তে যোগ করুন";
+      setText(posEl, panelLoading ? "তালিকা আসছে..." : "");
+      setText(popBtn, "☆ জনপ্রিয়তে যোগ করুন");
       popBtn.disabled = true;
       all("[data-move]", panelEl).forEach(function (b) { b.disabled = true; });
       return;
@@ -975,21 +1003,21 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var index = -1;
     list.forEach(function (item, i) { if (String(item.id) === String(selectedProductId)) index = i; });
     if (p && index >= 0) {
-      posEl.textContent = "এখন এই ক্যাটাগরিতে " + bnDigits(index + 1) + " নম্বরে আছে, মোট " +
+      setText(posEl, "এখন এই ক্যাটাগরিতে " + bnDigits(index + 1) + " নম্বরে আছে, মোট " +
         bnDigits(list.length) + "টা পণ্য।" +
-        (p.is_active === false ? " পণ্যটা নিষ্ক্রিয়, কাস্টমার এখন দেখবে না।" : "");
+        (p.is_active === false ? " পণ্যটা নিষ্ক্রিয়, কাস্টমার এখন দেখবে না।" : ""));
     } else {
-      posEl.textContent = list.length ? "" : "এই ক্যাটাগরিতে এখনো পণ্য নেই।";
+      setText(posEl, list.length ? "" : "এই ক্যাটাগরিতে এখনো পণ্য নেই।");
     }
 
     var noProduct = !p || panelBusy;
     all("[data-move]", panelEl).forEach(function (b) { b.disabled = noProduct; });
     popBtn.disabled = noProduct;
     if (p && p[DA_POPULAR_FIELD]) {
-      popBtn.textContent = "★ জনপ্রিয়তে আছে, বাদ দিতে চাপ দিন";
+      setText(popBtn, "★ জনপ্রিয়তে আছে, বাদ দিতে চাপ দিন");
       popBtn.classList.add("da-panel-popular-on");
     } else {
-      popBtn.textContent = "☆ জনপ্রিয়তে যোগ করুন";
+      setText(popBtn, "☆ জনপ্রিয়তে যোগ করুন");
       popBtn.classList.remove("da-panel-popular-on");
     }
 
@@ -1534,7 +1562,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
   }
 
-  function scan() {
+  function scan(heavy) {
     if (!document.body || !header) return;
     findTabs();
     findHeaderPieces();
@@ -1548,12 +1576,18 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     if (sheetOpen && !form) closeSheet(false);
     markButtons();
     markStatuses();
-    var productCount = markCards();
-    markStatuses();
+    var productCount = lastProductCount;
+    if (heavy) {
+      productCount = markCards();
+      lastProductCount = productCount;
+      markStatuses();
+    }
     markCurrentStatus();
-    markSearchAndTotal(productCount);
-    markFilePickers();
-    markMessagesAndPhones();
+    if (heavy) {
+      markSearchAndTotal(productCount);
+      markFilePickers();
+      markMessagesAndPhones();
+    }
     ensurePositionPanel();
     checkSaveResult();
     updateBadge();
@@ -1583,9 +1617,14 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
   }
 
-  function scheduleScan(delay) {
+  function scheduleScan(delay, heavy) {
+    if (heavy) pendingHeavyScan = true;
     clearTimeout(scanTimer);
-    scanTimer = setTimeout(scan, delay || 220);
+    scanTimer = setTimeout(function () {
+      var runHeavy = pendingHeavyScan;
+      pendingHeavyScan = false;
+      scan(runHeavy);
+    }, delay || 220);
   }
 
   document.addEventListener("click", function (e) {
@@ -1628,17 +1667,26 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   function start() {
     buildChrome();
-    scan();
-    setTimeout(scan, 500);
-    setTimeout(scan, 1500);
+    scan(true);
+    setTimeout(function () { scan(true); }, 500);
+    setTimeout(function () { scan(true); }, 1500);
     var observer = new MutationObserver(function (mutations) {
       var relevant = mutations.some(function (m) {
-        return !(m.target && m.target.closest && m.target.closest("[data-da-own]"));
+        if (m.target && m.target.closest && m.target.closest("[data-da-own]")) return false;
+        var nodes = [];
+        Array.prototype.forEach.call(m.addedNodes || [], function (n) { nodes.push(n); });
+        Array.prototype.forEach.call(m.removedNodes || [], function (n) { nodes.push(n); });
+        var ownOnly = nodes.length > 0 && nodes.every(function (n) {
+          return n.nodeType === 1 && n.hasAttribute("data-da-own");
+        });
+        return !ownOnly;
       });
-      if (relevant) scheduleScan(220);
+      if (relevant) scheduleScan(220, true);
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    setInterval(scan, 2500);
+    /* Safety check only. Real page changes come through the observer
+       above, so this light scan does not need to run often. */
+    setInterval(function () { scan(false); }, 4000);
   }
 
   if (document.readyState === "loading") {
