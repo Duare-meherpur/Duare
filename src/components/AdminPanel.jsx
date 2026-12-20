@@ -7,6 +7,10 @@ import AdminOrderControls from './AdminOrderControls.jsx'
 const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
 const STATUS_KEYS = Object.keys(STATUS)
 
+const UNIT_OPTIONS = ['১ কেজি', '৫০০ গ্রাম', '২৫০ গ্রাম', '১০০ গ্রাম', '১ লিটার', '১ প্যাকেট', '১টি', '১ ডজন', 'অন্য (নিজে লিখুন)']
+const CUSTOM_UNITS = ['গ্রাম', 'কেজি', 'মিলি', 'লিটার', 'পিস', 'ডজন', 'প্যাকেট']
+const parseCustomUnit = (unit) => { const m = String(unit || '').trim().match(/^([0-9০-৯]+(?:\.[0-9০-৯]+)?)\s*(গ্রাম|কেজি|মিলি|লিটার|পিস|ডজন|প্যাকেট|টি)$/); return m ? { amount: m[1], unit: m[2] === 'টি' ? 'পিস' : m[2] } : { amount: '', unit: 'গ্রাম' } }
+
 export default function AdminPanel({ settings, onClose, onSaved }) {
   const [session, setSession] = useState(null)
   const [email, setEmail] = useState('')
@@ -34,7 +38,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   }, [])
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(null) // product form
-  const [form, setForm] = useState({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' })
+  const [form, setForm] = useState({ name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' })
   const [imageFile, setImageFile] = useState(null)
   const [imageBusy, setImageBusy] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -95,9 +99,10 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         if (old && old !== image_url) await deleteProductImage(old)
         setImageBusy(false)
       }
+      if (form.sell_mode !== 'kg' && form.unit_choice === 'অন্য (নিজে লিখুন)' && !(Number(toEnDigits(form.custom_amount)) > 0)) { setMsg({ type: 'err', text: 'নিজে লেখা পরিমাণটা ঠিকমতো লিখুন, যেমন ৮০০' }); setSaving(false); setImageBusy(false); return }
       const payload = {
         name: form.name.trim(), brand: form.brand.trim() || null, category: form.category || categories[0]?.label || 'চাল',
-        unit: form.unit, price: form.price === '' ? null : Number(toEnDigits(form.price)), description: form.description || null,
+        unit: form.sell_mode === 'kg' ? '১ কেজি' : form.unit_choice === 'অন্য (নিজে লিখুন)' ? `${toBnDigits(Number(toEnDigits(form.custom_amount)))} ${form.custom_unit}` : form.unit_choice, sell_mode: form.sell_mode === 'kg' ? 'kg' : 'unit', price: form.price === '' ? null : Number(toEnDigits(form.price)), description: form.description || null,
         image_url: image_url || null, icon: form.icon, color: form.color,
         active: true, sort: editing ? editing.sort : (products.length + 1),
       }
@@ -110,7 +115,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       }
       if (err) throw err
       setMsg({ type: 'ok', text: editing ? 'পণ্য বদলে গেছে' : 'পণ্য যোগ হয়েছে' })
-      setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null)
+      setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null)
       await loadAll(); onSaved?.()
     } catch (e) { setMsg({ type: 'err', text: 'সেভ হয়নি: ' + e.message }) }
     setSaving(false)
@@ -193,10 +198,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
       <div className="admin-card"><h3>{editing ? 'পণ্য এডিট' : 'পণ্য যোগ করুন'}</h3>
         <div className="field"><label>পণ্যের নাম</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: মিনিকেট চাল" /></div>
+        <div className="field"><label>কীভাবে বিক্রি হবে</label><div className="row"><label className="toggle" style={{ flex: '1 1 130px' }}><span>ইউনিট (প্যাকেট / পিস)</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: ইউনিট" checked={form.sell_mode !== 'kg'} onChange={() => setForm({ ...form, sell_mode: 'unit' })} /></label><label className="toggle" style={{ flex: '1 1 130px' }}><span>কেজি দরে</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: কেজি দরে" checked={form.sell_mode === 'kg'} onChange={() => setForm({ ...form, sell_mode: 'kg' })} /></label></div></div>
         <div className="row"><div className="field"><label>ব্র্যান্ড (ঐচ্ছিক)</label><input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="যেমন: প্রাণ, রাঁধুনী, তীর" /></div>
-        <div className="field"><label>দাম (টাকা, ঐচ্ছিক)</label><input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ১২০" inputMode="numeric" /></div></div>
+        <div className="field"><label>{form.sell_mode === 'kg' ? 'প্রতি কেজির দাম (টাকা, ঐচ্ছিক)' : 'দাম (টাকা, ঐচ্ছিক)'}</label><input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ১২০" inputMode="numeric" /></div></div>
         <div className="row"><div className="field"><label>ক্যাটাগরি</label><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((c) => <option key={c.id} value={c.label}>{c.label}</option>)}</select></div>
-        <div className="field"><label>ইউনিট</label><select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>{['১ কেজি', '৫০০ গ্রাম', '২৫০ গ্রাম', '১০০ গ্রাম', '১ লিটার', '১ প্যাকেট', '১টি', '১ ডজন'].map((u) => <option key={u}>{u}</option>)}</select></div></div>
+        {form.sell_mode !== 'kg' && <div className="field"><label>ইউনিট</label><select value={form.unit_choice} onChange={(e) => setForm({ ...form, unit_choice: e.target.value, unit: e.target.value })}>{UNIT_OPTIONS.map((u) => <option key={u}>{u}</option>)}</select>{form.unit_choice === 'অন্য (নিজে লিখুন)' && <div className="row"><div className="field"><label>পরিমাণ</label><input value={form.custom_amount} aria-label="নিজে লেখা পরিমাণ" onChange={(e) => setForm({ ...form, custom_amount: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ৮০০" inputMode="decimal" /></div><div className="field"><label>একক</label><select value={form.custom_unit} aria-label="নিজে লেখা একক" onChange={(e) => setForm({ ...form, custom_unit: e.target.value })}>{CUSTOM_UNITS.map((u) => <option key={u}>{u}</option>)}</select></div></div>}</div>}</div>
         <div className="field"><label>পণ্যের বিবরণ (ঐচ্ছিক)</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="এই পণ্য সম্পর্কে কয়েক লাইন লিখুন" /></div>
         <div className="field"><label>পণ্যের ছবি (ঐচ্ছিক)</label>
           {form.image_url && <div><img src={form.image_url} alt="" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 12 }} /><button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={async () => { await deleteProductImage(form.image_url); setForm({ ...form, image_url: '' }) }}>ছবি মুছুন</button></div>}
@@ -204,9 +210,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <p className="note">ছবি স্বয়ংক্রিয়ভাবে সর্বোচ্চ ৪০০px, WebP ~৭৫% করা হবে।</p>
           {imageFile && <p className="note">বেছে নেওয়া: {imageFile.name} — সেভ করলে আপলোড হবে।</p>}
         </div>
-        <div className="row"><button className="btn btn-orange" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null) }}>বাতিল</button>}</div>
+        <div className="row"><button className="btn btn-orange" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null) }}>বাতিল</button>}</div>
       </div>
-      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><h3>{p.name}</h3><p className="note">{p.category} · {p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p><div className="row"><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, price: p.price != null ? String(p.price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#FFF0D6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
+      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><h3>{p.name}</h3><p className="note">{p.category} · {p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p><div className="row"><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#FFF0D6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
     </>}
 
     {tab === 'settings' && <>
@@ -223,7 +229,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <div className="row"><div className="field"><label>লোগোর লেখা</label><input value={settingsForm.logoText} onChange={(e) => setSettingsForm({ ...settingsForm, logoText: e.target.value })} /></div><div className="field"><label>নিচের লেখা (ফুটার)</label><input value={settingsForm.footerText} onChange={(e) => setSettingsForm({ ...settingsForm, footerText: e.target.value })} /></div></div>
         <div className="field"><label>ডেলিভারি চার্জ লেখা</label><input value={settingsForm.delivery} onChange={(e) => setSettingsForm({ ...settingsForm, delivery: e.target.value })} /></div>
         <h3 style={{ marginTop: 14 }}>কোন অংশ দেখাবে</h3>
-        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক'], ['showPrice', 'পণ্যের দাম দেখান']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
+        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
         <button className="btn btn-orange" style={{ marginTop: 12 }} disabled={saving} onClick={saveSettings}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>
       </div>
     </>}
