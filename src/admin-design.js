@@ -43,6 +43,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   var pendingFormPosition = null;
   var formPositionApplying = false;
   var formPositionFallbackTimers = [];
+  var clickedStatusRecords = [];
 
   function all(selector, root) {
     return Array.prototype.slice.call((root || document).querySelectorAll(selector));
@@ -542,6 +543,38 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     });
   }
 
+  /* Clicking a delivery step makes only that step the solid theme
+     color right away. The record lasts a few seconds so scans do not
+     flip it back before the order's own status label updates. */
+  function rememberClickedStatus(btn) {
+    var key = btn.getAttribute("data-status");
+    if (!key || !btn.parentElement) return;
+    var root = btn.closest(".da-order-card") || btn.parentElement;
+    var parent = btn.parentElement;
+    var now = Date.now();
+    clickedStatusRecords = clickedStatusRecords.filter(function (record) {
+      return record.root !== root && record.parent !== parent && now - record.at < 30000;
+    });
+    clickedStatusRecords.push({ root: root, parent: parent, key: key, at: now });
+    all("button.da-status-btn", parent).forEach(function (other) {
+      other.classList.toggle("da-status-current", other === btn);
+    });
+  }
+  function clickedStatusForGroup(group) {
+    var now = Date.now();
+    var found = "";
+    clickedStatusRecords = clickedStatusRecords.filter(function (record) {
+      return now - record.at < 8000;
+    });
+    clickedStatusRecords.forEach(function (record) {
+      if (record.parent === group.parent ||
+          (record.root && group.parent && record.root.contains(group.parent))) {
+        found = record.key;
+      }
+    });
+    return found;
+  }
+
   function markCurrentStatus() {
     var statusButtons = all("button.da-status-btn").filter(function (btn) { return !isOwn(btn); });
     var groups = [];
@@ -554,7 +587,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     });
 
     groups.forEach(function (group) {
-      var current = "";
+      var current = clickedStatusForGroup(group);
 
       /* 1) Status label/chip inside the same order card. */
       var node = group.parent;
@@ -1572,6 +1605,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         setTimeout(function () { openSheetSoon(false); }, 260);
       } else if (/^(?:\+\s*)?নতুন পণ্য$/.test(btnText)) {
         resetFormPosition("new", "");
+      }
+      if (btn.classList.contains("da-status-btn")) {
+        rememberClickedStatus(btn);
       }
       if (btn.classList.contains("da-filter-chip") && btn.parentElement) {
         all(".da-filter-chip", btn.parentElement).forEach(function (chip) {
