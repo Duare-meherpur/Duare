@@ -1,11 +1,13 @@
 import { supabase as daSupabaseClient } from "./lib/supabase.js";
 /* DUARE Admin design layer, imported only by src/admin-main.jsx.
    Design parts only add classes and mirror existing buttons.
-   The product position / popular panel is the one exception the owner
-   asked for: it updates only products.sort and the popular flag, and
-   only when the owner taps its buttons. Login, auto-logout, product
-   save, order, category, settings, rider, realtime alert and password
-   logic stay exactly as they were. */
+   The product position / popular features are the one exception the
+   owner asked for: the panel below the product list, and the same
+   top / middle / bottom choice inside the new-product and edit-product
+   form. They update only products.sort and the popular flag, and only
+   from the owner's own choice. Login, auto-logout, product save,
+   order, category, settings, rider, realtime alert and password logic
+   stay exactly as they were. */
 (function () {
   if (window.__duareAdminDesign) return;
   window.__duareAdminDesign = true;
@@ -34,6 +36,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   var panelProductSignature = "";
   var panelChipSignature = "";
   var toastTimer = null;
+  var formPositionEl = null;
+  var formPositionMode = "";
+  var formPositionChoice = "bottom";
+  var formPositionProductId = "";
+  var pendingFormPosition = null;
+  var formPositionApplying = false;
+  var formPositionFallbackTimers = [];
 
   function all(selector, root) {
     return Array.prototype.slice.call((root || document).querySelectorAll(selector));
@@ -134,6 +143,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     fab = make("button", "da-fab", "", "+ নতুন পণ্য");
     fab.type = "button";
     fab.addEventListener("click", function () {
+      resetFormPosition("new", "");
       if (activeTab !== "products" && originalTabs.products) {
         activeTab = "products";
         originalTabs.products.click();
@@ -289,6 +299,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return /আপডেট|এডিট.*সেভ|পরিবর্তন.*সেভ/.test(saveText) || /পণ্য এডিট|সম্পাদনা/.test(textOf(form));
   }
 
+  function isSaveButtonText(t) {
+    return (t.length <= 30 && /সেভ|আপডেট/.test(t)) ||
+      /^(পণ্য\s*)?যোগ করুন$/.test(t);
+  }
+
   function openSheetSoon(allowAddButton) {
     var tries = 0;
     var clickedAdd = false;
@@ -366,19 +381,23 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return parts.join(" ").toLowerCase();
   }
 
+  function fieldKind(control) {
+    var label = labelTextFor(control);
+    if (control.type === "file" || /ছবি|image|photo/.test(label)) return "image";
+    if (/বিবরণ|description|details/.test(label)) return "description";
+    if (/ব্র্যান্ড|brand/.test(label)) return "brand";
+    if (/দাম|মূল্য|price/.test(label)) return "price";
+    if (/ক্যাটাগরি|category/.test(label)) return "category";
+    if (/ইউনিট|unit/.test(label)) return "unit";
+    if (/নাম|name|title/.test(label)) return "name";
+    return "";
+  }
+
   function markProductFields(form) {
     if (!form) return;
     form.classList.add("da-product-form");
     all("input, select, textarea", form).forEach(function (control) {
-      var label = labelTextFor(control);
-      var field = "";
-      if (control.type === "file" || /ছবি|image|photo/.test(label)) field = "image";
-      else if (/বিবরণ|description|details/.test(label)) field = "description";
-      else if (/ব্র্যান্ড|brand/.test(label)) field = "brand";
-      else if (/দাম|মূল্য|price/.test(label)) field = "price";
-      else if (/ক্যাটাগরি|category/.test(label)) field = "category";
-      else if (/ইউনিট|unit/.test(label)) field = "unit";
-      else if (/নাম|name|title/.test(label)) field = "name";
+      var field = fieldKind(control);
       if (!field) return;
       var holder = directChildOf(form, control);
       if (!holder) return;
@@ -782,7 +801,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       '<p class="da-panel-popular-title">এখন জনপ্রিয়তে আছে</p>' +
       '<div class="da-panel-chips"></div>' +
       '<p class="da-panel-error"></p>' +
-      '<p class="da-panel-note">নতুন পণ্য যোগ করার পর এখান থেকে তার জায়গা ঠিক করে নাও। জনপ্রিয়তে যে order-এ যোগ করবে, কাস্টমার সাইটে সেই order-এই দেখাবে।</p>';
+      '<p class="da-panel-note">নতুন পণ্য যোগ বা এডিট করার ফর্মের ভেতরেও জায়গা বেছে দেওয়া যায়। পরে বদলাতে চাইলে এখান থেকে বদলাও। জনপ্রিয়তে যে order-এ যোগ করবে, কাস্টমার সাইটে সেই order-এই দেখাবে।</p>';
 
     panelEl.querySelector(".da-panel-category").addEventListener("change", function (e) {
       selectedCategoryId = e.target.value;
@@ -1054,6 +1073,411 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       });
   }
 
+
+  /* Position choice inside the new-product / edit-product form.
+     New product: "bottom" is preselected, the owner can pick top or
+     middle instead. Edit: nothing is preselected, so saving a price
+     change never moves the product; picking one moves it on save.
+     The choice is applied right after the form's own save succeeds,
+     by rewriting products.sort inside that category only. */
+  function resetFormPosition(mode, productId) {
+    formPositionMode = mode;
+    formPositionProductId = productId ? String(productId) : "";
+    formPositionChoice = mode === "edit" ? "" : "bottom";
+  }
+  function normalizeText(value) {
+    return enDigits(String(value == null ? "" : value))
+      .replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function formControl(form, field) {
+    if (!form) return null;
+    var found = all("input, select, textarea", form).filter(function (control) {
+      return !isOwn(control) && fieldKind(control) === field;
+    });
+    var radios = found.filter(function (control) { return control.type === "radio"; });
+    if (radios.length) {
+      return radios.filter(function (control) { return control.checked; })[0] || radios[0];
+    }
+    return found.length ? found[0] : null;
+  }
+  function readProductForm(form) {
+    function valueOf(field) {
+      var control = formControl(form, field);
+      return control ? String(control.value || "").trim() : "";
+    }
+    var categoryControl = formControl(form, "category");
+    var categoryText = "";
+    if (categoryControl) {
+      if (categoryControl.tagName === "SELECT" && categoryControl.selectedIndex >= 0) {
+        var option = categoryControl.options[categoryControl.selectedIndex];
+        categoryText = option ? textOf(option) : "";
+      } else if (categoryControl.type === "radio" && categoryControl.closest("label")) {
+        categoryText = textOf(categoryControl.closest("label"));
+      } else {
+        categoryText = String(categoryControl.value || "").trim();
+      }
+      categoryText = categoryText.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    }
+    return {
+      name: valueOf("name"),
+      brand: valueOf("brand"),
+      price: valueOf("price"),
+      unit: valueOf("unit"),
+      categoryValue: categoryControl ? String(categoryControl.value || "").trim() : "",
+      categoryText: categoryText
+    };
+  }
+  function categoryFromValues(values, categories) {
+    var list = categories || (panelData ? panelData.categories : []);
+    var value = String((values && values.categoryValue) || "").trim();
+    var text = String((values && values.categoryText) || "").trim();
+    var exact = list.filter(function (c) {
+      return String(c.id) === value ||
+        (c.slug && String(c.slug) === value) ||
+        String(c.name || "") === value ||
+        String(c.name || "") === text;
+    });
+    if (exact.length) return exact[0];
+    var byLongestName = list.slice().sort(function (a, b) {
+      return String(b.name || "").length - String(a.name || "").length;
+    });
+    var prefix = byLongestName.filter(function (c) {
+      return c.name && text.indexOf(c.name) === 0;
+    });
+    return prefix.length ? prefix[0] : null;
+  }
+  function productById(id, products) {
+    var found = null;
+    (products || []).forEach(function (p) {
+      if (String(p.id) === String(id)) found = p;
+    });
+    return found;
+  }
+  function productScoreForValues(product, values) {
+    var score = 0;
+    if (values.brand && normalizeText(product.brand) === normalizeText(values.brand)) score += 2;
+    var unit = product.unit || product.unit_label || "";
+    if (values.unit && normalizeText(unit) === normalizeText(values.unit)) score += 2;
+    var price = Number(enDigits(values.price || "").replace(/[^0-9.]/g, ""));
+    if (isFinite(price) && price > 0 && Number(product.price) === price) score += 2;
+    return score;
+  }
+  function matchProductForValues(values, products, categories) {
+    var cat = categoryFromValues(values, categories);
+    var candidates = (products || []).filter(function (p) {
+      return normalizeText(p.name) === normalizeText(values.name) &&
+        (!cat || String(p.category_id) === String(cat.id));
+    });
+    if (!candidates.length) return null;
+    candidates.sort(function (a, b) {
+      return productScoreForValues(b, values) - productScoreForValues(a, values);
+    });
+    if (candidates.length === 1) return candidates[0];
+    var top = productScoreForValues(candidates[0], values);
+    var second = productScoreForValues(candidates[1], values);
+    return top > second ? candidates[0] : null;
+  }
+  function buildFormPosition() {
+    formPositionEl = make("div", "", "da-form-position",
+      '<p class="da-form-position-label">এই ক্যাটাগরিতে পণ্যের জায়গা</p>' +
+      '<p class="da-form-position-note"></p>' +
+      '<div class="da-form-position-row">' +
+      '<button type="button" data-form-move="top">↑ সবার উপরে</button>' +
+      '<button type="button" data-form-move="middle">মাঝখানে</button>' +
+      '<button type="button" data-form-move="bottom">↓ একদম নিচে</button>' +
+      '</div>');
+    all("[data-form-move]", formPositionEl).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var choice = btn.getAttribute("data-form-move");
+        /* In edit, tapping the chosen one again goes back to
+           "keep the current place". */
+        if (formPositionMode === "edit" && formPositionChoice === choice) {
+          formPositionChoice = "";
+        } else {
+          formPositionChoice = choice;
+        }
+        renderFormPosition(productForm());
+      });
+    });
+  }
+  function renderFormPosition(form) {
+    if (!formPositionEl || !form) return;
+    var values = readProductForm(form);
+    var mode = isEditMode(form) ? "edit" : "new";
+    var cat = categoryFromValues(values);
+    var catName = cat ? cat.name : values.categoryText;
+    var note = "";
+    if (mode === "edit") {
+      if (!formPositionProductId && panelData) {
+        var matched = matchProductForValues(values, panelData.products, panelData.categories);
+        if (matched) formPositionProductId = String(matched.id);
+      }
+      var current = formPositionProductId && panelData
+        ? productById(formPositionProductId, panelData.products) : null;
+      if (current && cat && String(current.category_id) !== String(cat.id)) {
+        note = "ক্যাটাগরি বদলেছো। না বাছলে " + catName +
+          " ক্যাটাগরির একদম নিচে যাবে।";
+      } else if (current && panelData) {
+        var list = panelProductsInCategory(current.category_id);
+        var index = -1;
+        list.forEach(function (item, i) {
+          if (String(item.id) === String(current.id)) index = i;
+        });
+        var currentCat = null;
+        panelData.categories.forEach(function (c) {
+          if (String(c.id) === String(current.category_id)) currentCat = c;
+        });
+        note = "এখন " + (currentCat ? currentCat.name : catName) + " ক্যাটাগরিতে " +
+          bnDigits(index + 1) + " নম্বরে আছে। বদলাতে চাইলে বাছুন, " +
+          "না বাছলে আগের জায়গায় থাকবে।";
+      } else {
+        note = catName
+          ? catName + " ক্যাটাগরিতে কোথায় থাকবে? না বাছলে আগের জায়গায় থাকবে।"
+          : "যে ক্যাটাগরি বেছেছো, তার ভেতরে কোথায় থাকবে? না বাছলে আগের জায়গায় থাকবে।";
+      }
+    } else {
+      note = catName
+        ? catName + " ক্যাটাগরিতে কোথায় থাকবে? সেভের সময় ওই জায়গায় বসবে।"
+        : "যে ক্যাটাগরি বাছবে, তার ভেতরে কোথায় থাকবে? সেভের সময় ওই জায়গায় বসবে।";
+    }
+    var noteEl = formPositionEl.querySelector(".da-form-position-note");
+    if (noteEl && noteEl.textContent !== note) noteEl.textContent = note;
+    all("[data-form-move]", formPositionEl).forEach(function (btn) {
+      var on = btn.getAttribute("data-form-move") === formPositionChoice;
+      btn.classList.toggle("da-form-position-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function ensureFormPosition(form) {
+    try {
+      if (!form || !sheetOpen) return;
+      var mode = isEditMode(form) ? "edit" : "new";
+      if (mode !== formPositionMode) resetFormPosition(mode, "");
+      if (!panelData || Date.now() - panelLoadedAt > 60000) fetchPanelData(false);
+      if (!formPositionEl) buildFormPosition();
+      if (formPositionEl.parentElement !== form) {
+        var saveBtn = all("button", form).filter(function (btn) {
+          return !isOwn(btn) && isSaveButtonText(textOf(btn));
+        })[0];
+        var holder = saveBtn ? directChildOf(form, saveBtn) : null;
+        if (holder && holder.parentElement === form) {
+          form.insertBefore(formPositionEl, holder);
+        } else {
+          form.appendChild(formPositionEl);
+        }
+      }
+      var categoryControl = formControl(form, "category");
+      if (categoryControl && !categoryControl.getAttribute("data-da-position-bound")) {
+        categoryControl.setAttribute("data-da-position-bound", "1");
+        categoryControl.addEventListener("change", function () { scheduleScan(60); });
+      }
+      renderFormPosition(form);
+    } catch (e) {
+      /* Form position trouble must never break saving the product. */
+    }
+  }
+  function captureFormPosition(form) {
+    pendingFormPosition = null;
+    if (!form) return;
+    var values = readProductForm(form);
+    if (!values.name) return;
+    var mode = isEditMode(form) ? "edit" : "new";
+    var cat = categoryFromValues(values);
+    var productId = mode === "edit" ? formPositionProductId : "";
+    if (mode === "edit" && !productId && panelData) {
+      var matched = matchProductForValues(values, panelData.products, panelData.categories);
+      if (matched) productId = String(matched.id);
+    }
+    var categoryChanged = false;
+    if (mode === "edit" && productId && panelData && cat) {
+      var before = productById(productId, panelData.products);
+      if (before && String(before.category_id) !== String(cat.id)) categoryChanged = true;
+    }
+    var choice = formPositionChoice || (categoryChanged ? "bottom" : "");
+    if (!choice) return;
+    pendingFormPosition = {
+      mode: mode,
+      choice: choice,
+      values: values,
+      categoryId: cat ? String(cat.id) : "",
+      categoryName: cat ? cat.name : values.categoryText,
+      productId: productId,
+      beforeIds: panelData
+        ? panelData.products.map(function (p) { return String(p.id); }) : []
+    };
+    if (mode === "new") scheduleFormPositionFallback();
+  }
+  function scheduleFormPositionFallback() {
+    formPositionFallbackTimers.forEach(function (timer) { clearTimeout(timer); });
+    formPositionFallbackTimers = [3500, 8000, 15000].map(function (delay) {
+      return setTimeout(function () {
+        /* A brand-new product row appearing is proof the save worked,
+           even if the success message was missed. */
+        if (pendingFormPosition && pendingFormPosition.mode === "new") {
+          applyFormPosition(true);
+        }
+      }, delay);
+    });
+  }
+  function findSavedProduct(pending, products, categories) {
+    if (pending.productId) {
+      var byId = productById(pending.productId, products);
+      if (byId) return byId;
+    }
+    var cat = pending.categoryId
+      ? (categories || []).filter(function (c) {
+          return String(c.id) === String(pending.categoryId);
+        })[0]
+      : categoryFromValues(pending.values, categories);
+    var candidates = (products || []).filter(function (p) {
+      return normalizeText(p.name) === normalizeText(pending.values.name) &&
+        (!cat || String(p.category_id) === String(cat.id));
+    });
+    if (pending.mode === "new" && pending.beforeIds.length) {
+      var fresh = candidates.filter(function (p) {
+        return pending.beforeIds.indexOf(String(p.id)) === -1;
+      });
+      if (fresh.length) candidates = fresh;
+      else if (pending.beforeIds.length) return null;
+    }
+    if (!candidates.length) return null;
+    candidates.sort(function (a, b) {
+      var scoreDiff = productScoreForValues(b, pending.values) -
+        productScoreForValues(a, pending.values);
+      if (scoreDiff !== 0) return scoreDiff;
+      var aTime = Date.parse(a.created_at || "") || 0;
+      var bTime = Date.parse(b.created_at || "") || 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return String(b.id) < String(a.id) ? -1 : 1;
+    });
+    return candidates[0];
+  }
+  function reorderCategoryList(list, target, where) {
+    var without = list.filter(function (item) {
+      return String(item.id) !== String(target.id);
+    });
+    var targetIndex = where === "top" ? 0
+      : where === "bottom" ? without.length
+      : Math.floor((list.length - 1) / 2);
+    without.splice(targetIndex, 0, target);
+    return without;
+  }
+  function positionLabel(where) {
+    return where === "top" ? "সবার উপরে"
+      : where === "bottom" ? "একদম নিচে" : "মাঝখানে";
+  }
+  function applyFormPosition(isFallback) {
+    var pending = pendingFormPosition;
+    if (!pending || formPositionApplying) return Promise.resolve(false);
+    var client = daClient();
+    if (!client) {
+      if (!isFallback) {
+        pendingFormPosition = null;
+        showToast("পণ্য সেভ হয়েছে, কিন্তু জায়গা বদলানো যায়নি। " +
+          "নিচের প্যানেল থেকে আবার চেষ্টা করো।", true);
+      }
+      return Promise.resolve(false);
+    }
+    formPositionApplying = true;
+    return Promise.all([
+      client.from("categories").select("*"),
+      client.from("products").select("*")
+    ]).then(function (results) {
+      if (results[0].error || results[1].error) throw new Error("fetch failed");
+      panelData = {
+        categories: results[0].data || [],
+        products: results[1].data || []
+      };
+      panelLoadedAt = Date.now();
+      var target = findSavedProduct(pending, panelData.products, panelData.categories);
+      if (!target) {
+        formPositionApplying = false;
+        if (!isFallback) {
+          if (pendingFormPosition === pending) pendingFormPosition = null;
+          showToast("পণ্য সেভ হয়েছে, কিন্তু কোন পণ্যটা তা চিনতে পারিনি। " +
+            "নিচের প্যানেল থেকে জায়গা ঠিক করে নাও।", true);
+        }
+        return false;
+      }
+      var ordered = reorderCategoryList(
+        panelProductsInCategory(target.category_id), target, pending.choice);
+      var chain = Promise.resolve();
+      ordered.forEach(function (item, i) {
+        var newSort = (i + 1) * 10;
+        if (Number(item.sort) === newSort) return;
+        chain = chain.then(function () {
+          return client.from("products").update({ sort: newSort }).eq("id", item.id)
+            .then(function (res) {
+              if (res.error) throw res.error;
+              item.sort = newSort;
+            });
+        });
+      });
+      return chain.then(function () {
+        formPositionApplying = false;
+        if (pendingFormPosition === pending) pendingFormPosition = null;
+        selectedCategoryId = String(target.category_id);
+        selectedProductId = String(target.id);
+        panelCatSignature = "";
+        panelProductSignature = "";
+        panelChipSignature = "";
+        try {
+          sessionStorage.setItem("da-position-panel", JSON.stringify({
+            categoryId: selectedCategoryId, productId: selectedProductId
+          }));
+        } catch (e) {}
+        renderPositionPanel();
+        var catName = pending.categoryName;
+        panelData.categories.forEach(function (c) {
+          if (String(c.id) === String(target.category_id)) catName = c.name;
+        });
+        showToast("সেভ হয়েছে। " + (catName ? catName + " ক্যাটাগরিতে " : "") +
+          positionLabel(pending.choice) + " রাখা হয়েছে।");
+        setTimeout(function () {
+          if (!sheetOpen && activeTab === "products") window.location.reload();
+        }, 1400);
+        return true;
+      });
+    }).catch(function () {
+      formPositionApplying = false;
+      if (!isFallback) {
+        if (pendingFormPosition === pending) pendingFormPosition = null;
+        showToast("পণ্য সেভ হয়েছে, কিন্তু জায়গা বদলানো যায়নি। " +
+          "ইন্টারনেট দেখে নিচের প্যানেল থেকে আবার চেষ্টা করো।", true);
+      }
+      return false;
+    });
+  }
+  function productIdFromEditButton(btn) {
+    if (!panelData || !btn) return "";
+    var card = btn.closest ? btn.closest(".da-product-card") : null;
+    if (!card) {
+      var node = btn.parentElement;
+      for (var depth = 0; node && depth < 6; depth++) {
+        if (textOf(node).length <= 700 && /মুছুন|ডিলিট/.test(textOf(node))) {
+          card = node;
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
+    if (!card) return "";
+    var cardText = textOf(card);
+    var candidates = panelData.products.filter(function (p) {
+      return p.name && cardText.indexOf(p.name) !== -1;
+    });
+    if (!candidates.length) return "";
+    candidates.sort(function (a, b) {
+      return String(b.name).length - String(a.name).length;
+    });
+    if (candidates.length > 1 &&
+        String(candidates[0].name).length === String(candidates[1].name).length &&
+        String(candidates[0].id) !== String(candidates[1].id)) {
+      return "";
+    }
+    return String(candidates[0].id);
+  }
+
   function ensurePositionPanel() {
     try {
       var shouldShow = document.body.classList.contains("da-has-tabs") &&
@@ -1083,6 +1507,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     findHeaderPieces();
     var form = productForm();
     markProductFields(form);
+    ensureFormPosition(form);
     if (sheetOpen && form && !form.classList.contains("da-sheet")) {
       form.classList.add("da-sheet");
       sheetTitle.textContent = isEditMode(form) ? "পণ্য এডিট" : "নতুন পণ্য";
@@ -1112,6 +1537,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var t = textOf(msgEl);
     if (!t || t === msgBeforeSave) return;
     awaitingSave = false;
+    if (msgEl.classList.contains("err")) {
+      pendingFormPosition = null;
+    } else if (pendingFormPosition) {
+      applyFormPosition(false);
+    }
     toastEl.textContent = t;
     toastEl.className = msgEl.classList.contains("err") ? "da-toast-error da-show" : "da-toast-ok da-show";
     setTimeout(function () { toastEl.classList.remove("da-show"); }, 3200);
@@ -1128,14 +1558,20 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   document.addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("button") : null;
     if (btn && !isOwn(btn)) {
-      if (/সেভ করুন/.test(textOf(btn)) && sheetOpen) {
+      var btnText = textOf(btn);
+      var openForm = sheetOpen ? productForm() : null;
+      if (openForm && openForm.contains(btn) && isSaveButtonText(btnText)) {
         var currentMsg = all(".msg").filter(function (el) { return !isOwn(el); })[0];
         msgBeforeSave = currentMsg ? textOf(currentMsg) : "";
         awaitingSave = true;
+        captureFormPosition(openForm);
       }
-      if (/^(এডিট|সম্পাদনা|edit)$/i.test(textOf(btn))) {
+      if (/^(এডিট|সম্পাদনা|edit)$/i.test(btnText)) {
         activeTab = "products";
+        resetFormPosition("edit", productIdFromEditButton(btn));
         setTimeout(function () { openSheetSoon(false); }, 260);
+      } else if (/^(?:\+\s*)?নতুন পণ্য$/.test(btnText)) {
+        resetFormPosition("new", "");
       }
       if (btn.classList.contains("da-filter-chip") && btn.parentElement) {
         all(".da-filter-chip", btn.parentElement).forEach(function (chip) {
