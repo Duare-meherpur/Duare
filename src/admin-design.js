@@ -1,11 +1,11 @@
-/* DUARE Admin design layer only.
-   Imported only by src/admin-main.jsx.
-   It never calls Supabase, never changes data and never replaces the
-   existing admin logic. It only adds classes and mirrors the existing
-   tab / logout buttons into a nicer header and bottom tab bar.
-   Mirrored buttons simply click the original buttons, so login,
-   auto-logout, product, order, category, settings, rider, realtime
-   alert and password logic stay exactly as they were. */
+import { supabase as daSupabaseClient } from "./lib/supabase.js";
+/* DUARE Admin design layer, imported only by src/admin-main.jsx.
+   Design parts only add classes and mirror existing buttons.
+   The product position / popular panel is the one exception the owner
+   asked for: it updates only products.sort and the popular flag, and
+   only when the owner taps its buttons. Login, auto-logout, product
+   save, order, category, settings, rider, realtime alert and password
+   logic stay exactly as they were. */
 (function () {
   if (window.__duareAdminDesign) return;
   window.__duareAdminDesign = true;
@@ -20,6 +20,20 @@
   var toastEl = null;
   var awaitingSave = false;
   var msgBeforeSave = "";
+  var DA_POPULAR_FIELD = "is_popular";
+  if (DA_POPULAR_FIELD.indexOf("__") === 0) DA_POPULAR_FIELD = "is_popular";
+  var panelEl = null;
+  var panelData = null;
+  var panelLoading = false;
+  var panelBusy = false;
+  var panelError = "";
+  var panelLoadedAt = 0;
+  var selectedCategoryId = "";
+  var selectedProductId = "";
+  var panelCatSignature = "";
+  var panelProductSignature = "";
+  var panelChipSignature = "";
+  var toastTimer = null;
 
   function all(selector, root) {
     return Array.prototype.slice.call((root || document).querySelectorAll(selector));
@@ -425,7 +439,7 @@
   }
 
   function markButtons() {
-    all("button, input[type='submit']").forEach(function (btn) {
+    all("button, input[type='submit'], a").forEach(function (btn) {
       if (isOwn(btn)) return;
       var t = textOf(btn) || btn.value || "";
       if (/সেভ|সংরক্ষণ|আপডেট করুন|লগইন/.test(t) && t.length <= 30) btn.classList.add("da-save-btn");
@@ -435,6 +449,8 @@
       if (/^(বাতিল|ক্যানসেল|cancel)$/i.test(t)) btn.classList.add("da-btn-cancel");
       if (/^সক্রিয়/.test(t) && t.length <= 22) { btn.classList.add("da-btn-active"); btn.classList.remove("da-btn-inactive"); }
       if (/^নিষ্ক্রিয়/.test(t) && t.length <= 22) { btn.classList.add("da-btn-inactive"); btn.classList.remove("da-btn-active"); }
+      if (/কল/.test(t) && t.length <= 20) btn.classList.add("da-btn-call");
+      if (/WhatsApp/i.test(t) && t.length <= 40) btn.classList.add("da-btn-whatsapp");
     });
 
     /* Order filter chips, only if the existing UI already has them.
@@ -464,6 +480,16 @@
     { key: "cancelled", pattern: /^(বাতিল|বাতিল করা হয়েছে)$/ }
   ];
 
+  function statusKeyFromText(t) {
+    if (/^নতুন$/.test(t)) return "new";
+    if (/কনফার্ম/.test(t)) return "confirmed";
+    if (/প্যাকিং/.test(t)) return "packing";
+    if (/ডেলিভারির পথে|রাস্তায়|ডেলিভারিতে/.test(t)) return "way";
+    if (/ডেলিভারড|পৌঁছেছে/.test(t)) return "delivered";
+    if (/^বাতিল/.test(t)) return "cancelled";
+    return "";
+  }
+
   function markStatuses() {
     all("span, p, div, small, strong, b").forEach(function (el) {
       if (isOwn(el) || el.children.length > 0) return;
@@ -476,11 +502,16 @@
       });
     });
     all("button").forEach(function (btn) {
-      if (isOwn(btn) || btn.classList.contains("da-filter-chip")) return;
+      if (isOwn(btn)) return;
+      if (btn.classList.contains("da-filter-chip")) {
+        btn.classList.remove("da-status-btn", "da-status-current");
+        return;
+      }
       var t = textOf(btn);
       if (t.length > 32) return;
       var key = "";
-      if (/কনফার্ম/.test(t)) key = "confirmed";
+      if (/^নতুন$/.test(t)) key = "new";
+      else if (/কনফার্ম/.test(t)) key = "confirmed";
       else if (/প্যাকিং/.test(t)) key = "packing";
       else if (/রাস্তায়|ডেলিভারিতে|ডেলিভারির পথে|পাঠান/.test(t)) key = "way";
       else if (/ডেলিভারড|পৌঁছেছে|ডেলিভারি সম্পন্ন/.test(t)) key = "delivered";
@@ -489,6 +520,66 @@
         btn.classList.add("da-status-btn");
         btn.setAttribute("data-status", key);
       }
+    });
+  }
+
+  function markCurrentStatus() {
+    var statusButtons = all("button.da-status-btn").filter(function (btn) { return !isOwn(btn); });
+    var groups = [];
+    statusButtons.forEach(function (btn) {
+      var parent = btn.parentElement;
+      var group = null;
+      groups.forEach(function (g) { if (g.parent === parent) group = g; });
+      if (!group) { group = { parent: parent, buttons: [] }; groups.push(group); }
+      group.buttons.push(btn);
+    });
+
+    groups.forEach(function (group) {
+      var current = "";
+
+      /* 1) Status label/chip inside the same order card. */
+      var node = group.parent;
+      for (var depth = 0; node && depth < 7 && !current; depth++) {
+        var btns = all("button.da-status-btn", node);
+        if (btns.length > 6) break;
+        var chips = all(".da-status-chip", node);
+        if (chips.length === 1) current = chips[0].getAttribute("data-status") || "";
+        node = node.parentElement;
+      }
+
+      /* 2) Original UI often disables only the current step. */
+      if (!current) {
+        var disabled = group.buttons.filter(function (btn) { return btn.disabled; });
+        if (disabled.length === 1) current = disabled[0].getAttribute("data-status") || "";
+      }
+
+      /* 3) Pressed/active marker from the original UI. */
+      if (!current) {
+        group.buttons.forEach(function (btn) {
+          if (!current && (btn.getAttribute("aria-pressed") === "true" ||
+              btn.classList.contains("active") || btn.classList.contains("selected"))) {
+            current = btn.getAttribute("data-status") || "";
+          }
+        });
+      }
+
+      /* 4) Plain text like: স্ট্যাটাস: প্যাকিং */
+      if (!current) {
+        var node2 = group.parent;
+        for (var d2 = 0; node2 && d2 < 7 && !current; d2++) {
+          if (all("button.da-status-btn", node2).length > 6) break;
+          var m = textOf(node2).match(/স্ট্যাটাস\s*[:：]?\s*(নতুন|কনফার্মড|প্যাকিং|ডেলিভারির পথে|ডেলিভারড|বাতিল)/);
+          if (m) current = statusKeyFromText(m[1]);
+          node2 = node2.parentElement;
+        }
+      }
+
+      group.buttons.forEach(function (btn) {
+        btn.classList.toggle(
+          "da-status-current",
+          !!current && btn.getAttribute("data-status") === current
+        );
+      });
     });
   }
 
@@ -617,6 +708,375 @@
     badge.classList.toggle("da-show", count > 0);
   }
 
+
+  function daClient() {
+    try {
+      return (typeof daSupabaseClient !== "undefined" && daSupabaseClient) ? daSupabaseClient : null;
+    } catch (e) { return null; }
+  }
+
+  function showToast(text, isError) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.className = (isError ? "da-toast-error" : "da-toast-ok") + " da-show";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("da-show"); }, 3400);
+  }
+
+  function sortValue(p) {
+    var v = Number(p && p.sort);
+    return isFinite(v) ? v : 999999;
+  }
+  function bySortThenId(a, b) {
+    var d = sortValue(a) - sortValue(b);
+    if (d !== 0) return d;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  }
+  function panelCategories() {
+    return panelData ? panelData.categories.slice().sort(bySortThenId) : [];
+  }
+  function panelProductsInCategory(categoryId) {
+    if (!panelData) return [];
+    return panelData.products
+      .filter(function (p) { return String(p.category_id) === String(categoryId); })
+      .sort(bySortThenId);
+  }
+  function selectedProduct() {
+    if (!panelData) return null;
+    var found = null;
+    panelData.products.forEach(function (p) {
+      if (String(p.id) === String(selectedProductId)) found = p;
+    });
+    return found;
+  }
+  function popularProducts() {
+    if (!panelData) return [];
+    return panelData.products
+      .filter(function (p) { return !!p[DA_POPULAR_FIELD]; })
+      .sort(function (a, b) {
+        var av = Number(a.popular_sort), bv = Number(b.popular_sort);
+        if (!isFinite(av)) av = 999999;
+        if (!isFinite(bv)) bv = 999999;
+        if (av !== bv) return av - bv;
+        return bySortThenId(a, b);
+      });
+  }
+
+  function buildPositionPanel() {
+    panelEl = make("section", "da-position-panel", "", "");
+    panelEl.innerHTML =
+      '<div class="da-panel-head"><h3>পণ্যের জায়গা ও জনপ্রিয়</h3>' +
+      '<button type="button" class="da-panel-refresh">↻ তালিকা নতুন করো</button></div>' +
+      '<p class="da-panel-note">ক্যাটাগরি আর পণ্য বেছে নাও। তারপর ঠিক করো পণ্যটা ওই ক্যাটাগরির কোথায় থাকবে।</p>' +
+      '<label class="da-panel-label">১. ক্যাটাগরি বাছুন</label>' +
+      '<select class="da-panel-category"></select>' +
+      '<label class="da-panel-label">২. পণ্য বাছুন</label>' +
+      '<select class="da-panel-product"></select>' +
+      '<p class="da-panel-position"></p>' +
+      '<div class="da-panel-move-row">' +
+      '<button type="button" data-move="top">⬆ সবার উপরে</button>' +
+      '<button type="button" data-move="middle">মাঝখানে</button>' +
+      '<button type="button" data-move="bottom">⬇ একদম নিচে</button>' +
+      '</div>' +
+      '<button type="button" class="da-panel-popular"></button>' +
+      '<p class="da-panel-popular-title">এখন জনপ্রিয়তে আছে</p>' +
+      '<div class="da-panel-chips"></div>' +
+      '<p class="da-panel-error"></p>' +
+      '<p class="da-panel-note">নতুন পণ্য যোগ করার পর এখান থেকে তার জায়গা ঠিক করে নাও। জনপ্রিয়তে যে order-এ যোগ করবে, কাস্টমার সাইটে সেই order-এই দেখাবে।</p>';
+
+    panelEl.querySelector(".da-panel-category").addEventListener("change", function (e) {
+      selectedCategoryId = e.target.value;
+      var list = panelProductsInCategory(selectedCategoryId);
+      selectedProductId = list.length ? String(list[0].id) : "";
+      panelProductSignature = "";
+      renderPositionPanel();
+    });
+    panelEl.querySelector(".da-panel-product").addEventListener("change", function (e) {
+      selectedProductId = e.target.value;
+      renderPositionPanel();
+    });
+    panelEl.querySelector(".da-panel-refresh").addEventListener("click", function () {
+      fetchPanelData(true);
+    });
+    all("[data-move]", panelEl).forEach(function (btn) {
+      btn.addEventListener("click", function () { moveSelectedProduct(btn.getAttribute("data-move")); });
+    });
+    panelEl.querySelector(".da-panel-popular").addEventListener("click", function () {
+      var p = selectedProduct();
+      if (p) setPopular(p, !p[DA_POPULAR_FIELD]);
+    });
+  }
+
+  function fetchPanelData(force) {
+    var client = daClient();
+    if (!client) {
+      panelError = "Supabase connection পাইনি। এই পেজের screenshot আমাকে পাঠাও।";
+      renderPositionPanel();
+      return;
+    }
+    if (panelLoading) return;
+    if (!force && panelData && Date.now() - panelLoadedAt < 60000) return;
+    panelLoading = true;
+    panelError = "";
+    renderPositionPanel();
+    Promise.all([
+      client.from("categories").select("*"),
+      client.from("products").select("*")
+    ]).then(function (results) {
+      panelLoading = false;
+      var catRes = results[0], prodRes = results[1];
+      if (catRes.error || prodRes.error) {
+        panelError = "তালিকা আনা যায়নি। ↻ তালিকা নতুন করো চাপ দাও। তবু না হলে screenshot পাঠাও।";
+        renderPositionPanel();
+        return;
+      }
+      panelData = {
+        categories: catRes.data || [],
+        products: prodRes.data || []
+      };
+      panelLoadedAt = Date.now();
+      try {
+        var saved = JSON.parse(sessionStorage.getItem("da-position-panel") || "null");
+        if (saved && saved.categoryId) selectedCategoryId = String(saved.categoryId);
+        if (saved && saved.productId) selectedProductId = String(saved.productId);
+      } catch (e) {}
+      var cats = panelCategories();
+      if (!cats.some(function (c) { return String(c.id) === String(selectedCategoryId); })) {
+        selectedCategoryId = cats.length ? String(cats[0].id) : "";
+      }
+      var list = panelProductsInCategory(selectedCategoryId);
+      if (!list.some(function (p) { return String(p.id) === String(selectedProductId); })) {
+        selectedProductId = list.length ? String(list[0].id) : "";
+      }
+      panelCatSignature = "";
+      panelProductSignature = "";
+      panelChipSignature = "";
+      renderPositionPanel();
+    }).catch(function () {
+      panelLoading = false;
+      panelError = "তালিকা আনা যায়নি। ইন্টারনেট দেখে ↻ চাপ দাও।";
+      renderPositionPanel();
+    });
+  }
+
+  function renderPositionPanel() {
+    if (!panelEl) return;
+    var catSelect = panelEl.querySelector(".da-panel-category");
+    var prodSelect = panelEl.querySelector(".da-panel-product");
+    var posEl = panelEl.querySelector(".da-panel-position");
+    var popBtn = panelEl.querySelector(".da-panel-popular");
+    var chipsEl = panelEl.querySelector(".da-panel-chips");
+    var errEl = panelEl.querySelector(".da-panel-error");
+    errEl.textContent = panelError || "";
+    errEl.style.display = panelError ? "" : "none";
+
+    if (!panelData) {
+      posEl.textContent = panelLoading ? "তালিকা আসছে..." : "";
+      popBtn.textContent = "☆ জনপ্রিয়তে যোগ করুন";
+      popBtn.disabled = true;
+      all("[data-move]", panelEl).forEach(function (b) { b.disabled = true; });
+      return;
+    }
+
+    var cats = panelCategories();
+    var catSig = cats.map(function (c) {
+      return c.id + ":" + c.name + ":" + panelProductsInCategory(c.id).length;
+    }).join("|");
+    if (catSig !== panelCatSignature) {
+      panelCatSignature = catSig;
+      catSelect.innerHTML = "";
+      cats.forEach(function (c) {
+        var opt = document.createElement("option");
+        opt.value = String(c.id);
+        opt.textContent = c.name + " (" + bnDigits(panelProductsInCategory(c.id).length) + "টা পণ্য)";
+        catSelect.appendChild(opt);
+      });
+    }
+    if (catSelect.value !== String(selectedCategoryId)) catSelect.value = String(selectedCategoryId);
+
+    var list = panelProductsInCategory(selectedCategoryId);
+    var prodSig = selectedCategoryId + "|" + list.map(function (p) {
+      return p.id + ":" + p.name + ":" + (p.unit || p.unit_label || "") + ":" + p.is_active;
+    }).join("|");
+    if (prodSig !== panelProductSignature) {
+      panelProductSignature = prodSig;
+      prodSelect.innerHTML = "";
+      list.forEach(function (p, i) {
+        var opt = document.createElement("option");
+        opt.value = String(p.id);
+        var unit = p.unit || p.unit_label || "";
+        opt.textContent = bnDigits(i + 1) + ". " + p.name +
+          (unit ? " (" + unit + ")" : "") +
+          (p.is_active === false ? " (নিষ্ক্রিয়)" : "");
+        prodSelect.appendChild(opt);
+      });
+      if (!list.length) {
+        var empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "এই ক্যাটাগরিতে পণ্য নেই";
+        prodSelect.appendChild(empty);
+      }
+    }
+    if (prodSelect.value !== String(selectedProductId)) prodSelect.value = String(selectedProductId);
+
+    var p = selectedProduct();
+    var index = -1;
+    list.forEach(function (item, i) { if (String(item.id) === String(selectedProductId)) index = i; });
+    if (p && index >= 0) {
+      posEl.textContent = "এখন এই ক্যাটাগরিতে " + bnDigits(index + 1) + " নম্বরে আছে, মোট " +
+        bnDigits(list.length) + "টা পণ্য।" +
+        (p.is_active === false ? " পণ্যটা নিষ্ক্রিয়, কাস্টমার এখন দেখবে না।" : "");
+    } else {
+      posEl.textContent = list.length ? "" : "এই ক্যাটাগরিতে এখনো পণ্য নেই।";
+    }
+
+    var noProduct = !p || panelBusy;
+    all("[data-move]", panelEl).forEach(function (b) { b.disabled = noProduct; });
+    popBtn.disabled = noProduct;
+    if (p && p[DA_POPULAR_FIELD]) {
+      popBtn.textContent = "★ জনপ্রিয়তে আছে, বাদ দিতে চাপ দিন";
+      popBtn.classList.add("da-panel-popular-on");
+    } else {
+      popBtn.textContent = "☆ জনপ্রিয়তে যোগ করুন";
+      popBtn.classList.remove("da-panel-popular-on");
+    }
+
+    var popular = popularProducts();
+    var chipSig = popular.map(function (item) { return item.id + ":" + item.name; }).join("|");
+    if (chipSig !== panelChipSignature) {
+      panelChipSignature = chipSig;
+      chipsEl.innerHTML = "";
+      if (!popular.length) {
+        var none = document.createElement("span");
+        none.className = "da-panel-none";
+        none.textContent = "এখনো কোনো পণ্য জনপ্রিয়তে যোগ করা হয়নি।";
+        chipsEl.appendChild(none);
+      }
+      popular.forEach(function (item) {
+        var chip = document.createElement("span");
+        chip.className = "da-panel-chip";
+        var label = document.createElement("span");
+        label.textContent = "★ " + item.name;
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "✕";
+        remove.setAttribute("aria-label", item.name + " জনপ্রিয় থেকে বাদ দিন");
+        remove.addEventListener("click", function () { setPopular(item, false); });
+        chip.appendChild(label);
+        chip.appendChild(remove);
+        chipsEl.appendChild(chip);
+      });
+    }
+  }
+
+  function moveSelectedProduct(where) {
+    var client = daClient();
+    var p = selectedProduct();
+    if (!client || !p || panelBusy) return;
+    var list = panelProductsInCategory(selectedCategoryId);
+    var currentIndex = -1;
+    list.forEach(function (item, i) { if (String(item.id) === String(p.id)) currentIndex = i; });
+    if (currentIndex < 0) return;
+    if (list.length < 2) { showToast("এই ক্যাটাগরিতে একটাই পণ্য আছে।"); return; }
+    var targetIndex = where === "top" ? 0
+      : where === "bottom" ? list.length - 1
+      : Math.floor((list.length - 1) / 2);
+    if (targetIndex === currentIndex) {
+      showToast("পণ্যটা আগেই ওই জায়গায় আছে।");
+      return;
+    }
+    var without = list.filter(function (item) { return String(item.id) !== String(p.id); });
+    without.splice(targetIndex, 0, p);
+    panelBusy = true;
+    renderPositionPanel();
+    var chain = Promise.resolve();
+    without.forEach(function (item, i) {
+      var newSort = (i + 1) * 10;
+      if (Number(item.sort) === newSort) return;
+      chain = chain.then(function () {
+        return client.from("products").update({ sort: newSort }).eq("id", item.id)
+          .then(function (res) {
+            if (res.error) throw res.error;
+            item.sort = newSort;
+          });
+      });
+    });
+    chain.then(function () {
+      panelBusy = false;
+      try {
+        sessionStorage.setItem("da-position-panel", JSON.stringify({
+          categoryId: selectedCategoryId, productId: selectedProductId
+        }));
+      } catch (e) {}
+      showToast("সেভ হয়েছে। নতুন order দেখাতে পেজ refresh হচ্ছে...");
+      renderPositionPanel();
+      setTimeout(function () { window.location.reload(); }, 1000);
+    }).catch(function () {
+      panelBusy = false;
+      showToast("সেভ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করো।", true);
+      fetchPanelData(true);
+    });
+  }
+
+  function setPopular(product, turnOn) {
+    var client = daClient();
+    if (!client || !product || panelBusy) return;
+    var payload = {};
+    payload[DA_POPULAR_FIELD] = !!turnOn;
+    if (DA_POPULAR_FIELD === "is_popular") {
+      if (turnOn) {
+        var max = 0;
+        popularProducts().forEach(function (item) {
+          var v = Number(item.popular_sort);
+          if (isFinite(v) && v > max) max = v;
+        });
+        payload.popular_sort = max + 10;
+      } else {
+        payload.popular_sort = null;
+      }
+    }
+    panelBusy = true;
+    renderPositionPanel();
+    client.from("products").update(payload).eq("id", product.id)
+      .then(function (res) {
+        panelBusy = false;
+        if (res.error) throw res.error;
+        product[DA_POPULAR_FIELD] = !!turnOn;
+        if (DA_POPULAR_FIELD === "is_popular") product.popular_sort = payload.popular_sort;
+        panelChipSignature = "";
+        renderPositionPanel();
+        showToast(turnOn ? "জনপ্রিয়তে যোগ হয়েছে।" : "জনপ্রিয় থেকে বাদ গেছে।");
+      })
+      .catch(function () {
+        panelBusy = false;
+        renderPositionPanel();
+        showToast("সেভ হয়নি। আগে Supabase SQL চালানো হয়েছে কিনা দেখো।", true);
+      });
+  }
+
+  function ensurePositionPanel() {
+    try {
+      var shouldShow = document.body.classList.contains("da-has-tabs") &&
+        activeTab === "products" && !sheetOpen;
+      var anchor = document.querySelector(".da-search-wrap") ||
+        document.querySelector(".da-product-card");
+      if (!shouldShow || !anchor || !anchor.parentElement) {
+        if (panelEl) panelEl.style.display = "none";
+        return;
+      }
+      if (!panelEl) buildPositionPanel();
+      panelEl.style.display = "";
+      if (panelEl.parentElement !== anchor.parentElement ||
+          panelEl.previousElementSibling !== anchor) {
+        anchor.parentElement.insertBefore(panelEl, anchor.nextSibling);
+      }
+      if (!panelData || Date.now() - panelLoadedAt > 60000) fetchPanelData(false);
+      else renderPositionPanel();
+    } catch (e) {
+      /* Panel trouble must never break the rest of the admin. */
+    }
+  }
+
   function scan() {
     if (!document.body || !header) return;
     findTabs();
@@ -631,9 +1091,12 @@
     markButtons();
     markStatuses();
     var productCount = markCards();
+    markStatuses();
+    markCurrentStatus();
     markSearchAndTotal(productCount);
     markFilePickers();
     markMessagesAndPhones();
+    ensurePositionPanel();
     checkSaveResult();
     updateBadge();
     fab.classList.toggle(

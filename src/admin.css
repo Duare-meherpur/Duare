@@ -808,3 +808,263 @@ body.duare-admin-page .da-product-form.da-sheet .da-save-btn {
 #da-toast.da-show { display: block !important; }
 #da-toast.da-toast-ok { background: #137333 !important; color: #ffffff !important; }
 #da-toast.da-toast-error { background: #b42318 !important; color: #ffffff !important; }
+
+
+/* v3: delivery steps stay white, only the current step is highlighted.
+   Orange buttons become transparent water color instead of solid orange. */
+body.duare-admin-page button.da-status-btn {
+  background: #ffffff !important;
+  color: #243447 !important;
+  border: 1.5px solid #d8e0e8 !important;
+  box-shadow: none !important;
+  font-weight: 700 !important;
+  opacity: 1 !important;
+}
+body.duare-admin-page button.da-status-btn[data-status="cancelled"] {
+  background: #ffffff !important;
+  color: #b42318 !important;
+  border-color: #f0c4c4 !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current {
+  border-width: 2px !important;
+  font-weight: 800 !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current::before {
+  content: "✓ ";
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="cancelled"]::before {
+  content: "● ";
+  font-size: 11px;
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="new"] {
+  background: rgba(232, 93, 4, 0.12) !important;
+  border-color: #e85d04 !important;
+  color: #9a4200 !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="confirmed"] {
+  background: rgba(37, 99, 235, 0.10) !important;
+  border-color: #2563eb !important;
+  color: #1d4ed8 !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="packing"] {
+  background: rgba(217, 119, 6, 0.12) !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="way"] {
+  background: rgba(124, 58, 237, 0.10) !important;
+  border-color: #7c3aed !important;
+  color: #5b21b6 !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="delivered"] {
+  background: rgba(21, 153, 71, 0.11) !important;
+  border-color: #159947 !important;
+  color: #137333 !important;
+}
+body.duare-admin-page button.da-status-btn.da-status-current[data-status="cancelled"] {
+  background: rgba(220, 38, 38, 0.09) !important;
+  border-color: #dc2626 !important;
+  color: #b42318 !important;
+}
+body.duare-admin-page .da-status-chip[data-status="packing"] {
+  background: rgba(217, 119, 6, 0.14) !important;
+  color: #92400e !important;
+}
+
+/* Transparent water-color orange: save buttons and new-product button */
+body.duare-admin-page .da-btn-orange,
+body.duare-admin-page .da-save-btn {
+  background: rgba(232, 93, 4, 0.11) !important;
+  border: 1.5px solid rgba(232, 93, 4, 0.45) !important;
+  color: #9a4200 !important;
+  box-shadow: none !important;
+}
+body.duare-admin-page .da-btn-orange:active,
+body.duare-admin-page .da-save-btn:active {
+  background: rgba(232, 93, 4, 0.20) !important;
+}
+#da-fab {
+  background: rgba(255, 237, 220, 0.94) !important;
+  border: 1.5px solid rgba(232, 93, 4, 0.50) !important;
+  color: #9a4200 !important;
+  box-shadow: 0 8px 20px rgba(232, 93, 4, 0.18) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+#da-fab:active {
+  background: rgba(255, 226, 199, 0.96) !important;
+}
+
+/* Call / WhatsApp text must stay readable */
+body.duare-admin-page .da-btn-call {
+  background: #159947 !important;
+  border-color: #159947 !important;
+  color: #ffffff !important;
+  text-decoration: none !important;
+}
+body.duare-admin-page .da-btn-call a,
+body.duare-admin-page a.da-btn-call,
+body.duare-admin-page .da-btn-whatsapp a {
+  color: #ffffff !important;
+  text-decoration: none !important;
+}
+body.duare-admin-page a.da-btn-call {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 52px !important;
+  padding: 12px 18px !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+}
+
+
+/* v4: product position + popular panel */
+#da-position-panel {
+  background: #ffffff !important;
+  border: 1px solid #e6ebf0 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 10px rgba(16, 42, 74, 0.07) !important;
+  padding: 16px !important;
+  margin: 0 0 14px !important;
+}
+#da-position-panel .da-panel-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+#da-position-panel h3 {
+  margin: 0 !important;
+  font-size: 17px !important;
+  color: #102a4a !important;
+}
+#da-position-panel .da-panel-refresh {
+  min-height: 40px !important;
+  padding: 8px 12px !important;
+  background: #ffffff !important;
+  color: #102a4a !important;
+  border: 1.5px solid #d8e0e8 !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+#da-position-panel .da-panel-note {
+  margin: 8px 0 0 !important;
+  font-size: 13.5px !important;
+  line-height: 1.5 !important;
+  color: #5b6b7c !important;
+}
+#da-position-panel .da-panel-label {
+  display: block !important;
+  margin: 14px 0 6px !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: #243447 !important;
+}
+#da-position-panel select {
+  width: 100% !important;
+  min-height: 52px !important;
+  padding: 12px 14px !important;
+  border: 1.5px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  color: #17202a !important;
+  font: inherit !important;
+  font-size: 16px !important;
+}
+#da-position-panel .da-panel-position {
+  margin: 10px 0 0 !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #102a4a !important;
+}
+#da-position-panel .da-panel-move-row {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr 1fr !important;
+  gap: 8px !important;
+  margin: 12px 0 0 !important;
+}
+#da-position-panel .da-panel-move-row button {
+  min-height: 52px !important;
+  padding: 10px 6px !important;
+  background: #ffffff !important;
+  color: #243447 !important;
+  border: 1.5px solid #d8e0e8 !important;
+  border-radius: 12px !important;
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+}
+#da-position-panel .da-panel-move-row button:active {
+  background: rgba(16, 42, 74, 0.07) !important;
+}
+#da-position-panel .da-panel-popular {
+  width: 100% !important;
+  min-height: 54px !important;
+  margin: 10px 0 0 !important;
+  padding: 12px 16px !important;
+  background: rgba(232, 93, 4, 0.11) !important;
+  border: 1.5px solid rgba(232, 93, 4, 0.45) !important;
+  border-radius: 12px !important;
+  color: #9a4200 !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+#da-position-panel .da-panel-popular-on {
+  background: rgba(232, 93, 4, 0.20) !important;
+  border-color: #e85d04 !important;
+}
+#da-position-panel button:disabled {
+  opacity: 0.5 !important;
+}
+#da-position-panel .da-panel-popular-title {
+  margin: 16px 0 8px !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: #243447 !important;
+}
+#da-position-panel .da-panel-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+#da-position-panel .da-panel-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 7px 8px 7px 12px !important;
+  background: rgba(232, 93, 4, 0.10) !important;
+  border: 1px solid rgba(232, 93, 4, 0.35) !important;
+  border-radius: 999px !important;
+  color: #9a4200 !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+}
+#da-position-panel .da-panel-chip button {
+  min-height: 28px !important;
+  width: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #ffffff !important;
+  color: #b42318 !important;
+  border: 1px solid rgba(232, 93, 4, 0.35) !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+}
+#da-position-panel .da-panel-none {
+  font-size: 13.5px !important;
+  color: #5b6b7c !important;
+}
+#da-position-panel .da-panel-error {
+  margin: 12px 0 0 !important;
+  padding: 10px 12px !important;
+  background: #fef2f2 !important;
+  color: #b42318 !important;
+  border-radius: 12px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
