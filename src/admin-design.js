@@ -418,6 +418,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   function fieldKind(control) {
     var label = labelTextFor(control);
     if (control.type === "file" || /ছবি|image|photo/.test(label)) return "image";
+    if (/কীভাবে বিক্রি|sell_mode/.test(label)) return "sell_mode";
     if (/বিবরণ|description|details/.test(label)) return "description";
     if (/ব্র্যান্ড|brand/.test(label)) return "brand";
     if (/দাম|মূল্য|price/.test(label)) return "price";
