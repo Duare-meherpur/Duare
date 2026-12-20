@@ -1,6 +1,6 @@
 /* DUARE SW v6 - app shell only, never cache Supabase / orders */
 
-const CACHE = 'duare-v9';
+const CACHE = 'duare-v10';
 
 const CORE = ['./', './index.html', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
@@ -13,10 +13,22 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
+  // DUARE: index ছাড়া অন্য .html পেজ (আলাদা অ্যাপের পেজ) cache/fallback থেকে নয়, সরাসরি নেটওয়ার্ক থেকে
+  try{
+    var __duareUrl=new URL(e.request.url);
+    var __duareHtmlPage=__duareUrl.pathname.endsWith('.html')&&!__duareUrl.pathname.endsWith('/index.html');
+    var __duareRefPath='';try{__duareRefPath=new URL(e.request.referrer).pathname}catch(e){}
+    var __duareFromHtmlPage=__duareRefPath.endsWith('.html')&&!__duareRefPath.endsWith('/index.html');
+    if(e.request.method==='GET'&&((e.request.mode==='navigate'&&__duareHtmlPage)||(__duareFromHtmlPage&&['script','style','worker'].indexOf(e.request.destination)>=0))){
+      e.respondWith(fetch(e.request).catch(function(){return new Response('Offline. Internet chalu kore abar khulun.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})}));
+      return;
+    }
+  }catch(e){}
+
   const url = new URL(e.request.url);
 
   if (e.request.method !== 'GET') return;
-  if (url.pathname.endsWith('/admin.html')) return;
+  if (url.pathname.endsWith()) return;
   if (url.hostname.includes('supabase.co') || url.pathname.includes('/rest/') || url.pathname.includes('/rpc/') || url.search.includes('place_order')) return;
 
   if (url.origin === self.location.origin && (url.pathname.endsWith('.webmanifest') || /icon-(192|512|maskable-512)\.png$/.test(url.pathname))) {
