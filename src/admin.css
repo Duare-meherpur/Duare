@@ -1,0 +1,810 @@
+/* DUARE Admin design only.
+   This file is imported only by src/admin-main.jsx.
+   Every rule is scoped under body.duare-admin-page, so the customer
+   site cannot be affected even if this file were loaded there by mistake. */
+
+body.duare-admin-page {
+  margin: 0 !important;
+  padding-top: 56px !important;
+  padding-bottom: 96px !important;
+  background: #f4f6f8 !important;
+  color: #17202a !important;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif !important;
+  font-size: 15.5px !important;
+  line-height: 1.5 !important;
+  overflow-x: hidden !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.duare-admin-page *,
+body.duare-admin-page *::before,
+body.duare-admin-page *::after {
+  box-sizing: border-box !important;
+}
+
+body.duare-admin-page #root,
+body.duare-admin-page #admin-root,
+body.duare-admin-page > div:not([data-da-own]) {
+  width: 100% !important;
+  max-width: 760px !important;
+  margin: 0 auto !important;
+  padding: 16px !important;
+  overflow-x: hidden !important;
+}
+
+body.duare-admin-page h1 {
+  font-size: 20px !important;
+  line-height: 1.3 !important;
+  margin: 4px 0 14px !important;
+  color: #102a4a !important;
+}
+body.duare-admin-page h2 {
+  font-size: 18px !important;
+  line-height: 1.35 !important;
+  margin: 4px 0 12px !important;
+  color: #102a4a !important;
+}
+body.duare-admin-page h3 {
+  font-size: 16px !important;
+  line-height: 1.4 !important;
+  margin: 4px 0 10px !important;
+  color: #102a4a !important;
+}
+body.duare-admin-page p {
+  margin: 6px 0 !important;
+}
+body.duare-admin-page small {
+  font-size: 12.5px !important;
+  color: #5b6b7c !important;
+}
+body.duare-admin-page a {
+  color: #0b5cad !important;
+  font-weight: 600;
+}
+body.duare-admin-page img {
+  max-width: 100% !important;
+  border-radius: 12px;
+}
+body.duare-admin-page hr {
+  border: 0 !important;
+  border-top: 1px solid #e3e8ee !important;
+  margin: 16px 0 !important;
+}
+
+/* Cards */
+body.duare-admin-page form,
+body.duare-admin-page section,
+body.duare-admin-page article,
+body.duare-admin-page .admin-card,
+body.duare-admin-page .da-card {
+  background: #ffffff !important;
+  border: 1px solid #e6ebf0 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 10px rgba(16, 42, 74, 0.07) !important;
+  padding: 16px !important;
+  margin: 0 0 14px !important;
+  max-width: 100% !important;
+}
+body.duare-admin-page li.da-card {
+  list-style: none !important;
+}
+body.duare-admin-page ul,
+body.duare-admin-page ol {
+  padding-left: 0 !important;
+  margin: 0 0 14px !important;
+}
+body.duare-admin-page table {
+  display: block !important;
+  width: 100% !important;
+  overflow-x: auto !important;
+  background: #ffffff !important;
+  border-radius: 14px !important;
+  border-collapse: collapse !important;
+  font-size: 14px !important;
+}
+body.duare-admin-page th,
+body.duare-admin-page td {
+  padding: 10px !important;
+  border-bottom: 1px solid #e6ebf0 !important;
+  text-align: left !important;
+  vertical-align: top !important;
+}
+
+/* Labels and inputs: one style everywhere */
+body.duare-admin-page label {
+  display: block !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #243447 !important;
+  margin: 12px 0 6px !important;
+}
+body.duare-admin-page input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body.duare-admin-page select,
+body.duare-admin-page textarea {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 48px !important;
+  height: auto !important;
+  padding: 11px 14px !important;
+  margin: 4px 0 10px !important;
+  background: #ffffff !important;
+  color: #17202a !important;
+  border: 1.5px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  font: inherit !important;
+  font-size: 16px !important;
+  outline: none !important;
+  appearance: auto !important;
+}
+body.duare-admin-page textarea {
+  min-height: 96px !important;
+  resize: vertical !important;
+}
+body.duare-admin-page input:focus,
+body.duare-admin-page select:focus,
+body.duare-admin-page textarea:focus {
+  border-color: #e85d04 !important;
+  box-shadow: 0 0 0 3px rgba(232, 93, 4, 0.18) !important;
+}
+body.duare-admin-page input::placeholder,
+body.duare-admin-page textarea::placeholder {
+  color: #8494a7 !important;
+}
+
+/* Buttons: no browser-default grey look */
+body.duare-admin-page button,
+body.duare-admin-page input[type="submit"],
+body.duare-admin-page input[type="button"] {
+  min-height: 48px !important;
+  padding: 11px 18px !important;
+  margin: 4px 4px 4px 0 !important;
+  background: #102a4a !important;
+  color: #ffffff !important;
+  border: 1.5px solid #102a4a !important;
+  border-radius: 12px !important;
+  font: inherit !important;
+  font-size: 15.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  touch-action: manipulation;
+  transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+}
+body.duare-admin-page button:active,
+body.duare-admin-page input[type="submit"]:active {
+  transform: scale(0.98);
+}
+body.duare-admin-page button:disabled,
+body.duare-admin-page input:disabled {
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
+}
+body.duare-admin-page .da-btn-orange,
+body.duare-admin-page .da-save-btn {
+  background: #e85d04 !important;
+  border-color: #e85d04 !important;
+  color: #ffffff !important;
+}
+body.duare-admin-page .da-btn-edit {
+  background: #ffffff !important;
+  color: #102a4a !important;
+  border-color: #102a4a !important;
+  min-height: 44px !important;
+  padding: 8px 14px !important;
+}
+body.duare-admin-page .da-btn-delete {
+  background: #ffffff !important;
+  color: #c81e1e !important;
+  border-color: #f0b4b4 !important;
+  min-height: 44px !important;
+  padding: 8px 14px !important;
+}
+body.duare-admin-page .da-btn-active {
+  background: #e7f6ec !important;
+  color: #137333 !important;
+  border-color: #9fd3ae !important;
+  border-radius: 999px !important;
+  min-height: 40px !important;
+  padding: 7px 14px !important;
+}
+body.duare-admin-page .da-btn-inactive {
+  background: #eef1f4 !important;
+  color: #5b6b7c !important;
+  border-color: #d3dbe4 !important;
+  border-radius: 999px !important;
+  min-height: 40px !important;
+  padding: 7px 14px !important;
+}
+body.duare-admin-page .da-filter-chip {
+  background: #ffffff !important;
+  color: #243447 !important;
+  border-color: #cbd5e1 !important;
+  border-radius: 999px !important;
+  min-height: 42px !important;
+  padding: 8px 16px !important;
+}
+body.duare-admin-page .da-filter-chip.da-chip-on {
+  background: #102a4a !important;
+  color: #ffffff !important;
+  border-color: #102a4a !important;
+}
+
+/* Active / inactive switch (checkbox) */
+body.duare-admin-page input[type="checkbox"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 52px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  margin: 6px 8px 6px 0 !important;
+  border-radius: 999px !important;
+  background: #cbd5e1 !important;
+  border: 0 !important;
+  position: relative !important;
+  vertical-align: middle !important;
+  cursor: pointer !important;
+  transition: background 0.15s ease;
+}
+body.duare-admin-page input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: left 0.15s ease;
+}
+body.duare-admin-page input[type="checkbox"]:checked {
+  background: #1a9e4b !important;
+}
+body.duare-admin-page input[type="checkbox"]:checked::after {
+  left: 25px;
+}
+body.duare-admin-page input[type="radio"] {
+  width: 22px !important;
+  height: 22px !important;
+  accent-color: #e85d04 !important;
+  vertical-align: middle !important;
+}
+
+/* Original header / tab / logout pieces mirrored by the design layer */
+body.duare-admin-page .da-original-hidden {
+  display: none !important;
+}
+
+/* Top bar */
+#da-header {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  z-index: 50;
+  background: #102a4a !important;
+  color: #ffffff !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 0 16px !important;
+  box-shadow: 0 2px 10px rgba(16, 42, 74, 0.25) !important;
+}
+#da-header .da-header-title {
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.4px;
+}
+#da-menu-btn {
+  min-height: 42px !important;
+  min-width: 48px !important;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+  border-radius: 12px !important;
+  font-size: 18px !important;
+}
+#da-menu {
+  position: fixed !important;
+  top: 64px;
+  right: 16px;
+  z-index: 51;
+  width: min(280px, calc(100vw - 32px));
+  background: #ffffff !important;
+  color: #17202a !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 32px rgba(16, 42, 74, 0.28) !important;
+  padding: 16px !important;
+  display: none;
+}
+#da-menu.da-open {
+  display: block !important;
+}
+#da-menu .da-menu-email {
+  font-size: 13px !important;
+  color: #5b6b7c !important;
+  word-break: break-all !important;
+  margin: 0 0 12px !important;
+}
+#da-menu .da-menu-logout {
+  width: 100% !important;
+  margin: 0 !important;
+  background: #ffffff !important;
+  color: #c81e1e !important;
+  border-color: #f0b4b4 !important;
+}
+
+/* Bottom tab bar */
+#da-tabbar {
+  position: fixed !important;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: #ffffff !important;
+  border-top: 1px solid #e3e8ee !important;
+  box-shadow: 0 -4px 18px rgba(16, 42, 74, 0.10) !important;
+  display: none;
+  grid-template-columns: repeat(4, 1fr) !important;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)) !important;
+}
+#da-tabbar.da-show {
+  display: grid !important;
+}
+#da-tabbar button {
+  position: relative !important;
+  min-height: 56px !important;
+  margin: 0 !important;
+  padding: 6px 2px !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  color: #5b6b7c !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+}
+#da-tabbar button svg {
+  width: 23px;
+  height: 23px;
+}
+#da-tabbar button.da-tab-on {
+  color: #d95500 !important;
+  background: #fff1e6 !important;
+}
+#da-tabbar .da-badge {
+  position: absolute !important;
+  top: 2px;
+  right: calc(50% - 24px);
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #d92d20 !important;
+  color: #ffffff !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  line-height: 20px !important;
+  text-align: center !important;
+  display: none;
+}
+#da-tabbar .da-badge.da-show {
+  display: block !important;
+}
+
+/* Floating new-product button */
+#da-fab {
+  position: fixed !important;
+  right: 16px;
+  bottom: 92px;
+  z-index: 45;
+  display: none;
+  min-height: 54px !important;
+  margin: 0 !important;
+  padding: 13px 20px !important;
+  border-radius: 999px !important;
+  background: #e85d04 !important;
+  border-color: #e85d04 !important;
+  color: #ffffff !important;
+  font-size: 16px !important;
+  box-shadow: 0 10px 24px rgba(232, 93, 4, 0.38) !important;
+}
+#da-fab.da-show {
+  display: block !important;
+}
+
+/* Search */
+body.duare-admin-page .da-search-wrap {
+  position: sticky !important;
+  top: 56px !important;
+  z-index: 30 !important;
+  background: #f4f6f8 !important;
+  padding: 8px 0 4px !important;
+  margin: 0 0 6px !important;
+}
+body.duare-admin-page .da-search-wrap input {
+  box-shadow: 0 2px 10px rgba(16, 42, 74, 0.08) !important;
+  margin-bottom: 6px !important;
+}
+body.duare-admin-page .da-total-text {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #5b6b7c !important;
+  margin: 2px 2px 12px !important;
+}
+
+/* Product cards */
+body.duare-admin-page .da-product-card img {
+  width: 68px !important;
+  height: 68px !important;
+  object-fit: cover !important;
+  border-radius: 12px !important;
+  background: #eef1f4 !important;
+  float: left !important;
+  margin: 2px 12px 8px 0 !important;
+}
+body.duare-admin-page .da-product-card::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+body.duare-admin-page .da-product-card.da-is-inactive {
+  opacity: 0.72 !important;
+}
+
+/* Order cards and status */
+body.duare-admin-page .da-order-card {
+  border-left: 5px solid #cbd5e1 !important;
+}
+body.duare-admin-page .da-order-card.da-order-new {
+  background: #fff7ed !important;
+  border-color: #f3c48b !important;
+  border-left-color: #e85d04 !important;
+}
+body.duare-admin-page .da-phone {
+  color: #0b5cad !important;
+  font-weight: 800 !important;
+  text-decoration: underline !important;
+  cursor: pointer !important;
+  padding: 4px 0 !important;
+}
+body.duare-admin-page .da-status-chip {
+  display: inline-block !important;
+  padding: 4px 12px !important;
+  margin: 4px 4px 4px 0 !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  background: #eef1f4 !important;
+  color: #243447 !important;
+}
+body.duare-admin-page .da-status-chip[data-status="new"] { background: #ffe3c2 !important; color: #9a4200 !important; }
+body.duare-admin-page .da-status-chip[data-status="confirmed"] { background: #dbeafe !important; color: #1d4ed8 !important; }
+body.duare-admin-page .da-status-chip[data-status="way"] { background: #ede9fe !important; color: #6d28d9 !important; }
+body.duare-admin-page .da-status-chip[data-status="delivered"] { background: #dcfce7 !important; color: #137333 !important; }
+body.duare-admin-page .da-status-chip[data-status="cancelled"] { background: #fee2e2 !important; color: #b42318 !important; }
+
+body.duare-admin-page button.da-status-btn[data-status="confirmed"] { background: #2563eb !important; border-color: #2563eb !important; }
+body.duare-admin-page button.da-status-btn[data-status="way"] { background: #7c3aed !important; border-color: #7c3aed !important; }
+body.duare-admin-page button.da-status-btn[data-status="delivered"] { background: #159947 !important; border-color: #159947 !important; }
+body.duare-admin-page button.da-status-btn[data-status="cancelled"] {
+  background: #ffffff !important;
+  color: #b42318 !important;
+  border-color: #f0b4b4 !important;
+}
+body.duare-admin-page button.da-status-btn[data-status="new"] { background: #e85d04 !important; border-color: #e85d04 !important; }
+
+/* Product form as bottom sheet */
+body.duare-admin-page.da-has-tabs .da-product-form:not(.da-sheet) {
+  display: none !important;
+}
+#da-overlay {
+  position: fixed !important;
+  inset: 0;
+  z-index: 55;
+  background: rgba(16, 42, 74, 0.48) !important;
+  display: none;
+}
+#da-overlay.da-show {
+  display: block !important;
+}
+#da-sheet-title {
+  position: fixed !important;
+  top: 68px;
+  left: 16px;
+  z-index: 61;
+  display: none;
+  background: #102a4a !important;
+  color: #ffffff !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  padding: 9px 16px !important;
+  border-radius: 999px !important;
+  box-shadow: 0 8px 20px rgba(16, 42, 74, 0.3) !important;
+}
+#da-sheet-close {
+  position: fixed !important;
+  top: 64px;
+  right: 16px;
+  z-index: 61;
+  display: none;
+  width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  color: #102a4a !important;
+  border-color: #ffffff !important;
+  font-size: 20px !important;
+  box-shadow: 0 8px 20px rgba(16, 42, 74, 0.3) !important;
+}
+#da-sheet-title.da-show,
+#da-sheet-close.da-show {
+  display: block !important;
+}
+body.duare-admin-page form.da-product-form.da-sheet {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 60 !important;
+  width: 100% !important;
+  max-width: 760px !important;
+  max-height: calc(100dvh - 124px) !important;
+  margin: 0 auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  background: #ffffff !important;
+  border-radius: 22px 22px 0 0 !important;
+  padding: 20px 16px calc(18px + env(safe-area-inset-bottom)) !important;
+  box-shadow: 0 -12px 36px rgba(16, 42, 74, 0.3) !important;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  column-gap: 12px !important;
+  align-items: start !important;
+}
+body.duare-admin-page form.da-product-form.da-sheet > * {
+  grid-column: 1 / -1 !important;
+  min-width: 0 !important;
+}
+body.duare-admin-page form.da-product-form.da-sheet > [data-da-field="brand"],
+body.duare-admin-page form.da-product-form.da-sheet > [data-da-field="category"] {
+  grid-column: 1 / 2 !important;
+}
+body.duare-admin-page form.da-product-form.da-sheet > [data-da-field="price"],
+body.duare-admin-page form.da-product-form.da-sheet > [data-da-field="unit"] {
+  grid-column: 2 / 3 !important;
+}
+body.duare-admin-page form.da-product-form.da-sheet .da-save-btn {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 2 !important;
+  width: 100% !important;
+  min-height: 56px !important;
+  margin: 14px 0 0 !important;
+  font-size: 17px !important;
+  box-shadow: 0 -6px 18px rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Image picker: hides the English browser file button */
+body.duare-admin-page input[type="file"].da-file-input-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.duare-admin-page .da-file-box {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 118px !important;
+  margin: 6px 0 12px !important;
+  padding: 16px !important;
+  border: 2px dashed #e8a06a !important;
+  border-radius: 16px !important;
+  background: #fff8f1 !important;
+  color: #9a4200 !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  text-align: center !important;
+  cursor: pointer !important;
+}
+body.duare-admin-page .da-file-box:active {
+  transform: scale(0.99);
+}
+body.duare-admin-page .da-file-box img {
+  max-height: 170px !important;
+  width: auto !important;
+  object-fit: contain !important;
+  border-radius: 12px !important;
+}
+body.duare-admin-page .da-file-box .da-file-change {
+  font-size: 13.5px !important;
+  color: #0b5cad !important;
+  text-decoration: underline !important;
+}
+
+/* Loading, empty, error, success messages */
+body.duare-admin-page .da-msg {
+  display: block !important;
+  padding: 16px !important;
+  margin: 0 0 14px !important;
+  border-radius: 16px !important;
+  background: #ffffff !important;
+  border: 1px solid #e6ebf0 !important;
+  color: #5b6b7c !important;
+  text-align: center !important;
+  font-weight: 600 !important;
+}
+body.duare-admin-page .da-msg-error {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #b42318 !important;
+}
+body.duare-admin-page .da-msg-success {
+  background: #ecfdf3 !important;
+  border-color: #a6e9bb !important;
+  color: #137333 !important;
+}
+
+/* Login screen: keep it as one calm card */
+body.duare-admin-page:not(.da-has-tabs) form {
+  max-width: 430px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  margin-top: 28px !important;
+}
+body.duare-admin-page:not(.da-has-tabs) form button[type="submit"],
+body.duare-admin-page:not(.da-has-tabs) form .da-save-btn {
+  width: 100% !important;
+  min-height: 54px !important;
+}
+
+@media (max-width: 420px) {
+  body.duare-admin-page #root,
+  body.duare-admin-page #admin-root,
+  body.duare-admin-page > div:not([data-da-own]) {
+    padding: 16px !important;
+  }
+  body.duare-admin-page form.da-product-form.da-sheet {
+    column-gap: 10px !important;
+  }
+  body.duare-admin-page button {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+}
+
+
+/* Real AdminPanel class names */
+body.duare-admin-page .note {
+  font-size: 13.5px !important;
+  color: #5b6b7c !important;
+  margin: 4px 0 10px !important;
+}
+body.duare-admin-page .field {
+  margin: 0 0 6px !important;
+  min-width: 0 !important;
+}
+body.duare-admin-page .row {
+  display: flex !important;
+  gap: 12px !important;
+  align-items: flex-start !important;
+  flex-wrap: wrap !important;
+}
+body.duare-admin-page .row > .field {
+  flex: 1 1 130px !important;
+  min-width: 0 !important;
+}
+body.duare-admin-page .row > button {
+  flex: 1 1 130px !important;
+}
+body.duare-admin-page .btn-block {
+  width: 100% !important;
+}
+body.duare-admin-page .tabs {
+  display: flex !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  margin: 0 0 14px !important;
+}
+body.duare-admin-page label.toggle {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding: 12px 2px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid #e6ebf0 !important;
+  font-size: 15px !important;
+}
+body.duare-admin-page .msg {
+  padding: 14px 16px !important;
+  margin: 0 0 14px !important;
+  border-radius: 14px !important;
+  background: #eef4fb !important;
+  color: #102a4a !important;
+  font-weight: 700 !important;
+}
+body.duare-admin-page .msg.ok {
+  background: #ecfdf3 !important;
+  color: #137333 !important;
+}
+body.duare-admin-page .msg.err {
+  background: #fef2f2 !important;
+  color: #b42318 !important;
+}
+body.duare-admin-page input[type="color"] {
+  min-height: 52px !important;
+  padding: 6px !important;
+  background: #ffffff !important;
+}
+body.duare-admin-page .da-btn-cancel {
+  background: #ffffff !important;
+  color: #5b6b7c !important;
+  border-color: #cbd5e1 !important;
+}
+body.duare-admin-page .da-status-chip[data-status="packing"] { background: #fef3c7 !important; color: #92400e !important; }
+body.duare-admin-page button.da-status-btn[data-status="packing"] { background: #d97706 !important; border-color: #d97706 !important; }
+
+/* Product sheet is a div.admin-card in the real code */
+body.duare-admin-page .da-product-form.da-sheet {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 60 !important;
+  width: 100% !important;
+  max-width: 760px !important;
+  max-height: calc(100dvh - 124px) !important;
+  margin: 0 auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  background: #ffffff !important;
+  border-radius: 22px 22px 0 0 !important;
+  padding: 20px 16px calc(18px + env(safe-area-inset-bottom)) !important;
+  box-shadow: 0 -12px 36px rgba(16, 42, 74, 0.3) !important;
+  display: block !important;
+}
+body.duare-admin-page .da-product-form.da-sheet > h3 {
+  display: none !important;
+}
+body.duare-admin-page .da-product-form.da-sheet > .row:has(.da-save-btn) {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 2 !important;
+  background: #ffffff !important;
+  padding: 10px 0 0 !important;
+  margin-top: 8px !important;
+}
+body.duare-admin-page .da-product-form.da-sheet .da-save-btn {
+  min-height: 56px !important;
+  font-size: 17px !important;
+}
+#da-toast {
+  position: fixed !important;
+  left: 16px;
+  right: 16px;
+  bottom: 104px;
+  z-index: 70;
+  display: none;
+  padding: 15px 16px !important;
+  border-radius: 14px !important;
+  font-weight: 800 !important;
+  text-align: center !important;
+  box-shadow: 0 12px 30px rgba(16, 42, 74, 0.3) !important;
+}
+#da-toast.da-show { display: block !important; }
+#da-toast.da-toast-ok { background: #137333 !important; color: #ffffff !important; }
+#da-toast.da-toast-error { background: #b42318 !important; color: #ffffff !important; }
