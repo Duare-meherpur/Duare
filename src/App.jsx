@@ -209,7 +209,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
 
   const popular = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]))
-    const list = POPULAR_IDS.map((id) => byId.get(id)).filter(Boolean)
+    const list = (products.filter((p) => p.is_popular).sort((a, b) => (a.popular_sort ?? 9999) - (b.popular_sort ?? 9999)).map((p) => p.id)).map((id) => byId.get(id)).filter(Boolean)
     return list.length ? list : products.slice(0, 6)
   }, [products])
 
