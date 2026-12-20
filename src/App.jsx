@@ -222,7 +222,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       return [...prev, { id: p.id, name: p.name, unit: p.unit, price: p.price ?? null, qty, image_url: p.image_url || null, icon: p.icon, color: p.color, category: p.category, brand: p.brand || '' }]
     })
   }
-  const addOne = (p) => { setQty(p, qtyOf(p.id) + 1); setSelected(null); setCartOpen(true) } // cart করলেই order confirmation
+  const addOne = (p) => { setQty(p, qtyOf(p.id) + 1); setSelected(null) } // cart করলেও এই পাতাতেই থাকবে, কার্ট নিজে নিজে খুলবে না
 
   const waLink = (text) => `https://wa.me/${waPhone(settings)}?text=${encodeURIComponent(text)}`
   const buildWaText = (orderNo, items, cust) => {
@@ -492,7 +492,7 @@ return (
             <div><p className="note" style={{ marginTop: 12 }}>পরিমাণ বেছে নিন (কেজি):</p><div className="kg-chips">{KG_OPTIONS.map((n) => <button key={n} type="button" className={`kg-chip ${qtyOf(selected.id) === n ? 'active' : ''}`} onClick={() => setQty(selected, n)}>{toBnDigits(n)} কেজি</button>)}</div></div>
           )}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn btn-orange btn-block" onClick={() => { addOne(selected); setSelected(null); setCartOpen(true) }}>কার্টে যোগ করুন</button>
+            <button className="btn btn-orange btn-block" onClick={() => { addOne(selected); setSelected(null) }}>কার্টে যোগ করুন</button>
             <a className="btn btn-green btn-block" href={waLink(`এই পণ্যটি সম্পর্কে জানতে চাই: ${selected.name} (${selected.unit})`)}>WhatsApp-এ জিজ্ঞাসা করুন</a>
           </div>
           {products.filter((p) => p.category === selected.category && p.id !== selected.id).slice(0, 4).length > 0 && <><h3 style={{ marginTop: 16 }}>একই ক্যাটাগরির আরও পণ্য</h3><div className="grid">{products.filter((p) => p.category === selected.category && p.id !== selected.id).slice(0, 4).map((p) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => setSelected(p)} />)}</div></>}
