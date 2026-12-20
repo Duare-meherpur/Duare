@@ -12,7 +12,7 @@ const DEFAULT_SETTINGS = {
   heroLine: '', logoText: 'DUARE', footerText: 'দুয়ারে পৌঁছে যাবে',
   theme: 'orange', showHero: true, showCategories: true, showPopular: true,
   showSearch: true, showDelivery: true, showFooter: true,
-  detailPage: true, quickAdd: true, showPrice: false,
+  detailPage: true, quickAdd: true, showPrice: true,
 }
 
 function AdminRoot() {
