@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
-import { uploadProductImage, deleteProductImage } from '../lib/image.js'
+import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
 import AdminOrderControls from './AdminOrderControls.jsx'
 
 const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
@@ -9,6 +9,8 @@ const STATUS_KEYS = Object.keys(STATUS)
 
 const UNIT_OPTIONS = ['১ কেজি', '৫০০ গ্রাম', '২৫০ গ্রাম', '১০০ গ্রাম', '১ লিটার', '১ প্যাকেট', '১টি', '১ ডজন', 'অন্য (নিজে লিখুন)']
 const CUSTOM_UNITS = ['গ্রাম', 'কেজি', 'মিলি', 'লিটার', 'পিস', 'ডজন', 'প্যাকেট']
+// আইকন ছবি না থাকলে কাস্টমার সাইটে যে ইমোজি দেখায় (App.jsx-এর মতোই), প্রিভিউর জন্য
+const CAT_EMOJI = { 'চাল': '🍚', 'চাল, আটা ও মুদি': '🍚', 'ডাল ও মুদি': '🥣', 'মসলা': '🌶️', 'মসলা ও রান্না': '🌶️', 'দুধ, ডিম ও ফ্রেশ': '🥛', 'বেকারি ও নাস্তা': '🍰', 'মিষ্টি ও দই': '🍮', 'স্ন্যাকস ও চকলেট': '🍿', 'পানীয়': '🧃', 'রেস্টুরেন্ট ও তৈরি খাবার': '🍛', 'এলপিজি গ্যাস': '🛢️', 'এলপিজি ও গ্যাস': '🛢️', 'হাউসহোল্ড ও ক্লিনিং': '🧹', 'পার্সোনাল কেয়ার ও বেবি': '🧼', 'স্টেশনারি ও অন্যান্য': '📓' }
 const parseCustomUnit = (unit) => { const m = String(unit || '').trim().match(/^([0-9০-৯]+(?:\.[0-9০-৯]+)?)\s*(গ্রাম|কেজি|মিলি|লিটার|পিস|ডজন|প্যাকেট|টি)$/); return m ? { amount: m[1], unit: m[2] === 'টি' ? 'পিস' : m[2] } : { amount: '', unit: 'গ্রাম' } }
 
 export default function AdminPanel({ settings, onClose, onSaved }) {
@@ -44,6 +46,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [saving, setSaving] = useState(false)
   const [settingsForm, setSettingsForm] = useState(settings)
   const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#FFF0D6' })
+  const [catIconBusy, setCatIconBusy] = useState('') // যে ক্যাটাগরির আইকন আপলোড হচ্ছে তার id, নতুন ক্যাটাগরিতে 'new'
+  const [newCatIconFile, setNewCatIconFile] = useState(null)
+  const [newCatIconPreview, setNewCatIconPreview] = useState('')
   const [newPass, setNewPass] = useState('')
   const [newPass2, setNewPass2] = useState('')
   const [soundOn, setSoundOn] = useState(() => { try { return localStorage.getItem('duare-sound') !== '0' } catch { return true } })
@@ -136,19 +141,81 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (error) setMsg({ type: 'err', text: 'সেভ হয়নি: ' + error.message })
     else { setMsg({ type: 'ok', text: 'পেজের ডিজাইন সেভ হয়েছে' }); onSaved?.() }
   }
+  const pickNewCatIcon = (file) => {
+    if (newCatIconPreview) URL.revokeObjectURL(newCatIconPreview)
+    setNewCatIconFile(file)
+    setNewCatIconPreview(file ? URL.createObjectURL(file) : '')
+  }
+  // image_url কলাম না থাকলে (SQL চালানো হয়নি) আপলোডের আগেই ধরা পড়বে, ভাঙবে না
+  const CAT_ICON_SQL_MSG = 'আগে Supabase SQL Editor-এ categories টেবিলে image_url কলাম যোগ করার SQL চালান, তারপর আবার চেষ্টা করুন।'
+  const isCatIconColumnMissing = (e) => !!(e && (e.catIconColumnMissing || (/image_url/.test(e.message || '') && /column|schema/i.test(e.message || ''))))
+  const ensureCatIconColumn = async () => {
+    const { error } = await supabase.from('categories').select('image_url').limit(1)
+    if (!error) return
+    if (/image_url/.test(error.message || '')) { const e = new Error(error.message); e.catIconColumnMissing = true; throw e }
+    throw error
+  }
+  const changeCategoryIcon = async (c, file) => {
+    if (!file) return
+    setCatIconBusy(c.id); setMsg(null)
+    let uploadedUrl = ''
+    try {
+      await ensureCatIconColumn()
+      uploadedUrl = await uploadCategoryIcon(file, c.id)
+      const { data, error } = await supabase.from('categories').update({ image_url: uploadedUrl }).eq('id', c.id).select('id')
+      if (error) throw error
+      if (!data || !data.length) throw new Error('ক্যাটাগরিটা বদলানো যায়নি, অনুমতি আছে কিনা দেখুন')
+      if (c.image_url && c.image_url !== uploadedUrl) await deleteCategoryIcon(c.image_url)
+      setMsg({ type: 'ok', text: 'ক্যাটাগরির আইকন সেভ হয়েছে' })
+      await loadAll(); onSaved?.()
+    } catch (e) {
+      if (uploadedUrl) await deleteCategoryIcon(uploadedUrl)
+      setMsg({ type: 'err', text: isCatIconColumnMissing(e) ? `আইকন সেভ হয়নি। ${CAT_ICON_SQL_MSG}` : 'আইকন সেভ হয়নি: ' + e.message })
+    }
+    setCatIconBusy('')
+  }
+  const removeCategoryIcon = async (c) => {
+    setCatIconBusy(c.id); setMsg(null)
+    const { data, error } = await supabase.from('categories').update({ image_url: null }).eq('id', c.id).select('id')
+    if (error) setMsg({ type: 'err', text: 'আইকন মোছা যায়নি: ' + error.message })
+    else if (!data || !data.length) setMsg({ type: 'err', text: 'আইকন মোছা যায়নি, অনুমতি আছে কিনা দেখুন' })
+    else {
+      if (c.image_url) await deleteCategoryIcon(c.image_url)
+      setMsg({ type: 'ok', text: 'আইকন মুছে গেছে, এখন ইমোজি দেখাবে' })
+      await loadAll(); onSaved?.()
+    }
+    setCatIconBusy('')
+  }
   const addCategory = async () => {
     if (!newCat.label.trim()) { setMsg({ type: 'err', text: 'ক্যাটাগরির নাম লিখুন' }); return }
     if (categories.some((c) => c.label === newCat.label.trim())) { setMsg({ type: 'err', text: 'এই ক্যাটাগরি আগেই আছে' }); return }
-    const { error } = await supabase.from('categories').insert({ id: crypto.randomUUID(), label: newCat.label.trim(), short: newCat.short.trim() || newCat.label.trim(), bg: newCat.bg, sort: categories.length + 1 })
-    if (error) setMsg({ type: 'err', text: 'ক্যাটাগরি যোগ হয়নি: ' + error.message })
-    else { setMsg({ type: 'ok', text: 'ক্যাটাগরি যোগ হয়েছে' }); setNewCat({ label: '', short: '', bg: '#FFF0D6' }); loadAll(); onSaved?.() }
+    setCatIconBusy('new'); setMsg(null)
+    const id = crypto.randomUUID()
+    let uploadedUrl = ''
+    try {
+      const payload = { id, label: newCat.label.trim(), short: newCat.short.trim() || newCat.label.trim(), bg: newCat.bg, sort: categories.length + 1 }
+      if (newCatIconFile) {
+        await ensureCatIconColumn()
+        uploadedUrl = await uploadCategoryIcon(newCatIconFile, id)
+        payload.image_url = uploadedUrl
+      }
+      const { error } = await supabase.from('categories').insert(payload)
+      if (error) throw error
+      setMsg({ type: 'ok', text: 'ক্যাটাগরি যোগ হয়েছে' })
+      setNewCat({ label: '', short: '', bg: '#FFF0D6' }); pickNewCatIcon(null)
+      await loadAll(); onSaved?.()
+    } catch (e) {
+      if (uploadedUrl) await deleteCategoryIcon(uploadedUrl)
+      setMsg({ type: 'err', text: isCatIconColumnMissing(e) ? `ক্যাটাগরি যোগ হয়নি। আইকনসহ যোগ করতে ${CAT_ICON_SQL_MSG} আইকন ছাড়া যোগ করতে চাইলে আইকন মুছে আবার চেষ্টা করুন।` : 'ক্যাটাগরি যোগ হয়নি: ' + e.message })
+    }
+    setCatIconBusy('')
   }
   const deleteCategory = async (c) => {
     if (products.some((p) => p.category === c.label)) { setMsg({ type: 'err', text: 'এই ক্যাটাগরিতে পণ্য আছে — আগে পণ্যগুলো সরান বা অন্য ক্যাটাগরিতে নিন।' }); return }
     if (!window.confirm('ডিলিট করবেন? ' + c.label)) return
     const { error } = await supabase.from('categories').delete().eq('id', c.id)
     if (error) setMsg({ type: 'err', text: 'ডিলিট হয়নি: ' + error.message })
-    else { setMsg({ type: 'ok', text: 'ক্যাটাগরি ডিলিট হয়েছে' }); loadAll(); onSaved?.() }
+    else { if (c.image_url) await deleteCategoryIcon(c.image_url); setMsg({ type: 'ok', text: 'ক্যাটাগরি ডিলিট হয়েছে' }); loadAll(); onSaved?.() }
   }
   const changePassword = async () => {
     if (newPass.length < 6) { setMsg({ type: 'err', text: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' }); return }
@@ -217,10 +284,28 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
 
     {tab === 'settings' && <>
       <div className="admin-card"><h3>ক্যাটাগরি</h3>
-        {categories.map((c) => <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #F5E8C8' }}><span>{c.label} ({c.short})</span><button className="btn btn-ghost" onClick={() => deleteCategory(c)}>ডিলিট</button></div>)}
+        {categories.map((c, idx) => <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid #F5E8C8' }}>
+          <span style={{ width: 48, height: 48, borderRadius: '50%', background: c.bg || '#FFF0D6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{c.image_url ? <img src={c.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : (CAT_EMOJI[c.label] || '🛒')}</span>
+          <span style={{ flex: '1 1 100px', minWidth: 0 }}>{c.label} ({c.short}){!c.image_url && <><br /><small className="note">আইকন নেই, ইমোজি দেখাচ্ছে</small></>}</span>
+          <button className="btn btn-ghost" onClick={() => deleteCategory(c)}>ডিলিট</button>
+          <div className="row" style={{ width: '100%' }}>
+            <button type="button" className="btn btn-ghost" disabled={catIconBusy === c.id} onClick={() => document.getElementById(`cat-icon-${idx}`)?.click()}>{c.image_url ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
+            {c.image_url && <button type="button" className="btn btn-ghost" disabled={catIconBusy === c.id} onClick={() => removeCategoryIcon(c)}>আইকন মুছুন</button>}
+          </div>
+          <input id={`cat-icon-${idx}`} data-cat-icon="1" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0] || null; e.target.value = ''; changeCategoryIcon(c, f) }} />
+        </div>)}
         <div className="field"><label>নতুন ক্যাটাগরি</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
         <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
-        <button className="btn btn-navy" style={{ marginTop: 10 }} onClick={addCategory}>ক্যাটাগরি যোগ করুন</button>
+        <div className="field"><label>নতুন ক্যাটাগরির আইকন (ঐচ্ছিক)</label>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <span style={{ width: 48, height: 48, borderRadius: '50%', background: newCat.bg || '#FFF0D6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{newCatIconPreview ? <img src={newCatIconPreview} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : '🛒'}</span>
+            <button type="button" className="btn btn-ghost" onClick={() => document.getElementById('new-cat-icon')?.click()}>{newCatIconFile ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
+            {newCatIconFile && <button type="button" className="btn btn-ghost" onClick={() => pickNewCatIcon(null)}>আইকন মুছুন</button>}
+          </div>
+          <input id="new-cat-icon" data-cat-icon="1" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0] || null; e.target.value = ''; if (f) pickNewCatIcon(f) }} />
+          <p className="note">আইকন সর্বোচ্চ ২৫৬px WebP হবে, স্বচ্ছ ব্যাকগ্রাউন্ড স্বচ্ছই থাকবে। না বাছলে ইমোজি দেখাবে।</p>
+        </div>
+        <button className="btn btn-navy" style={{ marginTop: 10 }} disabled={catIconBusy === 'new'} onClick={addCategory}>ক্যাটাগরি যোগ করুন</button>
       </div>
       <div className="admin-card"><h3>পেজ ডিজাইন</h3>
         <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
