@@ -139,7 +139,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const addCategory = async () => {
     if (!newCat.label.trim()) { setMsg({ type: 'err', text: 'ক্যাটাগরির নাম লিখুন' }); return }
     if (categories.some((c) => c.label === newCat.label.trim())) { setMsg({ type: 'err', text: 'এই ক্যাটাগরি আগেই আছে' }); return }
-    const { error } = await supabase.from('categories').insert({ id: newCat.label.trim(), label: newCat.label.trim(), short: newCat.short.trim() || newCat.label.trim(), bg: newCat.bg, sort: categories.length + 1 })
+    const { error } = await supabase.from('categories').insert({ id: crypto.randomUUID(), label: newCat.label.trim(), short: newCat.short.trim() || newCat.label.trim(), bg: newCat.bg, sort: categories.length + 1 })
     if (error) setMsg({ type: 'err', text: 'ক্যাটাগরি যোগ হয়নি: ' + error.message })
     else { setMsg({ type: 'ok', text: 'ক্যাটাগরি যোগ হয়েছে' }); setNewCat({ label: '', short: '', bg: '#FFF0D6' }); loadAll(); onSaved?.() }
   }
