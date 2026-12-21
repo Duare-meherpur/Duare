@@ -419,6 +419,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function fieldKind(control) {
+    /* Sack-price controls are part of the price choice, not the
+       product price field itself. */
+    if (control.hasAttribute && control.hasAttribute("data-price-basis")) return "";
     var label = labelTextFor(control);
     if (control.type === "file" || /ছবি|image|photo/.test(label)) return "image";
     if (/কীভাবে বিক্রি|sell_mode/.test(label)) return "sell_mode";
@@ -1241,10 +1244,20 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
       categoryText = categoryText.replace(/\s*\([^)]*\)\s*$/, "").trim();
     }
+    var price = valueOf("price");
+    if (!price && form) {
+      var sackKgControl = form.querySelector('[data-price-basis="sack-kg"]');
+      var sackPriceControl = form.querySelector('[data-price-basis="sack-price"]');
+      var sackKg = sackKgControl ? Number(enDigits(sackKgControl.value || "").replace(/[^0-9.]/g, "")) : NaN;
+      var sackPrice = sackPriceControl ? Number(enDigits(sackPriceControl.value || "").replace(/[^0-9.]/g, "")) : NaN;
+      if (sackKg > 0 && sackPrice > 0) {
+        price = String(Math.round((sackPrice / sackKg) * 100) / 100);
+      }
+    }
     return {
       name: valueOf("name"),
       brand: valueOf("brand"),
-      price: valueOf("price"),
+      price: price,
       unit: valueOf("unit"),
       categoryValue: categoryControl ? String(categoryControl.value || "").trim() : "",
       categoryText: categoryText
