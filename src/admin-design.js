@@ -300,8 +300,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function productForm() {
+    /* Category icon inputs (data-cat-icon) are handled by AdminPanel
+       itself. They must not make the category card look like the
+       product form, or that card would be hidden as a closed sheet. */
     var fileInput = all('input[type="file"]').filter(function (input) {
-      return !isOwn(input);
+      return !isOwn(input) && !input.hasAttribute("data-cat-icon");
     })[0];
     if (fileInput) {
       var holder = fileInput.closest("form, div.admin-card, section");
@@ -444,7 +447,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   function markFilePickers() {
     all('input[type="file"]').forEach(function (input) {
-      if (isOwn(input)) return;
+      if (isOwn(input) || input.hasAttribute("data-cat-icon")) return;
       input.classList.add("da-file-input-hidden");
       var parent = input.parentElement;
       if (!parent) return;
@@ -499,7 +502,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       if (/সেভ|সংরক্ষণ|আপডেট করুন|লগইন/.test(t) && t.length <= 30) btn.classList.add("da-save-btn");
       if (/^(\+?\s*)?(নতুন পণ্য|পণ্য যোগ|যোগ করুন)/.test(t) && t.length <= 30) btn.classList.add("da-btn-orange");
       if (/^(এডিট|সম্পাদনা|edit)$/i.test(t)) btn.classList.add("da-btn-edit");
-      if (/^(মুছুন|মুছে ফেলুন|ডিলিট|ছবি মুছুন|delete)$/i.test(t)) btn.classList.add("da-btn-delete");
+      if (/^(মুছুন|মুছে ফেলুন|ডিলিট|ছবি মুছুন|আইকন মুছুন|delete)$/i.test(t)) btn.classList.add("da-btn-delete");
+      if (/^(আইকন বাছুন|আইকন বদলান)$/.test(t)) btn.classList.add("da-btn-edit");
       if (/^(বাতিল|ক্যানসেল|cancel)$/i.test(t)) btn.classList.add("da-btn-cancel");
       if (/^সক্রিয়/.test(t) && t.length <= 22) { btn.classList.add("da-btn-active"); btn.classList.remove("da-btn-inactive"); }
       if (/^নিষ্ক্রিয়/.test(t) && t.length <= 22) { btn.classList.add("da-btn-inactive"); btn.classList.remove("da-btn-active"); }
