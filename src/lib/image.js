@@ -11,10 +11,12 @@ export function safeFileSlug(raw, fallback = 'product') {
   return s || fallback
 }
 
-// ব্রাউজারে canvas দিয়ে: সর্বোচ্চ 400px, WebP ~75%
-export async function fileToWebP(file) {
+// ব্রাউজারে canvas দিয়ে: সর্বোচ্চ maxPx (পণ্যে 400px, ক্যাটাগরি আইকনে 256px), WebP ~75%
+// canvas-এ কোনো ব্যাকগ্রাউন্ড রঙ ভরা হয় না, তাই স্বচ্ছ (transparent) ছবির
+// স্বচ্ছ অংশ WebP-তেও স্বচ্ছই থাকে।
+export async function fileToWebP(file, maxPx = 400) {
   const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, 400 / Math.max(bitmap.width, bitmap.height))
+  const scale = Math.min(1, maxPx / Math.max(bitmap.width, bitmap.height))
   const w = Math.max(1, Math.round(bitmap.width * scale))
   const h = Math.max(1, Math.round(bitmap.height * scale))
   const canvas = document.createElement('canvas')
@@ -35,8 +37,22 @@ export async function uploadProductImage(file, productId) {
   return data.publicUrl
 }
 
+// ক্যাটাগরি আইকন: সর্বোচ্চ 256px, একই bucket, categories/ পথে
+export async function uploadCategoryIcon(file, categoryId) {
+  const blob = await fileToWebP(file, 256)
+  const slug = safeFileSlug(categoryId, 'category')
+  const path = `categories/${slug}-${Date.now()}.webp`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/webp', upsert: false })
+  if (error) throw new Error('আইকন আপলোড হয়নি: ' + error.message)
+  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
+  return data.publicUrl
+}
+
 export async function deleteProductImage(publicUrl) {
   const path = pathFromPublicUrl(publicUrl)
   if (!path) return
   await supabase.storage.from(BUCKET).remove([path])
 }
+
+// ক্যাটাগরি আইকন মোছাও একই কাজ: public URL থেকে পথ বের করে Storage থেকে মোছা
+export const deleteCategoryIcon = deleteProductImage
