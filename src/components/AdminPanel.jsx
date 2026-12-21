@@ -12,6 +12,11 @@ const CUSTOM_UNITS = ['গ্রাম', 'কেজি', 'মিলি', 'লি
 // আইকন ছবি না থাকলে কাস্টমার সাইটে যে ইমোজি দেখায় (App.jsx-এর মতোই), প্রিভিউর জন্য
 const CAT_EMOJI = { 'চাল': '🍚', 'চাল, আটা ও মুদি': '🍚', 'ডাল ও মুদি': '🥣', 'মসলা': '🌶️', 'মসলা ও রান্না': '🌶️', 'দুধ, ডিম ও ফ্রেশ': '🥛', 'বেকারি ও নাস্তা': '🍰', 'মিষ্টি ও দই': '🍮', 'স্ন্যাকস ও চকলেট': '🍿', 'পানীয়': '🧃', 'রেস্টুরেন্ট ও তৈরি খাবার': '🍛', 'এলপিজি গ্যাস': '🛢️', 'এলপিজি ও গ্যাস': '🛢️', 'হাউসহোল্ড ও ক্লিনিং': '🧹', 'পার্সোনাল কেয়ার ও বেবি': '🧼', 'স্টেশনারি ও অন্যান্য': '📓' }
 const parseCustomUnit = (unit) => { const m = String(unit || '').trim().match(/^([0-9০-৯]+(?:\.[0-9০-৯]+)?)\s*(গ্রাম|কেজি|মিলি|লিটার|পিস|ডজন|প্যাকেট|টি)$/); return m ? { amount: m[1], unit: m[2] === 'টি' ? 'পিস' : m[2] } : { amount: '', unit: 'গ্রাম' } }
+const EMPTY_PRODUCT_FORM = { name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', price_mode: 'kg', sack_kg: '', sack_price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }
+const parseNumber = (value) => { const text = toEnDigits(String(value ?? '').trim()); return text === '' ? NaN : Number(text) }
+const cleanNumberInput = (value) => { const cleaned = String(value).replace(/[^0-9০-৯.]/g, ''); const parts = cleaned.split('.'); return parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : cleaned }
+const sackPerKg = (sackKg, sackPrice) => { const kg = parseNumber(sackKg); const price = parseNumber(sackPrice); return kg > 0 && price > 0 ? Math.round((price / kg) * 100) / 100 : null }
+const formatCalcPrice = (value) => toBnDigits(String(value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''))
 
 export default function AdminPanel({ settings, onClose, onSaved }) {
   const [session, setSession] = useState(null)
@@ -40,7 +45,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   }, [])
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(null) // product form
-  const [form, setForm] = useState({ name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' })
+  const [form, setForm] = useState({ ...EMPTY_PRODUCT_FORM })
   const [imageFile, setImageFile] = useState(null)
   const [imageBusy, setImageBusy] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -94,6 +99,20 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
 
   const saveProduct = async () => {
     if (!form.name.trim()) { setMsg({ type: 'err', text: 'পণ্যের নাম লিখুন' }); return }
+    const isKg = form.sell_mode === 'kg'
+    const isSackPrice = isKg && form.price_mode === 'sack'
+    let priceValue = null
+    if (isSackPrice) {
+      const hasSackKg = String(form.sack_kg).trim() !== ''
+      const hasSackPrice = String(form.sack_price).trim() !== ''
+      if (hasSackKg || hasSackPrice) {
+        priceValue = sackPerKg(form.sack_kg, form.sack_price)
+        if (priceValue == null) { setMsg({ type: 'err', text: 'বস্তা কত কেজি আর বস্তার দাম, দুটোই ঠিকমতো লিখুন। যেমন: ২৫ কেজি, ১৮০০ টাকা' }); return }
+      }
+    } else if (String(form.price).trim() !== '') {
+      priceValue = parseNumber(form.price)
+      if (!(priceValue >= 0)) { setMsg({ type: 'err', text: 'দামটা ঠিকমতো লিখুন, যেমন ১২০' }); return }
+    }
     setSaving(true); setMsg(null)
     try {
       let image_url = form.image_url
@@ -107,22 +126,29 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       if (form.sell_mode !== 'kg' && form.unit_choice === 'অন্য (নিজে লিখুন)' && !(Number(toEnDigits(form.custom_amount)) > 0)) { setMsg({ type: 'err', text: 'নিজে লেখা পরিমাণটা ঠিকমতো লিখুন, যেমন ৮০০' }); setSaving(false); setImageBusy(false); return }
       const payload = {
         name: form.name.trim(), brand: form.brand.trim() || null, category: form.category || categories[0]?.label || 'চাল',
-        unit: form.sell_mode === 'kg' ? '১ কেজি' : form.unit_choice === 'অন্য (নিজে লিখুন)' ? `${toBnDigits(Number(toEnDigits(form.custom_amount)))} ${form.custom_unit}` : form.unit_choice, sell_mode: form.sell_mode === 'kg' ? 'kg' : 'unit', price: form.price === '' ? null : Number(toEnDigits(form.price)), description: form.description || null,
+        unit: form.sell_mode === 'kg' ? '১ কেজি' : form.unit_choice === 'অন্য (নিজে লিখুন)' ? `${toBnDigits(Number(toEnDigits(form.custom_amount)))} ${form.custom_unit}` : form.unit_choice, sell_mode: form.sell_mode === 'kg' ? 'kg' : 'unit', price: priceValue, description: form.description || null,
         image_url: image_url || null, icon: form.icon, color: form.color,
         active: true, sort: editing ? editing.sort : (products.length + 1),
       }
-      let err
-      if (editing) ({ error: err } = await supabase.from('products').update(payload).eq('id', editing.id))
-      else {
+      const sackFields = isKg
+        ? { price_mode: isSackPrice ? 'sack' : 'kg', sack_kg: isSackPrice && priceValue != null ? parseNumber(form.sack_kg) : null, sack_price: isSackPrice && priceValue != null ? parseNumber(form.sack_price) : null }
+        : { price_mode: null, sack_kg: null, sack_price: null }
+      const writeProduct = async (extraFields) => {
+        if (editing) return supabase.from('products').update({ ...payload, ...extraFields }).eq('id', editing.id)
         const id = form.name.trim().toLowerCase().replace(/[^a-z0-9\u0980-\u09FF]+/g, '-').replace(/^-|-$/g, '') || ('p-' + Date.now())
-        const { error } = await supabase.from('products').insert({ id, ...payload })
-        err = error
+        return supabase.from('products').insert({ id, ...payload, ...extraFields })
+      }
+      let { error: err } = await writeProduct(sackFields)
+      let sackInfoSaved = true
+      if (err && /price_mode|sack_kg|sack_price/.test(err.message || '')) {
+        sackInfoSaved = false
+        ;({ error: err } = await writeProduct({}))
       }
       if (err) throw err
-      setMsg({ type: 'ok', text: editing ? 'পণ্য বদলে গেছে' : 'পণ্য যোগ হয়েছে' })
-      setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null)
+      setMsg({ type: 'ok', text: !sackInfoSaved && isSackPrice ? 'পণ্য সেভ হয়েছে। বস্তার হিসাবটা এডিটে মনে রাখতে SQL চালাতে হবে।' : editing ? 'পণ্য বদলে গেছে' : 'পণ্য যোগ হয়েছে' })
+      setEditing(null); setForm({ ...EMPTY_PRODUCT_FORM }); setImageFile(null)
       await loadAll(); onSaved?.()
-    } catch (e) { setMsg({ type: 'err', text: 'সেভ হয়নি: ' + e.message }) }
+    } catch (e) { setImageBusy(false); setMsg({ type: 'err', text: 'সেভ হয়নি: ' + e.message }) }
     setSaving(false)
   }
   const deleteProduct = async (p) => {
@@ -267,7 +293,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <div className="field"><label>পণ্যের নাম</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: মিনিকেট চাল" /></div>
         <div className="field"><label>কীভাবে বিক্রি হবে</label><div className="row"><label className="toggle" style={{ flex: '1 1 130px' }}><span>ইউনিট (প্যাকেট / পিস)</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: ইউনিট" checked={form.sell_mode !== 'kg'} onChange={() => setForm({ ...form, sell_mode: 'unit' })} /></label><label className="toggle" style={{ flex: '1 1 130px' }}><span>কেজি দরে</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: কেজি দরে" checked={form.sell_mode === 'kg'} onChange={() => setForm({ ...form, sell_mode: 'kg' })} /></label></div></div>
         <div className="row"><div className="field"><label>ব্র্যান্ড (ঐচ্ছিক)</label><input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="যেমন: প্রাণ, রাঁধুনী, তীর" /></div>
-        <div className="field"><label>{form.sell_mode === 'kg' ? 'প্রতি কেজির দাম (টাকা, ঐচ্ছিক)' : 'দাম (টাকা, ঐচ্ছিক)'}</label><input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ১২০" inputMode="numeric" /></div></div>
+        {form.sell_mode !== 'kg' && <div className="field"><label>দাম (টাকা, ঐচ্ছিক)</label><input value={form.price} onChange={(e) => setForm({ ...form, price: cleanNumberInput(e.target.value) })} placeholder="যেমন: ১২০" inputMode="decimal" /></div>}</div>
+        {form.sell_mode === 'kg' && <div className="field"><label>দাম কীভাবে লিখবে? (ঐচ্ছিক)</label><div className="row"><label className="toggle" style={{ flex: '1 1 130px' }}><span>কেজি প্রতি</span><input type="radio" name="price_mode" data-price-basis="kg" aria-label="দাম লেখার ধরন: কেজি প্রতি" checked={form.price_mode !== 'sack'} onChange={() => { const perKg = sackPerKg(form.sack_kg, form.sack_price); setForm({ ...form, price_mode: 'kg', price: perKg != null ? formatCalcPrice(perKg) : form.price }) }} /></label><label className="toggle" style={{ flex: '1 1 130px' }}><span>বস্তা প্রতি</span><input type="radio" name="price_mode" data-price-basis="sack" aria-label="দাম লেখার ধরন: বস্তা প্রতি" checked={form.price_mode === 'sack'} onChange={() => { const kg = parseNumber(form.sack_kg); const perKg = parseNumber(form.price); const sackPrice = form.sack_price || (kg > 0 && perKg > 0 ? formatCalcPrice(Math.round(kg * perKg * 100) / 100) : ''); setForm({ ...form, price_mode: 'sack', sack_price: sackPrice }) }} /></label></div>
+        {form.price_mode === 'sack' ? <><div className="row"><div className="field"><label>বস্তা কত কেজি?</label><input data-price-basis="sack-kg" aria-label="বস্তা কত কেজি" value={form.sack_kg} onChange={(e) => setForm({ ...form, sack_kg: cleanNumberInput(e.target.value) })} placeholder="যেমন: ২৫" inputMode="decimal" /></div><div className="field"><label>বস্তার দাম (টাকা)</label><input data-price-basis="sack-price" aria-label="বস্তার দাম টাকা" value={form.sack_price} onChange={(e) => setForm({ ...form, sack_price: cleanNumberInput(e.target.value) })} placeholder="যেমন: ১৮০০" inputMode="decimal" /></div></div><p className="note">{sackPerKg(form.sack_kg, form.sack_price) != null ? `হিসাব: প্রতি কেজি ${formatCalcPrice(sackPerKg(form.sack_kg, form.sack_price))} টাকা। কাস্টমার সাইটে এই কেজি দরই দেখাবে।` : 'বস্তার কেজি আর দাম লিখলেই প্রতি কেজির হিসাব এখানে দেখাবে।'}</p></> : <div className="field"><label>প্রতি কেজির দাম (টাকা)</label><input value={form.price} onChange={(e) => setForm({ ...form, price: cleanNumberInput(e.target.value) })} placeholder="যেমন: ১২০" inputMode="decimal" /></div>}</div>}
         <div className="row"><div className="field"><label>ক্যাটাগরি</label><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((c) => <option key={c.id} value={c.label}>{c.label}</option>)}</select></div>
         {form.sell_mode !== 'kg' && <div className="field"><label>ইউনিট</label><select value={form.unit_choice} onChange={(e) => setForm({ ...form, unit_choice: e.target.value, unit: e.target.value })}>{UNIT_OPTIONS.map((u) => <option key={u}>{u}</option>)}</select>{form.unit_choice === 'অন্য (নিজে লিখুন)' && <div className="row"><div className="field"><label>পরিমাণ</label><input value={form.custom_amount} aria-label="নিজে লেখা পরিমাণ" onChange={(e) => setForm({ ...form, custom_amount: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ৮০০" inputMode="decimal" /></div><div className="field"><label>একক</label><select value={form.custom_unit} aria-label="নিজে লেখা একক" onChange={(e) => setForm({ ...form, custom_unit: e.target.value })}>{CUSTOM_UNITS.map((u) => <option key={u}>{u}</option>)}</select></div></div>}</div>}</div>
         <div className="field"><label>পণ্যের বিবরণ (ঐচ্ছিক)</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="এই পণ্য সম্পর্কে কয়েক লাইন লিখুন" /></div>
@@ -277,9 +305,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <p className="note">ছবি স্বয়ংক্রিয়ভাবে সর্বোচ্চ ৪০০px, WebP ~৭৫% করা হবে।</p>
           {imageFile && <p className="note">বেছে নেওয়া: {imageFile.name} — সেভ করলে আপলোড হবে।</p>}
         </div>
-        <div className="row"><button className="btn btn-orange" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ name: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }); setImageFile(null) }}>বাতিল</button>}</div>
+        <div className="row"><button className="btn btn-orange" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ ...EMPTY_PRODUCT_FORM }); setImageFile(null) }}>বাতিল</button>}</div>
       </div>
-      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><h3>{p.name}</h3><p className="note">{p.category} · {p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p><div className="row"><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#FFF0D6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
+      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><h3>{p.name}</h3><p className="note">{p.category} · {p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price_mode === 'sack' && p.sack_kg && p.sack_price ? ` · বস্তা ${toBnDigits(p.sack_kg)} কেজি ৳ ${toBnDigits(p.sack_price)} · প্রতি কেজি ৳ ${toBnDigits(p.price)}` : p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p><div className="row"><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', price_mode: p.price_mode === 'sack' && Number(p.sack_kg) > 0 && Number(p.sack_price) > 0 ? 'sack' : 'kg', sack_kg: p.sack_kg != null ? String(p.sack_kg) : '', sack_price: p.sack_price != null ? String(p.sack_price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#FFF0D6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
     </>}
 
     {tab === 'settings' && <>
