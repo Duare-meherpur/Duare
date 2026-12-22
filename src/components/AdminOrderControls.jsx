@@ -1,3 +1,4 @@
+import TrackingShareButtons from './TrackingShareButtons.jsx'
 import { useEffect, useState, memo, useRef } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { cleanPhone, isValidBdPhone, normalizePhone, toEnDigits } from '../lib/format.js'
@@ -38,7 +39,7 @@ function messageFor(order, riderName, riderPhone) {
   return text
 }
 
-function AdminOrderControls({ order, onUpdated, onMsg }) {
+function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
   const [riderName, setRiderName] = useState(order.rider_name || '')
   const [riderPhone, setRiderPhone] = useState(order.rider_phone || '')
   const [busy, setBusy] = useState(false)
@@ -225,4 +226,13 @@ function AdminOrderControls({ order, onUpdated, onMsg }) {
   )
 }
 
-export default memo(AdminOrderControls)
+/* DUARE_TRACKING_SHARE */
+export default function AdminOrderControls(props) {
+  const order = props?.order || props?.item || props?.data || props
+  return (
+    <>
+      <AdminOrderControlsOriginal {...props} />
+      <TrackingShareButtons order={order} />
+    </>
+  )
+}
