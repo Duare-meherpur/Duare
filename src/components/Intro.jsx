@@ -49,31 +49,11 @@ function isTrackingPage() {
   return window.location.hash.startsWith('#/track/');
 }
 
-// index.html-এর splash এখনো পর্দায় আছে কিনা দেখা হয়। splash বদলানো হয় না।
+// আগের splash animation বাদ দেওয়া হয়েছে।
+// তবু পুরোনো পর্দা কোথাও রয়ে গেলে intro তার উপরে উঠবে না, ওটা গেলেই শুরু হবে।
 function findSplash() {
-  const known = document.querySelector(
+  return document.querySelector(
     '#duare-splash, #splash, .duare-splash, [data-duare-splash]'
-  );
-  if (known) return known;
-
-  return (
-    Array.from(document.body?.children || []).find((element) => {
-      if (
-        element.id === 'root' ||
-        element.tagName === 'SCRIPT' ||
-        element.tagName === 'STYLE' ||
-        element.tagName === 'LINK'
-      ) {
-        return false;
-      }
-      const style = window.getComputedStyle(element);
-      return (
-        style.position === 'fixed' &&
-        style.display !== 'none' &&
-        style.visibility !== 'hidden' &&
-        Number(style.opacity || 1) > 0.05
-      );
-    }) || null
   );
 }
 
@@ -119,7 +99,7 @@ export default function Intro() {
           phaseRef.current = 'done';
           setVisible(false);
         },
-        reducedMotion ? 180 : 450
+        reducedMotion ? 180 : 400
       )
     );
   }, [reducedMotion]);
@@ -130,7 +110,8 @@ export default function Intro() {
     setVisible(true);
 
     timersRef.current.push(
-      window.setTimeout(finish, reducedMotion ? 500 : 3050)
+      // ২.৫৫ সেকেন্ডে মিলাতে শুরু, আরও ০.৪ সেকেন্ডে শেষ। মোট প্রায় ২.৯৫ সেকেন্ড।
+      window.setTimeout(finish, reducedMotion ? 500 : 2550)
     );
   }, [finish, reducedMotion]);
 
