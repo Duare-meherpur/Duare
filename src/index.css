@@ -135,3 +135,12 @@ button{font-family:inherit}
 /* DUARE floating bar fix */
 .order-bar{position:fixed!important;left:12px!important;right:12px!important;width:auto!important;bottom:calc(94px + env(safe-area-inset-bottom))!important;border-radius:999px!important;z-index:60!important}
 .app.has-cart{padding-bottom:200px!important}
+
+/* DUARE-LIVE-SEARCH-V1 START */
+[data-duare-live-section="1"]{background:#102A4A !important;color:#fff !important;border-radius:0 0 24px 24px !important;padding:14px 16px 42px !important;margin:0 !important;position:relative !important;display:flex !important;align-items:center !important;gap:8px !important;width:100% !important;box-sizing:border-box !important;font-weight:700 !important;}
+[data-duare-live-section="1"] *{color:#fff !important;}
+[data-duare-live-section="1"] [class*="dot"]{background:#ff7a00 !important;color:#ff7a00 !important;flex:0 0 auto !important;}
+[data-duare-search-wrap="1"]{position:relative !important;z-index:10 !important;margin:-28px 16px 16px !important;background:#fff !important;border-radius:18px !important;box-shadow:0 10px 24px rgba(16,42,74,.16) !important;display:flex !important;align-items:center !important;gap:8px !important;padding:0 16px !important;min-height:56px !important;box-sizing:border-box !important;border:0 !important;}
+[data-duare-search-input="1"]{flex:1 1 auto !important;width:100% !important;min-width:0 !important;border:0 !important;outline:0 !important;background:transparent !important;border-radius:18px !important;min-height:54px !important;font-size:16px !important;color:#102A4A !important;box-shadow:none !important;padding:0 !important;margin:0 !important;}
+[data-duare-search-input="1"][data-duare-search-wrap="1"]{background:#fff !important;padding:0 16px !important;}
+/* DUARE-LIVE-SEARCH-V1 END */
