@@ -136,7 +136,7 @@ button{font-family:inherit}
 .order-bar{position:fixed!important;left:12px!important;right:12px!important;width:auto!important;bottom:calc(94px + env(safe-area-inset-bottom))!important;border-radius:999px!important;z-index:60!important}
 .app.has-cart{padding-bottom:200px!important}
 
-/* DUARE-CATEGORY-V18 START */
+/* DUARE-CATEGORY-V19 START */
 .topbar{display:none !important;}
 [data-duare="floating-bar-original"]:empty{display:none !important;}
 .live-section>.delivery-strip,.delivery-strip{display:none !important;}
@@ -154,7 +154,7 @@ button{font-family:inherit}
 .section:has(>.search-box input:not(:placeholder-shown)) .search-box{margin-top:14px !important;}
 .search-box input{flex:1 1 auto !important;width:100% !important;min-width:0 !important;border:0 !important;outline:0 !important;background:transparent !important;border-radius:18px !important;min-height:54px !important;font-size:16px !important;color:#102A4A !important;box-shadow:none !important;padding:0 !important;margin:0 !important;}
 .vendor-grid{display:grid !important;grid-template-columns:1fr 1fr !important;gap:12px !important;padding:0 16px !important;margin:0 !important;box-sizing:border-box !important;}
-.vendor-card{position:relative !important;display:flex !important;flex-direction:row !important;align-items:center !important;gap:8px !important;min-height:118px !important;padding:12px 14px !important;margin:0 !important;border:0 !important;border-radius:24px !important;box-shadow:0 6px 18px rgba(16,42,74,.07) !important;text-align:left !important;overflow:hidden !important;box-sizing:border-box !important;cursor:pointer !important;}
+.vendor-card{position:relative !important;display:flex !important;flex-direction:row !important;align-items:center !important;gap:8px !important;min-height:112px !important;padding:12px !important;margin:0 !important;border:0 !important;border-radius:24px !important;box-shadow:0 6px 18px rgba(16,42,74,.07) !important;text-align:left !important;overflow:hidden !important;box-sizing:border-box !important;cursor:pointer !important;}
 .vendor-card:nth-child(1){background:linear-gradient(135deg,#FFF0CF,#FFF8EF) !important;}
 .vendor-card:nth-child(2){background:linear-gradient(135deg,#DDF2FF,#EEF7FF) !important;}
 .vendor-card:nth-child(3){background:linear-gradient(135deg,#FFE7D2,#FFF4E8) !important;}
@@ -162,9 +162,10 @@ button{font-family:inherit}
 .vendor-card:nth-child(5){background:linear-gradient(135deg,#DFF5E4,#F0FBF2) !important;}
 .vendor-card:nth-child(6){background:linear-gradient(135deg,#E7E2FF,#F3F0FF) !important;}
 .vendor-card>*:nth-child(2){flex:1 1 auto !important;min-width:0 !important;}
-.vendor-img{flex:0 0 46% !important;width:46% !important;height:96px !important;min-height:96px !important;display:flex !important;align-items:center !important;justify-content:center !important;margin:0 !important;padding:0 !important;border-radius:50% !important;background-color:rgba(255,255,255,.72) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;box-shadow:none !important;overflow:hidden !important;box-sizing:border-box !important;font-size:64px !important;line-height:1 !important;}
-.vendor-card img{width:100% !important;height:100% !important;max-width:none !important;max-height:none !important;object-fit:cover !important;object-position:center !important;transform:scale(1.15) !important;display:block !important;margin:0 !important;padding:0 !important;border-radius:50% !important;}
-.vendor-card strong,.vendor-card h2,.vendor-card h3{flex:1 1 auto !important;margin:0 !important;padding:0 4px 18px 0 !important;font-size:clamp(18px,5.2vw,22px) !important;font-weight:800 !important;line-height:1.2 !important;color:#102A4A !important;text-align:left !important;}
+.vendor-img{flex:0 0 46% !important;width:46% !important;aspect-ratio:1/1 !important;height:auto !important;min-height:0 !important;max-height:none !important;position:relative !important;display:flex !important;align-items:center !important;justify-content:center !important;margin:0 !important;padding:0 !important;border-radius:50% !important;background-color:rgba(255,255,255,.72) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;box-shadow:none !important;overflow:hidden !important;box-sizing:border-box !important;font-size:56px !important;line-height:1 !important;}
+.vendor-img img{position:absolute !important;inset:0 !important;width:100% !important;height:100% !important;max-width:none !important;max-height:none !important;object-fit:cover !important;object-position:center !important;transform:scale(1.08) !important;display:block !important;margin:0 !important;padding:0 !important;border-radius:50% !important;}
+.vendor-card img.vendor-img{flex:0 0 46% !important;width:46% !important;height:auto !important;aspect-ratio:1/1 !important;max-width:none !important;max-height:none !important;object-fit:cover !important;object-position:center !important;transform:none !important;display:block !important;margin:0 !important;padding:0 !important;border-radius:50% !important;background-color:rgba(255,255,255,.72) !important;}
+.vendor-card strong,.vendor-card h2,.vendor-card h3{flex:1 1 auto !important;margin:0 !important;padding:0 4px 18px 0 !important;font-size:clamp(17px,4.8vw,20px) !important;font-weight:800 !important;line-height:1.2 !important;color:#102A4A !important;text-align:left !important;}
 .vendor-card small{display:none !important;}
 .vendor-card::after{content:"→" !important;position:absolute !important;right:12px !important;bottom:12px !important;width:30px !important;height:30px !important;border-radius:50% !important;background:rgba(37,99,235,.14) !important;color:#2563eb !important;display:grid !important;place-items:center !important;font-size:17px !important;font-weight:800 !important;line-height:1 !important;}
-/* DUARE-CATEGORY-V18 END */
+/* DUARE-CATEGORY-V19 END */
