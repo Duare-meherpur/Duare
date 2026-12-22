@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, BUCKET } from '../lib/supabase.js'
 import { fileToWebP } from '../lib/image.js'
 
-// DUARE-HOME-CARD-ADMIN-V25
+// DUARE-HOME-CARD-ADMIN-V26
 // হোম পেজের ৪টা বড় card-এর ছবি admin থেকে বদলানোর option।
 // ছবি storage-এ vendor-cards/<id>.webp নামে থাকে।
 // ছবি না থাকলে App.jsx আগের fixed ছবিটাই দেখায়।
@@ -60,7 +60,14 @@ export default function VendorCardAdmin() {
       <summary style={{ fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>🏠 হোম কার্ডের ছবি</summary>
       <p style={{ fontSize: 15, lineHeight: 1.55 }}>
         এখান থেকে হোম পেজের ৪টা বড় card-এর ছবি বদলানো যাবে। ছবি পুরো card জুড়ে দেখাবে।
-        ডান পাশটা একটু খালি রাখলে arrow-র সাথে ভালো দেখাবে।
+      </p>
+      <p style={{ fontSize: 15, lineHeight: 1.6, background: '#FFF3DF', borderRadius: 12, padding: '10px 12px', fontWeight: 700 }}>
+        📐 ছবির size: 1200 × 900 pixel (চওড়া 1200, লম্বা 900)
+        <br />
+        এর চেয়ে বড় ছবি দিলেও সমস্যা নেই, upload-এর সময় নিজে নিজে ছোট হয়ে যাবে।
+        ছোট ছবি দিলে ঝাপসা দেখাতে পারে।
+        <br />
+        মূল জিনিসটা বাম পাশে রাখো, ডান পাশটা খালি রাখো arrow-র জন্য।
       </p>
       {msg && (
         <p style={{ fontWeight: 800, color: msg.type === 'ok' ? '#137333' : '#b3261e' }}>{msg.text}</p>
