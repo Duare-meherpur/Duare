@@ -304,7 +304,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const goHome = () => { lockNavHighlight('home'); setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const goCategory = () => { lockNavHighlight('category'); scrollToId('categories') }
+  const goCategory = () => { lockNavHighlight('category'); scrollToId('all-products') }
   const openCategory = (label) => { setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
@@ -421,20 +421,7 @@ return (
         </div>
       </section>
 
-      {/* 5. ক্যাটাগরি গ্রিড */}
-      {settings.showCategories && categories.length > 0 && (
-        <section className="section" id="categories">
-          <h2>ক্যাটাগরি</h2>
-          <div className="cat-grid">
-            {categories.map((c) => (
-              <button key={c.id} type="button" className={`cat-item ${activeCat === c.label ? 'active' : ''}`} onClick={() => openCategory(activeCat === c.label ? 'সব' : c.label)}>
-                <span className="cat-icon" style={{ background: c.bg || '#FFF0D6' }}>{c.image_url ? <img src={c.image_url} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none' }} /> : iconFor({ icon: ({ 'চাল': 'rice', 'চাল, আটা ও মুদি': 'rice', 'ডাল ও মুদি': 'dal', 'মসলা': 'masala', 'মসলা ও রান্না': 'masala', 'দুধ, ডিম ও ফ্রেশ': 'milk', 'বেকারি ও নাস্তা': 'cake', 'মিষ্টি ও দই': 'sweets', 'স্ন্যাকস ও চকলেট': 'snacks', 'পানীয়': 'drink', 'রেস্টুরেন্ট ও তৈরি খাবার': 'restaurant', 'এলপিজি গ্যাস': 'gas', 'এলপিজি ও গ্যাস': 'gas', 'হাউসহোল্ড ও ক্লিনিং': 'cleaner', 'পার্সোনাল কেয়ার ও বেবি': 'soap', 'স্টেশনারি ও অন্যান্য': 'notebook' })[c.label] || c.icon || '🛒' })}</span>
-                <span>{c.short || c.label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* DUARE-CATEGORY-REMOVED-V26: হোম পেজের ক্যাটাগরি গ্রিড বাদ দেওয়া হয়েছে */}
 
       {settings.showPopular && !query && activeCat === 'সব' && (
         <section className="section">
