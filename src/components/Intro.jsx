@@ -12,8 +12,8 @@ const NIGHT_ITEMS = [
 ];
 
 const INTRO_CONFIG = {
-  // প্রথমবার দেখানোর পর এই নামে মনে রাখা হয়
-  seenKey: "duare_intro_seen_v2",
+  // প্রতিবার অ্যাপ/সাইট খুললে বা refresh করলেই animation দেখাবে
+  showEveryTime: true,
   totalMs: 4500,
 
   scenes: {
@@ -91,13 +91,8 @@ function decide() {
     return { show: true, sceneKey, forced: true };
   }
 
-  let seen = false;
-  try {
-    seen = window.localStorage.getItem(INTRO_CONFIG.seenKey) === "1";
-  } catch {
-    seen = false;
-  }
-  return { show: !seen, sceneKey: currentKey, forced: false };
+  // আগে দেখা হয়েছে কিনা দেখা হয় না, প্রতিবারই দেখাবে
+  return { show: true, sceneKey: currentKey, forced: false };
 }
 
 function TeaCup() {
@@ -175,12 +170,7 @@ export function Intro(props = {}) {
   const finish = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    try {
-      window.localStorage.setItem(INTRO_CONFIG.seenKey, "1");
-    } catch {
-      /* মনে রাখা না গেলেও intro বন্ধ হবে */
-    }
-    // ঠিকানা থেকে ?intro=... সরিয়ে দেওয়া হয়, যাতে রিলোডে আবার না আসে
+    // ঠিকানা থেকে ?intro=... সরিয়ে দেওয়া হয়, refresh করলে তখনকার সময়ের দৃশ্য আসবে
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.has("intro")) {
@@ -196,7 +186,7 @@ export function Intro(props = {}) {
   const finishRef = useRef(finish);
   finishRef.current = finish;
 
-  // আগে দেখা হয়ে গেলে বা অ্যাডমিন হলে, App-কে জানিয়ে দেওয়া হয়
+  // অ্যাডমিন হলে intro দেখানো হয় না, App-কে জানিয়ে দেওয়া হয়
   useEffect(() => {
     if (!decision.show) notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps
