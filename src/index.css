@@ -154,3 +154,35 @@ button{font-family:inherit}
 .section:has(>.search-box input:not(:placeholder-shown)) .search-box{margin-top:14px !important;}
 .search-box input{flex:1 1 auto !important;width:100% !important;min-width:0 !important;border:0 !important;outline:0 !important;background:transparent !important;border-radius:18px !important;min-height:54px !important;font-size:16px !important;color:#102A4A !important;box-shadow:none !important;padding:0 !important;margin:0 !important;}
 /* DUARE-ONLY-LIVE-BAR-V16 END */
+
+/* DUARE-CATEGORY-V15 START */
+.topbar,[data-duare="floating-bar-original"]{display:none !important;}
+.live-section>.delivery-strip,.delivery-strip{display:none !important;}
+.live-section{position:relative !important;background:#FFF8EF !important;border-radius:0 0 36px 36px !important;overflow:hidden !important;padding:0 !important;margin:0 !important;border:0 !important;box-shadow:none !important;}
+.live-section:has(>:not(.topbar):not(.delivery-strip):not(:empty)){aspect-ratio:16/10 !important;max-height:340px !important;padding-bottom:0 !important;background:#102A4A !important;}
+.live-section>*:not(.topbar):not(.delivery-strip){position:absolute !important;inset:0 !important;z-index:1 !important;width:100% !important;height:100% !important;aspect-ratio:auto !important;max-height:none !important;margin:0 !important;padding:0 !important;border:0 !important;border-radius:0 !important;overflow:hidden !important;background:linear-gradient(135deg,#102A4A,#1b4470) !important;box-sizing:border-box !important;}
+.live-section>*:not(.topbar):not(.delivery-strip):empty{display:none !important;}
+.live-section>*:not(.topbar):not(.delivery-strip)>*{height:100% !important;box-sizing:border-box !important;}
+.live-section>*:not(.topbar):not(.delivery-strip) [class*="track"],.live-section>*:not(.topbar):not(.delivery-strip) [class*="Track"],.live-section>*:not(.topbar):not(.delivery-strip) [class*="slide"],.live-section>*:not(.topbar):not(.delivery-strip) [class*="Slide"]{height:100% !important;box-sizing:border-box !important;}
+.live-section>*:not(.topbar):not(.delivery-strip) img{width:100% !important;height:100% !important;object-fit:cover !important;display:block !important;margin:0 !important;padding:0 !important;border:0 !important;border-radius:0 !important;}
+.live-section>*:not(.topbar):not(.delivery-strip) [class*="dots"],.live-section>*:not(.topbar):not(.delivery-strip) [class*="Dots"],.live-section>*:not(.topbar):not(.delivery-strip) [class*="indicator"],.live-section>*:not(.topbar):not(.delivery-strip) [class*="Indicator"]{bottom:44px !important;z-index:4 !important;}
+.section:has(>.search-box){position:relative !important;z-index:5 !important;padding:0 !important;margin:0 !important;background:transparent !important;}
+.search-box{position:relative !important;z-index:5 !important;margin:14px 16px !important;background:#fff !important;border-radius:18px !important;box-shadow:0 10px 24px rgba(16,42,74,.16) !important;display:flex !important;align-items:center !important;gap:8px !important;padding:0 16px !important;min-height:56px !important;box-sizing:border-box !important;border:0 !important;}
+.live-section:has(>:not(.topbar):not(.delivery-strip):not(:empty))+.section:has(>.search-box) .search-box{margin-top:-32px !important;}
+.section:has(>.search-box input:not(:placeholder-shown)) .search-box{margin-top:14px !important;}
+.search-box input{flex:1 1 auto !important;width:100% !important;min-width:0 !important;border:0 !important;outline:0 !important;background:transparent !important;border-radius:18px !important;min-height:54px !important;font-size:16px !important;color:#102A4A !important;box-shadow:none !important;padding:0 !important;margin:0 !important;}
+.vendor-grid{display:grid !important;grid-template-columns:1fr 1fr !important;gap:12px !important;padding:0 16px !important;margin:0 !important;box-sizing:border-box !important;}
+.vendor-card{position:relative !important;display:flex !important;flex-direction:row !important;align-items:center !important;gap:8px !important;min-height:108px !important;padding:12px 14px !important;margin:0 !important;border:0 !important;border-radius:24px !important;box-shadow:0 6px 18px rgba(16,42,74,.07) !important;text-align:left !important;overflow:hidden !important;box-sizing:border-box !important;cursor:pointer !important;}
+.vendor-card:nth-child(1){background:linear-gradient(135deg,#FFF0CF,#FFF8EF) !important;}
+.vendor-card:nth-child(2){background:linear-gradient(135deg,#DDF2FF,#EEF7FF) !important;}
+.vendor-card:nth-child(3){background:linear-gradient(135deg,#FFE7D2,#FFF4E8) !important;}
+.vendor-card:nth-child(4){background:linear-gradient(135deg,#FFE0EA,#FFF0F4) !important;}
+.vendor-card:nth-child(5){background:linear-gradient(135deg,#DFF5E4,#F0FBF2) !important;}
+.vendor-card:nth-child(6){background:linear-gradient(135deg,#E7E2FF,#F3F0FF) !important;}
+.vendor-card>*:nth-child(2){flex:1 1 auto !important;min-width:0 !important;}
+.vendor-img{flex:0 0 44% !important;width:44% !important;height:86px !important;min-height:86px !important;display:flex !important;align-items:center !important;justify-content:center !important;margin:0 !important;padding:0 !important;border-radius:50% !important;background:radial-gradient(circle at center,rgba(255,255,255,.78) 0 58%,rgba(255,255,255,0) 59%) !important;box-shadow:none !important;overflow:visible !important;box-sizing:border-box !important;font-size:54px !important;line-height:1 !important;}
+.vendor-card img{width:100% !important;height:86px !important;max-height:86px !important;object-fit:contain !important;display:block !important;margin:0 !important;padding:0 !important;border-radius:0 !important;filter:drop-shadow(0 8px 10px rgba(16,42,74,.16));}
+.vendor-card strong,.vendor-card h2,.vendor-card h3{flex:1 1 auto !important;margin:0 !important;padding:0 4px 18px 0 !important;font-size:clamp(18px,5.2vw,22px) !important;font-weight:800 !important;line-height:1.2 !important;color:#102A4A !important;text-align:left !important;}
+.vendor-card small{display:none !important;}
+.vendor-card::after{content:"→" !important;position:absolute !important;right:12px !important;bottom:12px !important;width:30px !important;height:30px !important;border-radius:50% !important;background:rgba(37,99,235,.14) !important;color:#2563eb !important;display:grid !important;place-items:center !important;font-size:17px !important;font-weight:800 !important;line-height:1 !important;}
+/* DUARE-CATEGORY-V15 END */
