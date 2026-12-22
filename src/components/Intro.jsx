@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './Intro.css';
 
 // ===== শুভেচ্ছার সময় বদলাতে চাইলে শুধু এই জায়গাটা বদলাবেন =====
@@ -11,7 +11,6 @@ const GREETING_RULES = [
   { from: 18, to: 20, text: 'শুভ সন্ধ্যা' },
 ];
 const NIGHT_GREETING = 'শুভ রাত্রি';
-const STORAGE_KEY = 'duare-intro-seen';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -21,55 +20,24 @@ function getGreeting() {
   return rule ? rule.text : NIGHT_GREETING;
 }
 
-function readSeen() {
-  try {
-    return null === '1';
-  } catch {
-    return false;
-  }
-}
-
-function saveSeen() {
-  try {
-  } catch {
-    // মনে রাখা না গেলে শুধু এইবারই চলবে, সাইট ভাঙবে না।
-  }
-}
-
-function isForcedByUrl() {
-  try {
-    return new URLSearchParams(window.location.search).get('intro') === '1';
-  } catch {
-    return false;
-  }
-}
-
 function isTrackingPage() {
-  return window.location.hash.startsWith('#/track/');
+  try {
+    return window.location.hash.startsWith('#/track/');
+  } catch {
+    return false;
+  }
 }
 
-// আগের splash animation বাদ দেওয়া হয়েছে।
-// তবু পুরোনো পর্দা কোথাও রয়ে গেলে intro তার উপরে উঠবে না, ওটা গেলেই শুরু হবে।
-function findSplash() {
-  return document.querySelector(
-    '#duare-splash, #splash, .duare-splash, [data-duare-splash]'
-  );
-}
-
-function splashIsGone() {
-  const splash = findSplash();
-  if (!splash) return true;
-  const style = window.getComputedStyle(splash);
-  return (
-    style.display === 'none' ||
-    style.visibility === 'hidden' ||
-    Number(style.opacity || 1) <= 0.05
-  );
+// Intro দেখানো হবে কি না, প্রথম আঁকার আগেই ঠিক হয়।
+// তাই কোনো ফ্রেমে হোমপেজ আগে দেখা যায় না।
+function shouldShowIntro() {
+  return typeof window !== 'undefined' && !isTrackingPage();
 }
 
 export default function Intro() {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(shouldShowIntro);
   const [leaving, setLeaving] = useState(false);
+  const [fontReady, setFontReady] = useState(false);
   const [greeting] = useState(getGreeting);
   const [reducedMotion] = useState(
     () =>
@@ -78,19 +46,25 @@ export default function Intro() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
-  // waiting = splash-এর জন্য অপেক্ষা, playing = চলছে
+  // covering = ক্রিম পর্দা ঢেকে আছে, ফন্টের জন্য অপেক্ষা
+  // playing = দরজা/শুভেচ্ছা চলছে
+  // waiting-catalog = শুভেচ্ছায় পণ্য লোডের জন্য অপেক্ষা
   // leaving = মিলিয়ে যাচ্ছে, done = শেষ
-  const phaseRef = useRef('waiting');
-  const forcedRef = useRef(false);
+  const phaseRef = useRef(visible ? 'covering' : 'done');
   const timersRef = useRef([]);
+  const catalogReadyRef = useRef(
+    typeof window !== 'undefined' && window.__duareCatalogReady === true
+  );
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
 
   const finish = useCallback(() => {
-    if (phaseRef.current !== 'playing') return;
+    if (phaseRef.current === 'leaving' || phaseRef.current === 'done') return;
     phaseRef.current = 'leaving';
-
-    // ?intro=1 দিয়ে জোর করে চালালে মনে রাখা হবে না।
-    if (!forcedRef.current) saveSeen();
-
+    clearTimers();
     setLeaving(true);
     timersRef.current.push(
       window.setTimeout(
@@ -101,100 +75,117 @@ export default function Intro() {
         reducedMotion ? 180 : 400
       )
     );
-  }, [reducedMotion]);
+  }, [clearTimers, reducedMotion]);
 
-  const start = useCallback(() => {
-    if (phaseRef.current !== 'waiting') return;
+  const startAnimation = useCallback(() => {
+    if (phaseRef.current !== 'covering') return;
     phaseRef.current = 'playing';
-    setVisible(true);
+    setFontReady(true);
 
     timersRef.current.push(
-      // ২.৫৫ সেকেন্ডে মিলাতে শুরু, আরও ০.৪ সেকেন্ডে শেষ। মোট প্রায় ২.৯৫ সেকেন্ড।
-      window.setTimeout(finish, reducedMotion ? 500 : 2550)
+      // আগের সময়ই: ২.৫৫ সেকেন্ডে মিলাতে শুরু।
+      // পণ্য তখনও না এলে শুভেচ্ছা-পর্দায় অপেক্ষা করবে।
+      window.setTimeout(
+        () => {
+          if (catalogReadyRef.current) {
+            finish();
+          } else if (phaseRef.current === 'playing') {
+            phaseRef.current = 'waiting-catalog';
+          }
+        },
+        reducedMotion ? 500 : 2550
+      )
+    );
+
+    timersRef.current.push(
+      // সর্বোচ্চ ৬ সেকেন্ড। তারপর ত্রুটির পর্দা থাকলে সেটাই দেখা যাবে।
+      window.setTimeout(finish, 6000)
     );
   }, [finish, reducedMotion]);
 
+  // পর্দা ঢাকা থাকা অবস্থায় নিচের পেজ ট্যাপ/স্ক্রলে সাড়া দেবে না।
+  // Back চাপলে intro শেষ হবে, নতুন history entry বানানো হয়নি।
+  useLayoutEffect(() => {
+    if (!visible) return undefined;
+
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+
+    const onCatalogReady = () => {
+      catalogReadyRef.current = true;
+      if (phaseRef.current === 'waiting-catalog') finish();
+    };
+    if (window.__duareCatalogReady === true) catalogReadyRef.current = true;
+    window.addEventListener('duare:catalog-ready', onCatalogReady);
+
+    const onPopState = (event) => {
+      if (
+        phaseRef.current !== 'covering' &&
+        phaseRef.current !== 'playing' &&
+        phaseRef.current !== 'waiting-catalog'
+      ) {
+        return;
+      }
+      event.stopImmediatePropagation();
+      event.stopPropagation();
+      finish();
+    };
+    window.addEventListener('popstate', onPopState, true);
+
+    return () => {
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      window.removeEventListener('duare:catalog-ready', onCatalogReady);
+      window.removeEventListener('popstate', onPopState, true);
+    };
+  }, [visible, finish]);
+
+  // দরজা নড়ার আগে ফন্টের জন্য সর্বোচ্চ ৭০০ মিলিসেকেন্ড অপেক্ষা।
+  // তখনও ক্রিম পর্দা পুরো ঢেকে থাকে, তাই ফাঁকা বা হোমপেজ দেখা যায় না।
   useEffect(() => {
-    if (phaseRef.current === 'done') return undefined;
-
-    // ট্র্যাকিং পেজে intro চলবে না, আর মনে রাখা মানও বদলাবে না।
-    if (isTrackingPage()) {
-      phaseRef.current = 'done';
-      return undefined;
-    }
-
-    forcedRef.current = isForcedByUrl();
-
-    if (!forcedRef.current && readSeen()) {
-      phaseRef.current = 'done';
+    if (!visible) return undefined;
+    if (phaseRef.current === 'done' || phaseRef.current === 'leaving') {
       return undefined;
     }
 
     let cancelled = false;
-    let pollId = null;
-    let hideCalledAt = 0;
-    const originalHideSplash = window.__duareHideSplash;
-    let wrappedHideSplash = null;
+    let fontTimer = null;
 
-    const stopWaiting = () => {
-      if (pollId !== null) {
-        window.clearInterval(pollId);
-        pollId = null;
-      }
-      if (
-        wrappedHideSplash &&
-        window.__duareHideSplash === wrappedHideSplash
-      ) {
-        window.__duareHideSplash = originalHideSplash;
-      }
-    };
-
-    const checkSplash = () => {
+    const go = () => {
       if (cancelled) return;
-      if (phaseRef.current !== 'waiting') {
-        stopWaiting();
-        return;
-      }
-
-      const hideFinishedLongAgo =
-        hideCalledAt > 0 && Date.now() - hideCalledAt > 1500;
-
-      if (splashIsGone() || hideFinishedLongAgo) {
-        stopWaiting();
-        start();
-      }
+      if (fontTimer !== null) window.clearTimeout(fontTimer);
+      startAnimation();
     };
 
-    // splash লুকানোর আসল কাজ আগের মতোই চলবে।
-    // এখানে শুধু জানা হচ্ছে যে লুকানো শুরু হয়েছে।
-    if (typeof originalHideSplash === 'function') {
-      wrappedHideSplash = (...args) => {
-        hideCalledAt = Date.now();
-        const result = originalHideSplash.apply(window, args);
-        window.setTimeout(checkSplash, 60);
-        return result;
-      };
-      window.__duareHideSplash = wrappedHideSplash;
+    if (reducedMotion) {
+      go();
+    } else if (
+      typeof document !== 'undefined' &&
+      document.fonts &&
+      document.fonts.ready &&
+      typeof document.fonts.ready.then === 'function'
+    ) {
+      fontTimer = window.setTimeout(go, 700);
+      document.fonts.ready.then(go).catch(go);
+    } else {
+      go();
     }
-
-    // intro চলার সময় Back চাপলে intro শেষ হবে।
-    // নতুন history entry বানানো হয়নি।
-    const onPopState = (event) => {
-      if (phaseRef.current !== 'playing') return;
-      event.stopImmediatePropagation();
-      finish();
-    };
-    window.addEventListener('popstate', onPopState);
-
-    pollId = window.setInterval(checkSplash, 80);
-    checkSplash();
 
     return () => {
       cancelled = true;
-      stopWaiting();
-      window.removeEventListener('popstate', onPopState);
+      if (fontTimer !== null) window.clearTimeout(fontTimer);
+      clearTimers();
+      if (
+        phaseRef.current === 'playing' ||
+        phaseRef.current === 'waiting-catalog'
+      ) {
+        phaseRef.current = 'covering';
+        setFontReady(false);
+      }
     };
-  }, [finish, start]);
+  }, [visible, reducedMotion, startAnimation, clearTimers]);
 
   if (!visible) return null;
 
@@ -202,7 +193,7 @@ export default function Intro() {
     <div
       className={`duare-intro${leaving ? ' is-leaving' : ''}${
         reducedMotion ? ' is-reduced' : ''
-      }`}
+      }${!fontReady && !reducedMotion ? ' is-font-waiting' : ''}`}
       role="dialog"
       aria-label="DUARE-তে স্বাগতম"
       onClick={finish}
