@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import LiveBanner from './components/LiveBanner.jsx'
 import { supabase } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
@@ -355,6 +356,7 @@ return (
 
 return (
     <div className="app" data-duare="floating-bar-original">
+      <LiveBanner />
       {/* 1. সাদা sticky header */}
       <header className="topbar">
         <button type="button" className="logo" aria-label="DUARE হোম">
