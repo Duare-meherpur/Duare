@@ -1,3 +1,4 @@
+import TrackingLinkPage from './components/TrackingLinkPage.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LiveBanner from './components/LiveBanner.jsx'
 import { supabase } from './lib/supabase.js'
@@ -78,7 +79,7 @@ function ProductCard({ p, settings, qty, onAdd, onSetQty, onOpen, eager = false 
   )
 }
 
-export default function App() {
+function AppOriginal() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 const [splashTimedOut, setSplashTimedOut] = useState(false)
@@ -567,4 +568,11 @@ return (
       )}
     </div>
   )
+}
+
+/* DUARE_TRACKING_LINK */
+export default function App(props) {
+  const token = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('track') : null
+  if (token) return <TrackingLinkPage token={token} />
+  return <AppOriginal {...props} />
 }
