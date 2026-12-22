@@ -251,8 +251,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (error) setMsg({ type: 'err', text: 'পাসওয়ার্ড বদলানো যায়নি: ' + error.message })
     else { setMsg({ type: 'ok', text: 'পাসওয়ার্ড বদলে গেছে!' }); setNewPass(''); setNewPass2('') }
   }
-  const setOrderStatus = async (o, status) =>
-      <BannerAdmin /> {
+  const setOrderStatus = async (o, status) => {
     const { error } = await supabase.from('shop_orders').update({ status }).eq('id', o.id)
     if (error) setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি: ' + error.message })
     else { setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, status } : x)); setMsg({ type: 'ok', text: 'স্ট্যাটাস বদলে গেছে' }) }
@@ -278,6 +277,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const filteredProducts = products.filter((p) => !search || p.name.includes(search) || (p.brand || '').includes(search))
 
   return <div className="admin">
+      <BannerAdmin />
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
     <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
     <div className="tabs">
