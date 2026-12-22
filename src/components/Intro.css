@@ -9,7 +9,7 @@
   opacity: 1;
   transition: opacity 0.4s ease;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 .duare-intro,
@@ -322,4 +322,11 @@
   .duare-intro-cta {
     transition: none;
   }
+}
+
+.duare-intro.is-font-waiting .duare-intro-scene,
+.duare-intro.is-font-waiting .duare-intro-panel,
+.duare-intro.is-font-waiting .duare-intro-basket,
+.duare-intro.is-font-waiting .duare-intro-greeting {
+  animation-play-state: paused !important;
 }
