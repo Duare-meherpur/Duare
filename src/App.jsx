@@ -358,7 +358,11 @@ return (
 return (
     <div className="app" data-duare="floating-bar-original">
       {/* 1. সাদা sticky header */}
-      <header className="topbar">
+      
+
+      {/* 2. লাইভ বার সেকশন: ডেলিভারি লেখা + অ্যাডমিন ব্যানার */}
+      <div className="live-section">
+        <header className="topbar">
         <button type="button" className="logo" aria-label="DUARE হোম">
           <span className="logo-icon" aria-hidden>🏠</span>
           <span className="logo-text"><strong>{settings.logoText}</strong><small>নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</small></span>
@@ -368,9 +372,6 @@ return (
           <button className="icon-btn cart-btn" onClick={() => setCartOpen(true)} aria-label="কার্ট খুলুন">🛒<b>{toBnDigits(cartCount)}</b></button>
         </div>
       </header>
-
-      {/* 2. লাইভ বার সেকশন: ডেলিভারি লেখা + অ্যাডমিন ব্যানার */}
-      <div className="live-section">
         <div className="delivery-strip" data-duare-live-section="1"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
         <LiveBanner hidden={Boolean(query.trim())} />
       </div>
