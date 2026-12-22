@@ -136,8 +136,9 @@ button{font-family:inherit}
 .order-bar{position:fixed!important;left:12px!important;right:12px!important;width:auto!important;bottom:calc(94px + env(safe-area-inset-bottom))!important;border-radius:999px!important;z-index:60!important}
 .app.has-cart{padding-bottom:200px!important}
 
-/* DUARE-ONLY-LIVE-BAR-V14 START */
-.topbar,[data-duare="floating-bar-original"]{display:none !important;}
+/* DUARE-ONLY-LIVE-BAR-V16 START */
+.topbar{display:none !important;}
+[data-duare="floating-bar-original"]:empty{display:none !important;}
 .live-section>.delivery-strip,.delivery-strip{display:none !important;}
 .live-section{position:relative !important;background:#FFF8EF !important;border-radius:0 0 36px 36px !important;overflow:hidden !important;padding:0 !important;margin:0 !important;border:0 !important;box-shadow:none !important;}
 .live-section:has(>:not(.topbar):not(.delivery-strip):not(:empty)){aspect-ratio:16/10 !important;max-height:340px !important;padding-bottom:0 !important;background:#102A4A !important;}
@@ -152,4 +153,4 @@ button{font-family:inherit}
 .live-section:has(>:not(.topbar):not(.delivery-strip):not(:empty))+.section:has(>.search-box) .search-box{margin-top:-32px !important;}
 .section:has(>.search-box input:not(:placeholder-shown)) .search-box{margin-top:14px !important;}
 .search-box input{flex:1 1 auto !important;width:100% !important;min-width:0 !important;border:0 !important;outline:0 !important;background:transparent !important;border-radius:18px !important;min-height:54px !important;font-size:16px !important;color:#102A4A !important;box-shadow:none !important;padding:0 !important;margin:0 !important;}
-/* DUARE-ONLY-LIVE-BAR-V14 END */
+/* DUARE-ONLY-LIVE-BAR-V16 END */
