@@ -1,10 +1,17 @@
-import Intro from './components/Intro.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
 import './index.css'
+
+function __duareSignalCatalogReady() {
+  try {
+    if (window.__duareCatalogReady) return;
+    window.__duareCatalogReady = true;
+    window.dispatchEvent(new CustomEvent('duare:catalog-ready'));
+  } catch {}
+}
 
 const DEFAULT_SETTINGS = {
   whatsapp: '01340-848175', phone: '01998-179885', delivery: '১০-৩০ টাকা',
@@ -77,10 +84,10 @@ const [splashTimedOut, setSplashTimedOut] = useState(false)
 const [splashRetrying, setSplashRetrying] = useState(false)
 useEffect(() => {
 const start = window.__DUARE_SPLASH_START__ || performance.now()
-const wait = Math.min(4000, Math.max(0, 4000 - (performance.now() - start)));const t = window.setTimeout(() => { setSplashTimedOut(true); if (window.__duareHideSplash) window.__duareHideSplash() }, wait)
+const wait = Math.min(4000, Math.max(0, 4000 - (performance.now() - start)));const t = window.setTimeout(() => { (__duareSignalCatalogReady(), setSplashTimedOut(true)); if (window.__duareHideSplash) window.__duareHideSplash() }, wait)
 return () => window.clearTimeout(t)
 }, [])
-useEffect(() => { if (!loading) { setSplashRetrying(false); if (window.__duareHideSplash) window.__duareHideSplash() } }, [loading])
+useEffect(() => { if (!loading) { __duareSignalCatalogReady(); setSplashRetrying(false); if (window.__duareHideSplash) window.__duareHideSplash() } }, [loading])
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
@@ -348,7 +355,6 @@ return (
 
 return (
     <div className="app" data-duare="floating-bar-original">
-      <Intro />
       {/* 1. সাদা sticky header */}
       <header className="topbar">
         <button type="button" className="logo" aria-label="DUARE হোম">
