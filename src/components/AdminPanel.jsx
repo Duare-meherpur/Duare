@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
+import BannerAdmin from './BannerAdmin.jsx'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
@@ -250,7 +251,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (error) setMsg({ type: 'err', text: 'পাসওয়ার্ড বদলানো যায়নি: ' + error.message })
     else { setMsg({ type: 'ok', text: 'পাসওয়ার্ড বদলে গেছে!' }); setNewPass(''); setNewPass2('') }
   }
-  const setOrderStatus = async (o, status) => {
+  const setOrderStatus = async (o, status) =>
+      <BannerAdmin /> {
     const { error } = await supabase.from('shop_orders').update({ status }).eq('id', o.id)
     if (error) setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি: ' + error.message })
     else { setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, status } : x)); setMsg({ type: 'ok', text: 'স্ট্যাটাস বদলে গেছে' }) }
