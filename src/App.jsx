@@ -1,7 +1,7 @@
 import TrackingLinkPage from './components/TrackingLinkPage.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LiveBanner from './components/LiveBanner.jsx'
-import { supabase } from './lib/supabase.js'
+import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
@@ -30,6 +30,13 @@ const VENDORS = [
   { id: 'bakery', name: 'বেকারি ও মিষ্টি', desc: 'কেক · মিষ্টি', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_bakery.png', bg: '#FFEEDD' },
   { id: 'restaurant', name: 'রেস্টুরেন্ট', desc: 'বিরিয়ানি · ফাস্টফুড', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_restaurant.png', bg: '#FFE9E9' },
 ]
+
+// DUARE-HOME-CARD-ADMIN-V25
+const vendorCardImg = (id) => {
+  try {
+    return supabase.storage.from(BUCKET).getPublicUrl('vendor-cards/' + id + '.webp').data.publicUrl + '?t=' + Math.floor(Date.now() / 1800000)
+  } catch { return '' }
+}
 const ICONS = { rice: '🍚', dal: '🥣', flour: '🌾', sugar: '🍬', salt: '🧂', oil: '🫙', masala: '🌶️', chili: '🌶️', ginger: '🫚', onion: '🧅', potato: '🥔', gas: '🛢️', milk: '🥛', egg: '🥚', bread: '🍞', cleaner: '🧹', broom: '🧹', tissue: '🧻', soap: '🧼', shampoo: '🧴', tea: '🍵', notebook: '📓', pen: '🖊️', biscuit: '🍪', cake: '🍰', sweets: '🍮', snacks: '🍿', drink: '🧃', restaurant: '🍛' }
 const iconFor = (p) => ICONS[p.icon] || '🛒'
 const KG_OPTIONS = [0.25, 0.5, 1, 2, 3, 5, 10, 25]
@@ -405,7 +412,7 @@ return (
               else { window.open(waLink(`আসসালামু আলাইকুম, ${v.name} থেকে অর্ডার করতে চাই।`), '_blank') }
             }}>
               <span className="vendor-img" style={{ background: v.bg }}>
-                <img src={v.img} alt={v.name} loading="lazy" decoding="async" />
+                <img src={vendorCardImg(v.id)} alt={v.name} onError={(e) => { if (e.currentTarget.dataset.fb !== '1') { e.currentTarget.dataset.fb = '1'; e.currentTarget.src = v.img } }} loading="lazy" decoding="async" />
               </span>
               <strong>{v.name}</strong>
               <small>{v.desc}</small>
