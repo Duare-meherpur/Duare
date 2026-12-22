@@ -1,3 +1,4 @@
+import Intro from './components/Intro.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
@@ -348,6 +349,7 @@ return (
 
 return (
     <div className="app" data-duare="floating-bar-original">
+      <Intro />
       {/* 1. সাদা sticky header */}
       <header className="topbar">
         <button type="button" className="logo" aria-label="DUARE হোম">
