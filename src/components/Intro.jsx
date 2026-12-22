@@ -23,7 +23,7 @@ function getGreeting() {
 
 function readSeen() {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === '1';
+    return window.null === '1';
   } catch {
     return false;
   }
@@ -31,7 +31,7 @@ function readSeen() {
 
 function saveSeen() {
   try {
-    window.localStorage.setItem(STORAGE_KEY, '1');
+    window.
   } catch {
     // মনে রাখা না গেলে শুধু এইবারই চলবে, সাইট ভাঙবে না।
   }
