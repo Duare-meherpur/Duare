@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase.js'
 
 const CACHE_KEY = 'duare_live_banners_v1'
@@ -14,20 +13,11 @@ function readCache() {
   }
 }
 
-export default function LiveBanner() {
+export default function LiveBanner({ hidden = false }) {
   const [banners, setBanners] = useState(readCache)
   const [index, setIndex] = useState(0)
-  const [attached, setAttached] = useState(false)
-  const slotRef = useRef(null)
   const pauseUntilRef = useRef(0)
   const touchXRef = useRef(null)
-
-  if (!slotRef.current && typeof document !== 'undefined') {
-    slotRef.current = document.createElement('div')
-    slotRef.current.className = 'duare-live-banner-slot'
-  }
-
-  const hasBanners = banners.length > 0
 
   useEffect(() => {
     let alive = true
@@ -81,101 +71,16 @@ export default function LiveBanner() {
     return () => clearInterval(timer)
   }, [banners.length])
 
-  useEffect(() => {
-    const slot = slotRef.current
-    if (!hasBanners) {
-      if (slot && slot.parentElement) slot.remove()
-      setAttached(false)
-      return undefined
-    }
-    let timer = null
-
-    function findAfter() {
-      const input = document.querySelector('input[placeholder*="খুঁজুন"]')
-      if (!input) return null
-      if (input.value && input.value.trim()) return null
-      const text = document.body ? document.body.textContent || '' : ''
-      if (text.indexOf('মুদি বাজার') === -1) return null
-      if (text.indexOf('মেডিসিন') === -1) return null
-
-      let box = input
-      while (box.parentElement && box.parentElement !== document.body) {
-        const parent = box.parentElement
-        const rect = parent.getBoundingClientRect()
-        if (rect.height > 112) break
-        if (rect.width < window.innerWidth * 0.55) break
-        box = parent
-        if (box.tagName === 'HEADER') break
-      }
-
-      let node = box.parentElement
-      let sticky = null
-      while (node && node !== document.body) {
-        const position = window.getComputedStyle(node).position
-        if (position === 'sticky' || position === 'fixed') {
-          sticky = node
-          break
-        }
-        node = node.parentElement
-      }
-      if (
-        sticky &&
-        sticky.getBoundingClientRect().height >
-          box.getBoundingClientRect().height + 24
-      ) {
-        return sticky
-      }
-      return box
-    }
-
-    function sync() {
-      const after = findAfter()
-      if (!after || !after.parentElement) {
-        if (slot.parentElement) slot.remove()
-        setAttached(false)
-        return
-      }
-      const pad =
-        parseFloat(window.getComputedStyle(after.parentElement).paddingLeft) || 0
-      slot.style.margin = pad >= 12 ? '12px 0 14px' : '12px 16px 14px'
-      if (
-        slot.parentElement !== after.parentElement ||
-        slot.previousElementSibling !== after
-      ) {
-        after.after(slot)
-      }
-      setAttached(true)
-    }
-
-    sync()
-    const observer = new MutationObserver(() => {
-      if (timer) return
-      timer = setTimeout(() => {
-        timer = null
-        sync()
-      }, 160)
-    })
-    observer.observe(document.body, { childList: true, subtree: true })
-    const interval = setInterval(sync, 1000)
-    window.addEventListener('resize', sync)
-    return () => {
-      observer.disconnect()
-      clearInterval(interval)
-      window.removeEventListener('resize', sync)
-      if (timer) clearTimeout(timer)
-      slot.remove()
-    }
-  }, [hasBanners])
-
-  if (!attached || banners.length === 0) return null
+  if (hidden || banners.length === 0) return null
 
   function go(next) {
     pauseUntilRef.current = Date.now() + 3500
     setIndex((next + banners.length) % banners.length)
   }
 
-  const slider = (
+  return (
     <div
+      className="duare-live-banner"
       style={{
         position: 'relative',
         width: '100%',
@@ -274,6 +179,4 @@ export default function LiveBanner() {
       )}
     </div>
   )
-
-  return createPortal(slider, slotRef.current)
 }

@@ -357,7 +357,6 @@ return (
 
 return (
     <div className="app" data-duare="floating-bar-original">
-      <LiveBanner />
       {/* 1. সাদা sticky header */}
       <header className="topbar">
         <button type="button" className="logo" aria-label="DUARE হোম">
@@ -370,8 +369,16 @@ return (
         </div>
       </header>
 
-      {/* 2. হালকা কমলা স্ট্রিপ */}
-      <div className="delivery-strip" data-duare-live-section="1"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
+      {/* 2. লাইভ বার সেকশন: ডেলিভারি লেখা + অ্যাডমিন ব্যানার */}
+      <div className="live-section">
+        <div className="delivery-strip" data-duare-live-section="1"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
+        <LiveBanner hidden={Boolean(query.trim())} />
+      </div>
+
+      {/* 3. সার্চ বার */}
+      {settings.showSearch && (
+        <div className="section"><div className="search-box" data-duare-search-wrap="1"><span>🔍</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="চাল, তেল, ডিম খুঁজুন..." aria-label="পণ্য খুঁজুন"  data-duare-search-input="1" />{query && <button onClick={() => setQuery('')} aria-label="খোঁজ মুছুন">✕</button>}</div></div>
+      )}
 
       {/* অ্যাপ ইনস্টল - শুধু ইনস্টল সম্ভব হলে */}
       {!isInstalled && (
@@ -385,11 +392,6 @@ return (
             </p>
           )}
         </div>
-      )}
-
-      {/* 3. সার্চ বার */}
-      {settings.showSearch && (
-        <div className="section"><div className="search-box" data-duare-search-wrap="1"><span>🔍</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="চাল, তেল, ডিম খুঁজুন..." aria-label="পণ্য খুঁজুন"  data-duare-search-input="1" />{query && <button onClick={() => setQuery('')} aria-label="খোঁজ মুছুন">✕</button>}</div></div>
       )}
 
       {/* 4. ২×২ বড় Vendor কার্ড */}
