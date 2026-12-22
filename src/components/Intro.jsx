@@ -23,7 +23,7 @@ function getGreeting() {
 
 function readSeen() {
   try {
-    return window.null === '1';
+    return null === '1';
   } catch {
     return false;
   }
@@ -31,7 +31,6 @@ function readSeen() {
 
 function saveSeen() {
   try {
-    window.
   } catch {
     // মনে রাখা না গেলে শুধু এইবারই চলবে, সাইট ভাঙবে না।
   }
