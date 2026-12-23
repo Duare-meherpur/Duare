@@ -132,15 +132,13 @@ export function HomeLayoutStyles() {
       .duare-2x2-box{background:#fff;border:1.5px solid #F1E4CC;border-radius:22px;padding:7px;box-shadow:0 6px 18px rgba(16,42,74,.06)}
       .duare-2x2-box .vendor-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
       .duare-2x2-box .vendor-card{border-radius:16px;overflow:hidden}
-      .dv27-running{overflow:hidden;border:1.5px solid #F1E4CC;border-radius:18px;background:#fff}
-      .dv27-running-track{display:flex;transition:transform .55s ease;will-change:transform}
-      .dv27-running-track.no-trans{transition:none}
-      .dv27-running-item{flex:0 0 50%;padding:0;border:0;background:#FFF8EF;cursor:pointer}
-      .dv27-running-item + .dv27-running-item{border-left:2px solid #fff}
+      .dv27-running{overflow:hidden;margin:0 -5px}
+      .dv27-running-track{display:flex;animation:dv27-run linear infinite;will-change:transform}
+      .dv27-running:active .dv27-running-track,.dv27-running:hover .dv27-running-track{animation-play-state:paused}
+      @keyframes dv27-run{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+      .dv27-running-item{flex:1 1 0;min-width:0;padding:0 5px;border:0;background:transparent;cursor:pointer}
+      .dv27-running-card{display:block;border:1.5px solid #F1E4CC;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 6px 18px rgba(16,42,74,.06)}
       .dv27-running-item img{display:block;width:100%;aspect-ratio:600/300;object-fit:cover}
-      .dv27-dots{display:flex;justify-content:center;gap:5px;padding:7px 0 2px}
-      .dv27-dots span{width:7px;height:7px;border-radius:99px;background:#E4D8BE}
-      .dv27-dots span.on{background:#FF7A1A;width:18px}
       .dv27-square-row{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
       .dv27-square{border:0;background:transparent;padding:0;cursor:pointer;color:#102A4A;font:inherit}
       .dv27-square-img{display:grid;place-items:center;aspect-ratio:1;border-radius:18px;overflow:hidden;background:#FFF0D6;border:1.5px solid #F1E4CC;font-size:30px}
@@ -178,7 +176,7 @@ export function HomeLayoutStyles() {
       .dv27-qty b{min-width:18px;text-align:center;font-size:13px}
       .dv27-cat-search{margin:0 12px 10px;display:flex;align-items:center;gap:8px;background:#fff;border:1.5px solid #F1E4CC;border-radius:999px;padding:0 14px}
       .dv27-cat-search input{flex:1;border:0;outline:0;height:46px;font:inherit;background:transparent;color:#102A4A}
-      @media (prefers-reduced-motion:reduce){.dv27-running-track{transition:none}}
+      @media (prefers-reduced-motion:reduce){.dv27-running-track{animation:none}}
     `}</style>
   )
 }
@@ -191,59 +189,21 @@ export function RunningBar({ config, products, onOpenProduct, hidden }) {
     .filter((p) => p && p.image_url && p.active !== false)
     .slice(0, 6)
     .map((p) => ({ id: 'auto-' + p.id, img: p.image_url, product_id: p.id }))
-  const [index, setIndex] = useState(0)
-  const [noTrans, setNoTrans] = useState(false)
-  const touchX = useRef(null)
-  const pauseUntil = useRef(0)
   const speed = Math.min(10, Math.max(2, Number(config && config.runningSpeed) || 3))
 
-  useEffect(() => { setIndex(0) }, [items.length])
-  useEffect(() => {
-    if (hidden || items.length < 2) return undefined
-    const timer = window.setInterval(() => {
-      if (document.hidden || Date.now() < pauseUntil.current) return
-      setNoTrans(false)
-      setIndex((i) => i + 1)
-    }, speed * 1000)
-    return () => window.clearInterval(timer)
-  }, [hidden, items.length, speed])
-
   if (hidden || items.length === 0) return null
-  const shown = [...items, items[0], items[1] || items[0]]
-  const move = (dir) => {
-    pauseUntil.current = Date.now() + 6000
-    setNoTrans(false)
-    setIndex((i) => {
-      const next = i + dir
-      if (next < 0) return items.length - 1
-      return next
-    })
-  }
+  const loop = items.length === 1 ? [items[0], items[0]] : items
+  const shown = [...loop, ...loop]
   const openItem = (item) => {
     const product = (products || []).find((p) => String(p.id) === String(item.product_id))
     if (product && onOpenProduct) onOpenProduct(product)
   }
   return (
     <section className="section" aria-label="চলমান অফার">
-      <div
-        className="dv27-running"
-        onTouchStart={(e) => { touchX.current = e.touches[0].clientX }}
-        onTouchEnd={(e) => {
-          if (touchX.current == null) return
-          const dx = e.changedTouches[0].clientX - touchX.current
-          touchX.current = null
-          if (Math.abs(dx) > 42) move(dx < 0 ? 1 : -1)
-        }}
-      >
+      <div className="dv27-running">
         <div
-          className={'dv27-running-track' + (noTrans ? ' no-trans' : '')}
-          style={{ transform: 'translateX(-' + index * 50 + '%)' }}
-          onTransitionEnd={() => {
-            if (index >= items.length) {
-              setNoTrans(true)
-              setIndex(0)
-            }
-          }}
+          className="dv27-running-track"
+          style={{ width: loop.length * 100 + '%', animationDuration: loop.length * speed + 's' }}
         >
           {shown.map((item, i) => (
             <button
@@ -253,18 +213,13 @@ export function RunningBar({ config, products, onOpenProduct, hidden }) {
               onClick={() => openItem(item)}
               aria-label="পণ্যটি দেখুন"
             >
-              <img src={item.img} alt="" loading="lazy" decoding="async" />
+              <span className="dv27-running-card">
+                <img src={item.img} alt="" loading="lazy" decoding="async" />
+              </span>
             </button>
           ))}
         </div>
       </div>
-      {items.length > 1 && (
-        <div className="dv27-dots" aria-hidden>
-          {items.map((item, i) => (
-            <span key={String(item.id || i)} className={i === index % items.length ? 'on' : ''} />
-          ))}
-        </div>
-      )}
     </section>
   )
 }
