@@ -8,6 +8,8 @@ import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidB
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
 import './index.css'
 
+import { placeOrderRpc } from './lib/customerSession.js'
+
 function __duareSignalCatalogReady() {
   try {
     if (window.__duareCatalogReady) return;
@@ -291,7 +293,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       ? { id: i.id, name: i.name, unit: weightLabel(i.qty), qty: 1, price: i.price != null && i.price !== '' ? Math.round(Number(i.price) * i.qty) : null }
       : { id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null })
     try {
-      const { data, error } = await supabase.rpc('place_order', {
+      const { data, error } = await placeOrderRpc(supabase, {
         p_name: cust.name.trim(), p_phone: normalizePhone(cust.phone), p_address: cust.address.trim(),
         p_note: cust.note?.trim() || '', p_items: items,
       })
