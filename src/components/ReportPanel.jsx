@@ -427,17 +427,28 @@ export default function ReportPanel() {
   }
 
   const mfaEnroll = async () => {
+    setMfa((m) => ({ ...m, msg: 'কোড তৈরি হচ্ছে…' }))
+    try {
+      const { data: lf } = await supabase.auth.mfa.listFactors()
+      for (const f of (lf?.all || [])) {
+        if (f.factor_type === 'totp' && f.status !== 'verified') {
+          await supabase.auth.mfa.unenroll({ factorId: f.id })
+        }
+      }
+    } catch { /* অর্ধেক চেষ্টা পরিষ্কার না হলেও নতুন চেষ্টা চলবে */ }
     const { data, error: e } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'DUARE Admin' })
-    if (e) { setMfa((m) => ({ ...m, msg: e.message })); return }
-    setMfa((m) => ({ ...m, qr: data.totp.qr_code, secret: data.totp.secret, factorId: data.id, msg: 'Authenticator অ্যাপে QR স্ক্যান করে ৬ সংখ্যার কোড বসান' }))
+    if (e) { setMfa((m) => ({ ...m, msg: 'কোড তৈরি হয়নি: ' + e.message + '। একটু পরে আবার চাপুন।' })); return }
+    setMfa((m) => ({ ...m, qr: data.totp.qr_code, secret: data.totp.secret, factorId: data.id, msg: 'নিচের কপি বোতামে গোপন কোড কপি করে Authenticator অ্যাপে নতুন করে বসান। আগের DUARE Admin থাকলে আগে মুছুন। ৫ মিনিটের মধ্যে যাচাই শেষ করুন, এই পেজ refresh করবেন না।' }))
   }
   const mfaVerify = async () => {
     const factorId = mfa.factorId || mfa.factors.find((f) => f.status === 'verified')?.id
     if (!factorId) { setMfa((m) => ({ ...m, msg: 'আগে 2-step চালু করুন' })); return }
+    const cleanCode = mfa.code.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '')
+    if (cleanCode.length !== 6) { setMfa((m) => ({ ...m, msg: '৬ সংখ্যার কোড বসান। মাঝে গ্যাপ থাকলেও চলবে।' })); return }
     const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId })
-    if (e1) { setMfa((m) => ({ ...m, msg: e1.message })); return }
-    const { error: e2 } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code: mfa.code.trim() })
-    if (e2) { setMfa((m) => ({ ...m, msg: 'কোড মেলেনি, আবার দেখুন' })); return }
+    if (e1) { setMfa((m) => ({ ...m, msg: 'যাচাই শুরু হয়নি: ' + e1.message + '। আবার 2-step চালু করুন চেপে নতুন কোড নিন।' })); return }
+    const { error: e2 } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code: cleanCode })
+    if (e2) { setMfa((m) => ({ ...m, msg: 'কোড মেলেনি (' + e2.message + ')। Authenticator-এর পুরনো DUARE Admin-এর কোড হলে মিলবে না, নতুনটার কোড দিন। ফোনের সময় Automatic আছে কিনা দেখুন।' })); return }
     setMfa((m) => ({ ...m, qr: '', secret: '', code: '', msg: 'হয়ে গেছে। এবার Setup পেজের শেষ ধাপের SQL চালান।' }))
     await checkMfa(); await fetchAll()
   }
@@ -483,7 +494,7 @@ export default function ReportPanel() {
         {summary.pricePending > 0 && <> {bn(summary.pricePending)}টা অর্ডারে দাম বসানো বাকি, সেগুলো বিক্রিতে আসেনি।</>}
       </p>
 
-      <details style={{ ...S.card, marginBottom: 12 }}>
+      <details open style={{ ...S.card, marginBottom: 12 }}>
         <summary style={{ fontWeight: 800, cursor: 'pointer', minHeight: 44 }}>নিরাপত্তা ও ব্যাকআপ</summary>
         <p style={S.small}>
           2-step অবস্থা: {mfa.factors.some((f) => f.status === 'verified') ? 'চালু আছে' : 'চালু হয়নি'}
@@ -496,13 +507,17 @@ export default function ReportPanel() {
         {mfa.qr && (
           <div>
             <img src={mfa.qr} alt="QR" width="180" height="180" />
-            <p style={S.small}>QR না হলে এই কোডটা Authenticator অ্যাপে বসান: <b>{mfa.secret}</b></p>
+            <p style={S.small}>QR না হলে নিচের বোতামে চেপে গোপন কোড কপি করে Authenticator অ্যাপে পেস্ট করুন। হাতে লিখবেন না, একটা অক্ষর ভুল হলেই error আসবে।</p>
+            <div style={{ ...S.row, marginTop: 8 }}>
+              <code style={{ flex: 1, wordBreak: 'break-all', fontSize: 15, background: '#f3f3f3', padding: 10, borderRadius: 10 }}>{mfa.secret}</code>
+              <button style={S.btn} onClick={async () => { try { await navigator.clipboard.writeText(mfa.secret.replace(/[^A-Za-z2-7]/g, '').toUpperCase()); setMfa((m) => ({ ...m, msg: 'গোপন কোড কপি হয়েছে। এবার Authenticator অ্যাপে পেস্ট করুন।' })) } catch { setMfa((m) => ({ ...m, msg: 'কপি হয়নি। কোডটায় লম্বা চাপ দিয়ে কপি করুন।' })) } }}>কপি করুন</button>
+            </div>
           </div>
         )}
         {(mfa.qr || (mfa.aal === 'aal1' && mfa.next === 'aal2')) && (
           <div style={{ ...S.row, marginTop: 8 }}>
             <input style={{ ...S.input, width: 'auto', flex: 1 }} inputMode="numeric" placeholder="৬ সংখ্যার কোড"
-              value={mfa.code} onChange={(e) => setMfa((m) => ({ ...m, code: e.target.value }))} />
+              value={mfa.code} onChange={(e) => setMfa((m) => ({ ...m, code: e.target.value.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '').slice(0, 6) }))} />
             <button style={S.btn} onClick={mfaVerify}>যাচাই করুন</button>
           </div>
         )}
