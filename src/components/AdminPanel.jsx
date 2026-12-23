@@ -7,6 +7,8 @@ import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } fr
 import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
 import AdminOrderControls from './AdminOrderControls.jsx'
 
+import ReportPanel from './ReportPanel.jsx'
+
 const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
 const STATUS_KEYS = Object.keys(STATUS)
 
@@ -288,11 +290,13 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি + সেটিংস</button>
       <button className={`tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>অর্ডার ({toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন)</button>
+        <button className={`tab ${tab === 'report' ? 'active' : ''}`} onClick={() => setTab('report')}>রিপোর্ট</button>
       <button className={`tab ${tab === 'password' ? 'active' : ''}`} onClick={() => setTab('password')}>পাসওয়ার্ড</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
 
-    {tab === 'products' && <>
+    {tab === 'report' && <ReportPanel />}
+      {tab === 'products' && <>
       <div className="field"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
       <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
       <div className="admin-card"><h3>{editing ? 'পণ্য এডিট' : 'পণ্য যোগ করুন'}</h3>
