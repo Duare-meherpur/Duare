@@ -20,6 +20,9 @@ function TrackingStyles() {
       @keyframes dv27-bob{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
       @keyframes dv27-spin{to{transform:rotate(360deg)}}
       @keyframes dv27-dash{to{stroke-dashoffset:-24}}
+      .dv27-wait{margin-top:16px;border:1.5px solid #F1E4CC;border-radius:20px;background:linear-gradient(#EAF4FF,#FFF8EF 72%);padding:18px 14px 15px;text-align:center}
+      .dv27-wait-icon{display:grid;place-items:center;width:76px;height:76px;margin:2px auto 12px;border-radius:50%;background:#fff;border:1.5px solid #F1E4CC;font-size:38px;animation:dv27-wait-bob 1s ease-in-out infinite alternate}
+      @keyframes dv27-wait-bob{from{transform:translateY(0) scale(1)}to{transform:translateY(-6px) scale(1.04)}}
       .dv27-pack{margin-top:16px;border:1.5px solid #F1E4CC;border-radius:20px;background:#FFF8EF;padding:18px 14px 15px;text-align:center}
       .dv27-pack-box{position:relative;width:82px;height:66px;margin:8px auto 12px;background:#D99A55;border-radius:8px;animation:dv27-pack-bounce .8s ease-in-out infinite alternate}
       .dv27-pack-box:before{content:'';position:absolute;left:50%;top:0;bottom:0;width:14px;transform:translateX(-50%);background:#B97A38}
@@ -31,7 +34,7 @@ function TrackingStyles() {
       @keyframes dv27-fall{0%{transform:translateY(0) rotate(0);opacity:1}85%{opacity:1}100%{transform:translateY(125px) rotate(560deg);opacity:0}}
       @media (prefers-reduced-motion:reduce){
         .dv27-bg-move,.dv27-road-move,.dv27-bike-bob,.dv27-wheel,.dv27-route,
-        .dv27-pack-box,.dv27-pack-box:after,.dv27-confetti i{animation:none}
+        .dv27-pack-box,.dv27-pack-box:after,.dv27-confetti i,.dv27-wait-icon{animation:none}
       }
     `}</style>
   )
@@ -152,6 +155,20 @@ export default function TrackingAnimation({ status }) {
           ))}
           <div style={{ fontSize: 38 }} aria-hidden>🎉</div>
           <p className="dv27-track-text" style={{ padding: '6px 0 0' }}>পৌঁছে গেছে! ধন্যবাদ ❤️</p>
+        </div>
+      </>
+    )
+  }
+
+  if (status === 'new' || status === 'confirmed') {
+    return (
+      <>
+        <TrackingStyles />
+        <div className="dv27-wait" aria-label={status === 'new' ? 'অর্ডার পাওয়া গেছে' : 'কনফার্ম হয়েছে'}>
+          <div className="dv27-wait-icon" aria-hidden>{status === 'new' ? '🧾' : '✅'}</div>
+          <p className="dv27-track-text" style={{ padding: 0 }}>
+            {status === 'new' ? 'অর্ডার পেয়েছি, একটু অপেক্ষা করুন' : 'কনফার্ম হয়েছে, প্যাকিং শুরু হচ্ছে'}
+          </p>
         </div>
       </>
     )
