@@ -1146,3 +1146,56 @@ body.duare-admin-page .da-more-btn small {
 body.duare-admin-page details > summary {
   min-height: 48px;
 }
+
+
+/* ===== Demo match fix: compact order controls ===== */
+body.duare-admin-page.da-has-tabs { padding-bottom: 92px !important; }
+#da-tabbar {
+  height: auto !important;
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) !important;
+}
+#da-tabbar button {
+  min-height: 52px !important;
+  gap: 2px !important;
+  line-height: 1.15 !important;
+  font-size: 11px !important;
+  padding: 4px 1px !important;
+}
+#da-tabbar button svg { width: 21px !important; height: 21px !important; }
+body.duare-admin-page .da-order-card .row { gap: 8px !important; }
+body.duare-admin-page .da-order-card .row > button.da-status-btn {
+  flex: 1 1 30% !important;
+  min-height: 44px !important;
+  margin: 0 !important;
+  padding: 8px 4px !important;
+  font-size: 14px !important;
+  border-radius: 12px !important;
+}
+body.duare-admin-page .da-order-card button:not(.da-status-btn) {
+  min-height: 46px !important;
+  margin: 0 !important;
+  padding: 10px 10px !important;
+  font-size: 14.5px !important;
+  border-radius: 12px !important;
+}
+body.duare-admin-page .da-order-card button.da-save-btn {
+  background: #102a4a !important;
+  border-color: #102a4a !important;
+  color: #ffffff !important;
+}
+body.duare-admin-page .da-order-card button.da-btn-whatsapp {
+  background: #128c4b !important;
+  border-color: #128c4b !important;
+  color: #ffffff !important;
+}
+body.duare-admin-page .da-order-card input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 46px !important;
+  padding: 10px 12px !important;
+  margin: 4px 0 6px !important;
+  font-size: 15px !important;
+  border-radius: 12px !important;
+}
+body.duare-admin-page .da-order-card .field label {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
