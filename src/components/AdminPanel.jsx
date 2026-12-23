@@ -29,7 +29,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loggingIn, setLoggingIn] = useState(false)
-  const [tab, setTab] = useState('products')
+  const [tab, setTab] = useState('orders')
   const [msg, setMsg] = useState(null)
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
@@ -281,21 +281,42 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const filteredProducts = products.filter((p) => !search || p.name.includes(search) || (p.brand || '').includes(search))
 
   return <div className="admin">
-      <BannerAdmin />
-      <AdminHomeLayout />
-      <VendorCardAdmin />
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
     <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
     <div className="tabs">
-      <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
-      <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি + সেটিংস</button>
       <button className={`tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>অর্ডার ({toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন)</button>
-        <button className={`tab ${tab === 'report' ? 'active' : ''}`} onClick={() => setTab('report')}>রিপোর্ট</button>
-      <button className={`tab ${tab === 'password' ? 'active' : ''}`} onClick={() => setTab('password')}>পাসওয়ার্ড</button>
+      <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
+      <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি</button>
+      <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>হোম সাজানো</button>
+      <button className={`tab ${['more', 'report', 'password'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
 
-    {tab === 'report' && <ReportPanel />}
+    {tab === 'home' && <>
+      <div className="admin-card"><h3>হোম সাজানো</h3><p className="note">লাইভ ব্যানার, হোম পেজের সাজানো আর হোম কার্ডের ছবি এখানে। যেটা বদলাবে, সেটা খুলো।</p></div>
+      <BannerAdmin />
+      <AdminHomeLayout />
+      <VendorCardAdmin />
+    </>}
+
+    {tab === 'more' && <>
+      <div className="admin-card"><h3>আরও</h3>
+        <button type="button" className="da-more-btn" onClick={() => setTab('report')}><span>রিপোর্ট</span><small>বিক্রি, লাভ আর কাস্টমারের হিসাব</small></button>
+        <button type="button" className="da-more-btn" onClick={() => setTab('password')}><span>পাসওয়ার্ড</span><small>Admin পাসওয়ার্ড বদলান</small></button>
+      </div>
+      <div className="admin-card"><h3>পেজ ডিজাইন</h3>
+        <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
+        <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
+        <div className="row"><div className="field"><label>WhatsApp নম্বর</label><input value={settingsForm.whatsapp} onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })} /></div><div className="field"><label>ফোন নম্বর</label><input value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} /></div></div>
+        <div className="row"><div className="field"><label>লোগোর লেখা</label><input value={settingsForm.logoText} onChange={(e) => setSettingsForm({ ...settingsForm, logoText: e.target.value })} /></div><div className="field"><label>নিচের লেখা (ফুটার)</label><input value={settingsForm.footerText} onChange={(e) => setSettingsForm({ ...settingsForm, footerText: e.target.value })} /></div></div>
+        <div className="field"><label>ডেলিভারি চার্জ লেখা</label><input value={settingsForm.delivery} onChange={(e) => setSettingsForm({ ...settingsForm, delivery: e.target.value })} /></div>
+        <h3 style={{ marginTop: 14 }}>কোন অংশ দেখাবে</h3>
+        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
+        <button className="btn btn-orange" style={{ marginTop: 12 }} disabled={saving} onClick={saveSettings}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>
+      </div>
+    </>}
+
+    {tab === 'report' && <><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><ReportPanel /></>}
       {tab === 'products' && <>
       <div className="field"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
       <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
@@ -345,16 +366,6 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         </div>
         <button className="btn btn-navy" style={{ marginTop: 10 }} disabled={catIconBusy === 'new'} onClick={addCategory}>ক্যাটাগরি যোগ করুন</button>
       </div>
-      <div className="admin-card"><h3>পেজ ডিজাইন</h3>
-        <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
-        <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
-        <div className="row"><div className="field"><label>WhatsApp নম্বর</label><input value={settingsForm.whatsapp} onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })} /></div><div className="field"><label>ফোন নম্বর</label><input value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} /></div></div>
-        <div className="row"><div className="field"><label>লোগোর লেখা</label><input value={settingsForm.logoText} onChange={(e) => setSettingsForm({ ...settingsForm, logoText: e.target.value })} /></div><div className="field"><label>নিচের লেখা (ফুটার)</label><input value={settingsForm.footerText} onChange={(e) => setSettingsForm({ ...settingsForm, footerText: e.target.value })} /></div></div>
-        <div className="field"><label>ডেলিভারি চার্জ লেখা</label><input value={settingsForm.delivery} onChange={(e) => setSettingsForm({ ...settingsForm, delivery: e.target.value })} /></div>
-        <h3 style={{ marginTop: 14 }}>কোন অংশ দেখাবে</h3>
-        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
-        <button className="btn btn-orange" style={{ marginTop: 12 }} disabled={saving} onClick={saveSettings}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>
-      </div>
     </>}
 
     {tab === 'orders' && <>
@@ -373,9 +384,10 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         {filteredOrders.length > visibleOrders.length && (<button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={showMoreOrders}>আরও দেখান</button>)}
     </>}
 
-    {tab === 'password' && <div className="admin-card"><h3>পাসওয়ার্ড বদলান</h3>
+    {tab === 'password' && <div className="admin-card"><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><h3>পাসওয়ার্ড বদলান</h3>
       <div className="field"><label>নতুন পাসওয়ার্ড</label><input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="কমপক্ষে ৬ অক্ষর" /></div>
       <div className="field"><label>আবার নতুন পাসওয়ার্ড</label><input type="password" value={newPass2} onChange={(e) => setNewPass2(e.target.value)} /></div>
       <button className="btn btn-navy" style={{ marginTop: 12 }} onClick={changePassword}>পাসওয়ার্ড সেভ করুন</button></div>}
   </div>
 }
+
