@@ -1,6 +1,7 @@
 import TrackingLinkPage from './components/TrackingLinkPage.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LiveBanner from './components/LiveBanner.jsx'
+import { CategoryPage, HomeLayoutStyles, RunningBar, SquareIcons, homeCards, useHomeConfig } from './components/HomeLayoutV2.jsx'
 import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
@@ -103,6 +104,23 @@ useEffect(() => { if (!loading) { __duareSignalCatalogReady(); setSplashRetrying
   const [cart, setCart] = useState(() => loadCart())
   const [query, setQuery] = useState('')
   const [activeCat, setActiveCat] = useState('সব')
+  const [pageCat, setPageCat] = useState(null)
+  const homeCfg = useHomeConfig()
+  useEffect(() => {
+    let lastHash = null
+    const syncPage = () => {
+      const h = window.location.hash
+      if (h === lastHash) return
+      lastHash = h
+      const m = h.match(/^#\/category\/(.+)$/)
+      if (m) { setPageCat(decodeURIComponent(m[1])); window.scrollTo(0, 0) }
+      else { setPageCat(null); setActiveCat('সব') }
+    }
+    window.addEventListener('hashchange', syncPage)
+    syncPage()
+    const timer = window.setInterval(syncPage, 350)
+    return () => { window.removeEventListener('hashchange', syncPage); window.clearInterval(timer) }
+  }, [])
   const [selected, setSelected] = useState(null)
   const [cartOpen, setCartOpen] = useState(false)
 const [scrollTab, setScrollTab] = useState('home')
@@ -305,7 +323,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   }
   const goHome = () => { lockNavHighlight('home'); setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const goCategory = () => { lockNavHighlight('category'); scrollToId('all-products') }
-  const openCategory = (label) => { setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
+  const openCategory = (label) => { setPageCat(label); window.scrollTo(0, 0); setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
   const browsing = activeCat !== 'সব' || query !== ''
@@ -404,22 +422,37 @@ return (
 
       {/* 4. ২×২ বড় Vendor কার্ড */}
       <section className="section" id="vendors">
-        <div className="vendor-grid">
-          {VENDORS.map((v) => (
-            <button key={v.id} type="button" className="vendor-card" onClick={() => {
-              if (v.id === 'grocery') { setActiveCat('সব'); scrollToId('all-products') }
-              else if (v.id === 'medicine') { setImoCopied(false); setMedOpen(true) }
-              else { window.open(waLink(`আসসালামু আলাইকুম, ${v.name} থেকে অর্ডার করতে চাই।`), '_blank') }
-            }}>
+        <HomeLayoutStyles /><div className="duare-2x2-box"><div className="vendor-grid">
+          {homeCards(homeCfg, VENDORS, settings, vendorCardImg).map((v) => (
+            <button key={v.id} type="button" className="vendor-card" onClick={() => openCategory(v.link || v.name)}>
               <span className="vendor-img" style={{ background: v.bg }}>
-                <img src={vendorCardImg(v.id)} alt={v.name} onError={(e) => { if (e.currentTarget.dataset.fb !== '1') { e.currentTarget.dataset.fb = '1'; e.currentTarget.src = v.img } }} loading="lazy" decoding="async" />
+                <img src={v.img} alt={v.name} onError={(e) => { if (e.currentTarget.dataset.fb !== '1') { e.currentTarget.dataset.fb = '1'; e.currentTarget.src = v.img } }} loading="lazy" decoding="async" />
               </span>
               <strong>{v.name}</strong>
               <small>{v.desc}</small>
             </button>
           ))}
-        </div>
+        </div></div>
       </section>
+        {pageCat && (
+          <CategoryPage
+            title={pageCat}
+            config={homeCfg}
+            products={products}
+            categories={categories}
+            cartCount={cartCount}
+            settings={settings}
+            onBack={() => { if (window.location.hash.startsWith('#/category/')) window.history.back(); else setPageCat(null) }}
+            onCart={() => setCartOpen(true)}
+            onAdd={addOne}
+            onSetQty={setQty}
+            qtyOf={qtyOf}
+            onOpenProduct={(p) => settings.detailPage && setSelected(p)}
+            onMedicine={() => { setImoCopied(false); setMedOpen(true) }}
+          />
+        )}
+        <RunningBar config={homeCfg} products={products} onOpenProduct={(p) => settings.detailPage && setSelected(p)} hidden={Boolean(query.trim())} />
+        <SquareIcons config={homeCfg} categories={categories} onOpen={openCategory} hidden={Boolean(query.trim())} />
 
       {/* DUARE-CATEGORY-REMOVED-V26: হোম পেজের ক্যাটাগরি গ্রিড বাদ দেওয়া হয়েছে */}
 
