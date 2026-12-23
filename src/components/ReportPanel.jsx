@@ -82,6 +82,9 @@ const S = {
   label: { fontSize: 13, fontWeight: 700, color: '#444', display: 'block', margin: '10px 0 4px' },
 }
 
+let reportCache = null
+const reportCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - 13); return d.toISOString() }
+
 export default function ReportPanel() {
   const [orders, setOrders] = useState([])
   const [products, setProducts] = useState([])
@@ -107,12 +110,15 @@ export default function ReportPanel() {
   const [saving, setSaving] = useState('')
   const [soundOn, setSoundOn] = useState(false)
   const [chartMode, setChartMode] = useState('daily')
+  const [olderLoaded, setOlderLoaded] = useState(false)
   const [costSearch, setCostSearch] = useState('')
   const [costDraft, setCostDraft] = useState({})
   const [mfa, setMfa] = useState({ aal: '', next: '', factors: [], qr: '', secret: '', factorId: '', code: '', msg: '' })
   const soundRef = useRef(false)
   const knownIds = useRef(new Set())
   const audioRef = useRef(null)
+  const olderLoadingRef = useRef(false)
+  const ordersRef = useRef([])
 
   const range = useMemo(() => rangeOf(preset, customFrom, customTo), [preset, customFrom, customTo])
 
@@ -129,31 +135,71 @@ export default function ReportPanel() {
     } catch { /* শব্দ না বাজলেও অর্ডার আসবে */ }
   }
 
-  const fetchAll = async () => {
+  const fetchAll = async (force = false) => {
+    if (reportCache && !force && Date.now() - (reportCache.at || 0) < 120000) {
+      setOrders(reportCache.orders); ordersRef.current = reportCache.orders
+      setProducts(reportCache.products); setCosts(reportCache.costs)
+      setOlderLoaded(reportCache.olderLoaded)
+      knownIds.current = new Set(reportCache.orders.map((o) => o.public_uuid))
+      setLoading(false)
+      return
+    }
     setLoading(true); setError('')
     try {
+      const cutoff = reportCutoff()
+      const wasOlder = !!(force && reportCache && reportCache.olderLoaded)
+      const keepOlder = wasOlder ? reportCache.orders.filter((o) => new Date(o.created_at) < new Date(cutoff)) : []
       let all = []
       for (let from = 0; ; from += 1000) {
         const { data, error: e } = await supabase.from('shop_orders')
-          .select('*').order('created_at', { ascending: false }).range(from, from + 999)
+          .select('*').gte('created_at', cutoff).order('created_at', { ascending: false }).range(from, from + 999)
         if (e) throw e
         all = all.concat(data || [])
         if (!data || data.length < 1000) break
       }
-      setOrders(all)
-      knownIds.current = new Set(all.map((o) => o.public_uuid))
+      const merged = [...all, ...keepOlder]
+      setOrders(merged); ordersRef.current = merged
+      setOlderLoaded(wasOlder)
+      knownIds.current = new Set(merged.map((o) => o.public_uuid))
       const { data: prods } = await supabase.from('products').select('id,name,unit,price,active,category')
       setProducts(prods || [])
       const { data: cs } = await supabase.from('product_costs').select('*')
       const map = {}
       ;(cs || []).forEach((c) => { map[String(c.product_id)] = c.cost_price })
       setCosts(map)
-      if (all.length === 0) {
+      reportCache = { orders: merged, products: prods || [], costs: map, olderLoaded: wasOlder, cutoff, at: Date.now() }
+      if (merged.length === 0) {
         setError('কোনো অর্ডার দেখা যাচ্ছে না। SQL-এ অ্যাডমিন ইমেইল ঠিক বসেছে কিনা, আর 2-step চালু থাকলে কোড দিয়ে ঢুকেছেন কিনা দেখুন।')
       }
     } catch (e) {
       setError('ডাটা আনা যায়নি: ' + (e.message || e))
     } finally { setLoading(false) }
+  }
+
+  const fetchOlder = async () => {
+    if (olderLoaded || olderLoadingRef.current) return ordersRef.current
+    olderLoadingRef.current = true; setLoading(true)
+    try {
+      const cutoff = (reportCache && reportCache.cutoff) || reportCutoff()
+      let older = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error: e } = await supabase.from('shop_orders')
+          .select('*').lt('created_at', cutoff).order('created_at', { ascending: false }).range(from, from + 999)
+        if (e) throw e
+        older = older.concat(data || [])
+        if (!data || data.length < 1000) break
+      }
+      const seen = new Set(ordersRef.current.map((o) => o.public_uuid))
+      const merged = [...ordersRef.current, ...older.filter((o) => !seen.has(o.public_uuid))]
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      ordersRef.current = merged; setOrders(merged); setOlderLoaded(true)
+      older.forEach((o) => knownIds.current.add(o.public_uuid))
+      if (reportCache) reportCache = { ...reportCache, orders: merged, olderLoaded: true, at: Date.now() }
+      return merged
+    } catch (e) {
+      setError('পুরনো অর্ডার আনা যায়নি: ' + (e.message || e))
+      return ordersRef.current
+    } finally { olderLoadingRef.current = false; setLoading(false) }
   }
 
   const checkMfa = async () => {
@@ -165,6 +211,12 @@ export default function ReportPanel() {
   }
 
   useEffect(() => { fetchAll(); checkMfa() }, [])
+  useEffect(() => {
+    const cutoffKey = dateKey((reportCache && reportCache.cutoff) || reportCutoff())
+    if (preset === 'all' || tab === 'customers' || search.trim().length >= 3 || custSearch.trim().length >= 3
+      || (preset === 'custom' && customFrom && customFrom < cutoffKey)) fetchOlder()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset, tab, search, custSearch, customFrom])
 
   // নতুন অর্ডার সাথে সাথে
   useEffect(() => {
@@ -174,7 +226,10 @@ export default function ReportPanel() {
         if (!row?.public_uuid) return
         setOrders((prev) => {
           const rest = prev.filter((o) => o.public_uuid !== row.public_uuid)
-          return [row, ...rest].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+          const next = [row, ...rest].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+          ordersRef.current = next
+          if (reportCache) reportCache = { ...reportCache, orders: next, at: Date.now() }
+          return next
         })
         if (payload.eventType === 'INSERT' && !knownIds.current.has(row.public_uuid)) {
           knownIds.current.add(row.public_uuid)
@@ -407,9 +462,10 @@ export default function ReportPanel() {
     w.document.close(); w.focus(); setTimeout(() => w.print(), 400)
   }
 
-  const downloadBackup = () => {
+  const downloadBackup = async () => {
+    const allOrders = await fetchOlder()
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), orders }, null, 2)], { type: 'application/json' }))
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), orders: allOrders }, null, 2)], { type: 'application/json' }))
     a.download = 'duare-backup-' + dateKey(new Date()) + '.json'
     a.click(); URL.revokeObjectURL(a.href)
   }
@@ -451,7 +507,7 @@ export default function ReportPanel() {
     const { error: e2 } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code: cleanCode })
     if (e2) { setMfa((m) => ({ ...m, msg: 'কোড মেলেনি (' + e2.message + ')। Authenticator-এর পুরনো DUARE Admin-এর কোড হলে মিলবে না, নতুনটার কোড দিন। ফোনের সময় Automatic আছে কিনা দেখুন।' })); return }
     setMfa((m) => ({ ...m, qr: '', secret: '', code: '', msg: 'হয়ে গেছে। এবার Setup পেজের শেষ ধাপের SQL চালান।' }))
-    await checkMfa(); await fetchAll()
+    await checkMfa(); await fetchAll(true)
   }
 
   const maxChart = Math.max(...chart.map((c) => c.sales), 1)
@@ -463,7 +519,7 @@ export default function ReportPanel() {
     <div style={S.wrap}>
       <div style={{ ...S.row, justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0, color: '#102A4A' }}>রিপোর্ট</h2>
-        <button style={S.btnGhost} onClick={fetchAll}>↻ আবার আনুন</button>
+        <button style={S.btnGhost} onClick={() => fetchAll(true)}>↻ আবার আনুন</button>
       </div>
       {toast && <div style={{ background: '#102A4A', color: '#fff', padding: 12, borderRadius: 12, marginTop: 10, fontWeight: 700 }}>{toast}</div>}
       {error && <div style={{ background: '#fff3cd', padding: 12, borderRadius: 12, marginTop: 10 }}>{error}</div>}
@@ -481,6 +537,7 @@ export default function ReportPanel() {
         </div>
       )}
       <p style={S.small}>সময় বাংলাদেশের (Asia/Dhaka), সপ্তাহ শনিবার থেকে।</p>
+      {!olderLoaded && <p style={S.small}>শেষ ১৩ মাসের অর্ডার আনা হয়েছে, যাতে ডাটা কম খরচ হয়। সব সময়, কাস্টমার বা পুরনো অর্ডার খুঁজলেই বাকিগুলো আসবে।</p>}
 
       <div style={S.grid}>
         <div style={S.card}><div style={S.small}>অর্ডার</div><div style={S.big}>{bn(summary.orders)}</div></div>
@@ -813,3 +870,4 @@ export default function ReportPanel() {
     </div>
   )
 }
+
