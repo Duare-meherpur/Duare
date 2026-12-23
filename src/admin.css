@@ -1107,3 +1107,42 @@ body.duare-admin-page .da-status-chip[data-status] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+
+
+/* ===== DUARE admin redesign: 5 tab, আরও menu, toggle fix ===== */
+#da-tabbar { grid-template-columns: repeat(5, 1fr) !important; }
+#da-tabbar button { font-size: 11.5px !important; padding: 6px 1px !important; }
+#da-tabbar button svg { width: 22px; height: 22px; }
+body.duare-admin-page label.toggle > span {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+body.duare-admin-page label.toggle input[type="checkbox"] {
+  flex: 0 0 52px !important;
+  margin-right: 0 !important;
+}
+body.duare-admin-page .da-more-btn {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 2px !important;
+  width: 100% !important;
+  min-height: 62px !important;
+  margin: 0 0 10px !important;
+  padding: 12px 16px !important;
+  background: #ffffff !important;
+  color: #102a4a !important;
+  border: 1.5px solid #dbe4ee !important;
+  border-radius: 16px !important;
+  text-align: left !important;
+  font-size: 17px !important;
+}
+body.duare-admin-page .da-more-btn small {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #5b6b7c !important;
+}
+body.duare-admin-page details > summary {
+  min-height: 48px;
+}
