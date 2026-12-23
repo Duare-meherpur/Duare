@@ -12,7 +12,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   if (window.__duareAdminDesign) return;
   window.__duareAdminDesign = true;
 
-  var activeTab = "products";
+  var activeTab = "orders";
   var sheetOpen = false;
   var originalTabs = {};
   var logoutButton = null;
@@ -89,13 +89,16 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>',
     orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22V2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>',
     categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>',
-    password: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 4l3 3M14 7l2 2"/></svg>'
+    password: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 4l3 3M14 7l2 2"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
   };
   var TAB_DEFS = [
-    { key: "products", label: "পণ্য", pattern: /^পণ্য/ },
     { key: "orders", label: "অর্ডার", pattern: /^অর্ডার/ },
-    { key: "categories", label: "ক্যাটাগরি", pattern: /ক্যাটাগরি|সেটিংস/ },
-    { key: "password", label: "পাসওয়ার্ড", pattern: /পাসওয়ার্ড/ }
+    { key: "products", label: "পণ্য", pattern: /^পণ্য$/ },
+    { key: "categories", label: "ক্যাটাগরি", pattern: /^ক্যাটাগরি$/ },
+    { key: "home", label: "হোম সাজানো", pattern: /^হোম সাজানো$/ },
+    { key: "more", label: "আরও", pattern: /^আরও$/ }
   ];
 
   var header, menuButton, menu, menuEmail, menuLogout, tabbar, fab, overlay, sheetTitle, sheetClose;
@@ -1818,3 +1821,4 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     start();
   }
 })();
+
