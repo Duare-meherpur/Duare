@@ -58,7 +58,8 @@ const normalizePhone = (p) => {
   if (d.startsWith('8801') && d.length === 13) d = '0' + d.slice(3)
   return d
 }
-const labelOf = (o) => '#D' + String(o.serial_no || String(o.order_no || '').replace(/[^0-9]/g, '') || 0).padStart(5, '0')
+const serialLabelOf = (o) => '#D' + String(o.serial_no || String(o.order_no || '').replace(/[^0-9]/g, '') || 0).padStart(5, '0')
+const labelOf = (o) => o.public_code || serialLabelOf(o)
 const itemsOf = (o) => (Array.isArray(o.items_snapshot) ? o.items_snapshot : Array.isArray(o.items) ? o.items : [])
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
@@ -224,7 +225,7 @@ export default function ReportPanel() {
   const areas = useMemo(() => [...new Set(orders.map((o) => (o.area || '').trim()).filter(Boolean))].sort(), [orders])
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = search.trim().toLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d))
     const qDigits = q.replace(/[^0-9]/g, '')
     return orders.filter((o) => {
       if (applyRange && !inRange(o, range)) return false
@@ -235,7 +236,7 @@ export default function ReportPanel() {
       if (paymentF.startsWith('m:') && o.payment_method !== paymentF.slice(2)) return false
       if (paymentF.startsWith('s:') && o.payment_status !== paymentF.slice(2)) return false
       if (q) {
-        const hay = `${o.name || ''} ${labelOf(o)} ${o.order_no || ''}`.toLowerCase()
+        const hay = `${o.name || ''} ${labelOf(o)} ${serialLabelOf(o)} ${o.public_code || ''} ${o.order_no || ''}`.toLowerCase()
         const ph = o.phone_norm || normalizePhone(o.phone)
         if (!hay.includes(q) && !(qDigits && ph.includes(qDigits))) return false
       }
@@ -576,7 +577,7 @@ export default function ReportPanel() {
               <div key={o.public_uuid} style={{ ...S.card, marginBottom: 10 }}>
                 <div onClick={() => openOrder(o)} style={{ cursor: 'pointer' }}>
                   <div style={{ ...S.row, justifyContent: 'space-between' }}>
-                    <b style={{ color: '#102A4A' }}>{bn(labelOf(o))}</b>
+                    <b style={{ color: '#102A4A' }}>{labelOf(o)} <span style={{ color: '#888', fontSize: 12, fontWeight: 400 }}>{bn(serialLabelOf(o))}</span></b>
                     <span style={S.badge(o.status === 'cancelled' ? '#f8d7da' : o.status === 'delivered' ? '#d4edda' : '#fff3cd')}>
                       {STATUS[o.status] || o.status}
                     </span>
@@ -718,7 +719,7 @@ export default function ReportPanel() {
                   <div style={{ borderTop: '1px solid #eee', marginTop: 10, paddingTop: 8 }}>
                     {c.list.map((o) => (
                       <div key={o.public_uuid} style={{ marginBottom: 8 }}>
-                        <b>{bn(labelOf(o))}</b> · {dateLabel(o.created_at)} {timeLabel(o.created_at)} · {STATUS[o.status] || o.status} · {money(o.total_amount)}
+                        <b>{labelOf(o)}</b> · {dateLabel(o.created_at)} {timeLabel(o.created_at)} · {STATUS[o.status] || o.status} · {money(o.total_amount)}
                         <div style={S.small}>{itemsOf(o).map((i) => `${i.name} ×${bn(i.qty)}`).join(', ')}</div>
                       </div>
                     ))}
