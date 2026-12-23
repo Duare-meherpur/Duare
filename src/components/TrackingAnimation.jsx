@@ -26,6 +26,18 @@ function TrackingStyles() {
       .dv28-drop2{animation:dv28-drop 1.8s ease-in .6s infinite}
       .dv28-drop3{animation:dv28-drop 1.8s ease-in 1.2s infinite}
       .dv28-pop{transform-box:fill-box;transform-origin:center;animation:dv28-pop 1.8s ease-in-out infinite}
+      .dv28-steps{display:flex;align-items:flex-start;padding:2px 18px 14px}
+      .dv28-step{flex:1;text-align:center;position:relative}
+      .dv28-step::before{content:"";position:absolute;top:11px;left:-50%;width:100%;height:3px;border-radius:3px;background:#E8D9BE}
+      .dv28-step:first-child::before{display:none}
+      .dv28-step.done::before{background:#2E9E5B}
+      .dv28-step-dot{position:relative;z-index:1;width:22px;height:22px;margin:0 auto;border-radius:50%;background:#fff;border:3px solid #E8D9BE;color:#fff;font-size:12px;font-weight:900;line-height:16px;transition:all .4s ease}
+      .dv28-step.done .dv28-step-dot{background:#2E9E5B;border-color:#2E9E5B}
+      .dv28-step.now .dv28-step-dot{background:#FF7A1A;border-color:#FF7A1A;box-shadow:0 0 0 5px rgba(255,122,26,.22);animation:dv28-pulse 1.4s ease-in-out infinite}
+      .dv28-step-label{display:block;margin-top:5px;font-size:11px;font-weight:800;color:#8A97A8}
+      .dv28-step.now .dv28-step-label{color:#D95500}
+      .dv28-step.done .dv28-step-label{color:#137333}
+      @keyframes dv28-pulse{0%,100%{box-shadow:0 0 0 3px rgba(255,122,26,.25)}50%{box-shadow:0 0 0 7px rgba(255,122,26,.12)}}
       .dv28-confetti{position:relative}
       .dv28-confetti i{position:absolute;top:-12px;width:8px;height:13px;border-radius:2px;animation:dv28-fall 2.6s ease-in infinite;z-index:2}
       @keyframes dv28-cloud{from{transform:translateX(0)}to{transform:translateX(14px)}}
@@ -45,7 +57,7 @@ function TrackingStyles() {
       @media (prefers-reduced-motion:reduce){
         .dv28-cloud,.dv28-bg-move,.dv28-road-move,.dv28-bike-bob,.dv28-wheel,.dv28-route,
         .dv28-bob,.dv28-paper,.dv28-stamp,.dv28-check,.dv28-flap-l,.dv28-flap-r,
-        .dv28-drop,.dv28-drop2,.dv28-drop3,.dv28-pop,.dv28-confetti i{animation:none}
+        .dv28-drop,.dv28-drop2,.dv28-drop3,.dv28-pop,.dv28-confetti i,.dv28-step.now .dv28-step-dot{animation:none}
         .dv28-check{stroke-dashoffset:0}
       }
     `}</style>
@@ -282,6 +294,28 @@ function DeliveredScene() {
   )
 }
 
+const TRACK_STEPS = [
+  ['new', 'নতুন'],
+  ['confirmed', 'কনফার্ম'],
+  ['packing', 'প্যাকিং'],
+  ['out_for_delivery', 'পথে'],
+  ['delivered', 'পৌঁছেছে'],
+]
+
+function TrackSteps({ status }) {
+  const now = TRACK_STEPS.findIndex(([key]) => key === status)
+  return (
+    <div className="dv28-steps" aria-hidden>
+      {TRACK_STEPS.map(([key, label], i) => (
+        <div key={key} className={'dv28-step' + (i < now ? ' done' : i === now ? ' now' : '')}>
+          <div className="dv28-step-dot">{i < now ? '✓' : ''}</div>
+          <span className="dv28-step-label">{label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function TrackingAnimation({ status }) {
   const [message, setMessage] = useState(DEFAULT_TRACKING_MESSAGE)
 
@@ -312,6 +346,7 @@ export default function TrackingAnimation({ status }) {
         <div className="dv28-track">
           <NewScene />
           <p className="dv28-track-text">অর্ডার পেয়েছি, একটু অপেক্ষা করুন</p>
+          <TrackSteps status={status} />
         </div>
       </>
     )
@@ -324,6 +359,7 @@ export default function TrackingAnimation({ status }) {
         <div className="dv28-track">
           <ConfirmedScene />
           <p className="dv28-track-text">কনফার্ম হয়েছে, প্যাকিং শুরু হচ্ছে</p>
+          <TrackSteps status={status} />
         </div>
       </>
     )
@@ -336,6 +372,7 @@ export default function TrackingAnimation({ status }) {
         <div className="dv28-track">
           <PackingScene />
           <p className="dv28-track-text">প্যাকিং হচ্ছে, একটু অপেক্ষা করুন</p>
+          <TrackSteps status={status} />
         </div>
       </>
     )
@@ -359,6 +396,7 @@ export default function TrackingAnimation({ status }) {
           ))}
           <DeliveredScene />
           <p className="dv28-track-text">পৌঁছে গেছে! ধন্যবাদ</p>
+          <TrackSteps status={status} />
         </div>
       </>
     )
@@ -372,6 +410,7 @@ export default function TrackingAnimation({ status }) {
       <div className="dv28-track">
         <BikeScene />
         <p className="dv28-track-text">{message}</p>
+        <TrackSteps status={status} />
       </div>
     </>
   )
