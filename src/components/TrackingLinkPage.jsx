@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import TrackingAnimation from './TrackingAnimation.jsx'
 import { supabase } from '../lib/supabase.js'
 
 const STEPS = [
@@ -241,7 +242,8 @@ export default function TrackingLinkPage({ token }) {
           </div>
         ) : (
           <div>
-            {STEPS.map((step, index) => {
+            <TrackingAnimation status={data.status} />
+          {STEPS.map((step, index) => {
               const done = currentIndex > index || order.status === 'delivered'
               const current = currentIndex === index && order.status !== 'delivered'
               const active = done || current || (order.status === 'delivered' && index === STEPS.length - 1)
