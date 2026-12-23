@@ -1,0 +1,799 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { supabase } from '../lib/supabase.js'
+import { toBnDigits } from '../lib/format.js'
+
+// DUARE রিপোর্ট: অর্ডার / কাস্টমার / হিসাব
+// ডাটা আসে RLS-এর ভেতর দিয়ে, শুধু অ্যাডমিনই সব অর্ডার পায়।
+
+const STATUS = {
+  new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং',
+  out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল',
+}
+const PAY_METHOD = { cod: 'ক্যাশ অন ডেলিভারি', cash: 'হাতে নগদ', bkash: 'বিকাশ', nagad: 'নগদ অ্যাপ', bank: 'ব্যাংক', other: 'অন্য' }
+const PAY_STATUS = { unpaid: 'বাকি', paid: 'পরিশোধিত', partial: 'আংশিক', refunded: 'ফেরত' }
+
+const bn = (v) => { try { return toBnDigits(String(v)) } catch { return String(v) } }
+const money = (v) => (v === null || v === undefined || v === '' ? 'দাম বাকি' : '৳' + bn(Math.round(Number(v)).toLocaleString('en-IN')))
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
+
+function dhakaParts(d) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date(d))
+  const o = {}
+  parts.forEach((p) => { o[p.type] = p.value })
+  return o
+}
+const dateKey = (d) => { const p = dhakaParts(d); return `${p.year}-${p.month}-${p.day}` }
+const timeLabel = (d) => { const p = dhakaParts(d); return bn(`${p.hour}:${p.minute}`) }
+const dateLabel = (d) => bn(dateKey(d).split('-').reverse().join('/'))
+const hourDhaka = (d) => Number(dhakaParts(d).hour) % 24
+
+function addDaysKey(key, days) {
+  const [y, m, dd] = key.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, dd + days))
+  return dt.toISOString().slice(0, 10)
+}
+function rangeOf(preset, customFrom, customTo) {
+  const today = dateKey(new Date())
+  if (preset === 'today') return { from: today, to: today }
+  if (preset === 'week') {
+    const [y, m, dd] = today.split('-').map(Number)
+    const dow = new Date(Date.UTC(y, m - 1, dd)).getUTCDay() // রবি=0 ... শনি=6
+    const sinceSaturday = (dow + 1) % 7 // সপ্তাহ শনিবার থেকে
+    return { from: addDaysKey(today, -sinceSaturday), to: today }
+  }
+  if (preset === 'month') return { from: today.slice(0, 8) + '01', to: today }
+  if (preset === 'custom') return { from: customFrom || today, to: customTo || customFrom || today }
+  return { from: null, to: null }
+}
+const inRange = (order, r) => {
+  if (!r.from) return true
+  const k = dateKey(order.created_at)
+  return k >= r.from && k <= r.to
+}
+const normalizePhone = (p) => {
+  let d = String(p || '').replace(/[^0-9]/g, '')
+  if (d.startsWith('8801') && d.length === 13) d = '0' + d.slice(3)
+  return d
+}
+const labelOf = (o) => '#D' + String(o.serial_no || String(o.order_no || '').replace(/[^0-9]/g, '') || 0).padStart(5, '0')
+const itemsOf = (o) => (Array.isArray(o.items_snapshot) ? o.items_snapshot : Array.isArray(o.items) ? o.items : [])
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+const S = {
+  wrap: { padding: 12, maxWidth: 860, margin: '0 auto', fontFamily: 'inherit' },
+  chips: { display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' },
+  chip: (on) => ({
+    padding: '10px 14px', borderRadius: 999, border: '1px solid #102A4A', minHeight: 44,
+    background: on ? '#102A4A' : '#fff', color: on ? '#fff' : '#102A4A', fontWeight: 700, cursor: 'pointer',
+  }),
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10 },
+  card: { background: '#fff', border: '1px solid #e5e0d5', borderRadius: 16, padding: 14 },
+  big: { fontSize: 24, fontWeight: 800, color: '#102A4A' },
+  small: { fontSize: 13, color: '#666' },
+  input: { width: '100%', padding: '11px 12px', borderRadius: 12, border: '1px solid #ccc', fontSize: 16, minHeight: 44, boxSizing: 'border-box', background: '#fff' },
+  btn: { padding: '11px 16px', borderRadius: 12, border: 0, background: '#102A4A', color: '#fff', fontWeight: 700, minHeight: 44, cursor: 'pointer' },
+  btnGhost: { padding: '11px 16px', borderRadius: 12, border: '1px solid #102A4A', background: '#fff', color: '#102A4A', fontWeight: 700, minHeight: 44, cursor: 'pointer' },
+  badge: (bg) => ({ display: 'inline-block', padding: '3px 10px', borderRadius: 999, background: bg, fontSize: 12, fontWeight: 700 }),
+  row: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
+  label: { fontSize: 13, fontWeight: 700, color: '#444', display: 'block', margin: '10px 0 4px' },
+}
+
+export default function ReportPanel() {
+  const [orders, setOrders] = useState([])
+  const [products, setProducts] = useState([])
+  const [costs, setCosts] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+  const [tab, setTab] = useState('orders')
+  const [preset, setPreset] = useState('today')
+  const [customFrom, setCustomFrom] = useState(dateKey(new Date()))
+  const [customTo, setCustomTo] = useState(dateKey(new Date()))
+  const [search, setSearch] = useState('')
+  const [custSearch, setCustSearch] = useState('')
+  const [statusF, setStatusF] = useState('')
+  const [paymentF, setPaymentF] = useState('')
+  const [areaF, setAreaF] = useState('')
+  const [monthF, setMonthF] = useState('')
+  const [applyRange, setApplyRange] = useState(false)
+  const [expanded, setExpanded] = useState(null)
+  const [expandedCust, setExpandedCust] = useState(null)
+  const [drafts, setDrafts] = useState({})
+  const [history, setHistory] = useState({})
+  const [saving, setSaving] = useState('')
+  const [soundOn, setSoundOn] = useState(false)
+  const [chartMode, setChartMode] = useState('daily')
+  const [costSearch, setCostSearch] = useState('')
+  const [costDraft, setCostDraft] = useState({})
+  const [mfa, setMfa] = useState({ aal: '', next: '', factors: [], qr: '', secret: '', factorId: '', code: '', msg: '' })
+  const soundRef = useRef(false)
+  const knownIds = useRef(new Set())
+  const audioRef = useRef(null)
+
+  const range = useMemo(() => rangeOf(preset, customFrom, customTo), [preset, customFrom, customTo])
+
+  const beep = () => {
+    try {
+      audioRef.current = audioRef.current || new (window.AudioContext || window.webkitAudioContext)()
+      const ctx = audioRef.current
+      ;[0, 0.25].forEach((t) => {
+        const o = ctx.createOscillator(); const g = ctx.createGain()
+        o.frequency.value = 880; g.gain.value = 0.15
+        o.connect(g); g.connect(ctx.destination)
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.18)
+      })
+    } catch { /* শব্দ না বাজলেও অর্ডার আসবে */ }
+  }
+
+  const fetchAll = async () => {
+    setLoading(true); setError('')
+    try {
+      let all = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error: e } = await supabase.from('shop_orders')
+          .select('*').order('created_at', { ascending: false }).range(from, from + 999)
+        if (e) throw e
+        all = all.concat(data || [])
+        if (!data || data.length < 1000) break
+      }
+      setOrders(all)
+      knownIds.current = new Set(all.map((o) => o.public_uuid))
+      const { data: prods } = await supabase.from('products').select('id,name,unit,price,active,category')
+      setProducts(prods || [])
+      const { data: cs } = await supabase.from('product_costs').select('*')
+      const map = {}
+      ;(cs || []).forEach((c) => { map[String(c.product_id)] = c.cost_price })
+      setCosts(map)
+      if (all.length === 0) {
+        setError('কোনো অর্ডার দেখা যাচ্ছে না। SQL-এ অ্যাডমিন ইমেইল ঠিক বসেছে কিনা, আর 2-step চালু থাকলে কোড দিয়ে ঢুকেছেন কিনা দেখুন।')
+      }
+    } catch (e) {
+      setError('ডাটা আনা যায়নি: ' + (e.message || e))
+    } finally { setLoading(false) }
+  }
+
+  const checkMfa = async () => {
+    try {
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      const { data: lf } = await supabase.auth.mfa.listFactors()
+      setMfa((m) => ({ ...m, aal: aal?.currentLevel || '', next: aal?.nextLevel || '', factors: lf?.totp || [] }))
+    } catch { /* MFA না থাকলেও রিপোর্ট চলবে */ }
+  }
+
+  useEffect(() => { fetchAll(); checkMfa() }, [])
+
+  // নতুন অর্ডার সাথে সাথে
+  useEffect(() => {
+    const ch = supabase.channel('duare-report-orders')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_orders' }, (payload) => {
+        const row = payload.new
+        if (!row?.public_uuid) return
+        setOrders((prev) => {
+          const rest = prev.filter((o) => o.public_uuid !== row.public_uuid)
+          return [row, ...rest].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        })
+        if (payload.eventType === 'INSERT' && !knownIds.current.has(row.public_uuid)) {
+          knownIds.current.add(row.public_uuid)
+          setToast('নতুন অর্ডার এসেছে: ' + labelOf(row))
+          if (soundRef.current) beep()
+          setTimeout(() => setToast(''), 6000)
+        }
+      }).subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [])
+
+  // ১৫ মিনিট কিছু না করলে নিজে নিজে লগআউট
+  useEffect(() => {
+    let t
+    const reset = () => {
+      clearTimeout(t)
+      t = setTimeout(async () => { await supabase.auth.signOut(); window.location.reload() }, 15 * 60 * 1000)
+    }
+    reset()
+    const evs = ['pointerdown', 'keydown', 'touchstart']
+    evs.forEach((e) => window.addEventListener(e, reset))
+    return () => { clearTimeout(t); evs.forEach((e) => window.removeEventListener(e, reset)) }
+  }, [])
+
+  const summary = useMemo(() => {
+    const inR = orders.filter((o) => inRange(o, range))
+    const live = inR.filter((o) => o.status !== 'cancelled')
+    const sales = live.reduce((s, o) => s + (num(o.total_amount) || 0), 0)
+    const priced = live.filter((o) => num(o.total_amount) !== null).length
+    const firstByPhone = {}
+    ;[...orders].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).forEach((o) => {
+      const ph = o.phone_norm || normalizePhone(o.phone)
+      if (ph && !firstByPhone[ph]) firstByPhone[ph] = dateKey(o.created_at)
+    })
+    const uniq = new Set(inR.map((o) => o.phone_norm || normalizePhone(o.phone)).filter(Boolean))
+    const newCust = [...uniq].filter((ph) => {
+      const f = firstByPhone[ph]
+      return f && (!range.from || (f >= range.from && f <= range.to))
+    }).length
+    return {
+      orders: inR.length, uniq: uniq.size, newCust, sales,
+      aov: priced ? sales / priced : null,
+      cancelled: inR.filter((o) => o.status === 'cancelled').length,
+      pricePending: live.filter((o) => num(o.total_amount) === null).length,
+    }
+  }, [orders, range])
+
+  const areas = useMemo(() => [...new Set(orders.map((o) => (o.area || '').trim()).filter(Boolean))].sort(), [orders])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const qDigits = q.replace(/[^0-9]/g, '')
+    return orders.filter((o) => {
+      if (applyRange && !inRange(o, range)) return false
+      if (statusF && o.status !== statusF) return false
+      if (areaF === '__none' && (o.area || '').trim()) return false
+      if (areaF && areaF !== '__none' && (o.area || '').trim() !== areaF) return false
+      if (monthF && dateKey(o.created_at).slice(0, 7) !== monthF) return false
+      if (paymentF.startsWith('m:') && o.payment_method !== paymentF.slice(2)) return false
+      if (paymentF.startsWith('s:') && o.payment_status !== paymentF.slice(2)) return false
+      if (q) {
+        const hay = `${o.name || ''} ${labelOf(o)} ${o.order_no || ''}`.toLowerCase()
+        const ph = o.phone_norm || normalizePhone(o.phone)
+        if (!hay.includes(q) && !(qDigits && ph.includes(qDigits))) return false
+      }
+      return true
+    })
+  }, [orders, search, statusF, paymentF, areaF, monthF, applyRange, range])
+
+  const customers = useMemo(() => {
+    const map = new Map()
+    ;[...orders].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).forEach((o) => {
+      const ph = o.phone_norm || normalizePhone(o.phone) || 'অজানা'
+      if (!map.has(ph)) map.set(ph, { phone: ph, name: o.name, address: o.address, list: [] })
+      map.get(ph).list.push(o)
+    })
+    return [...map.values()].map((c) => {
+      const dates = c.list.map((o) => o.created_at).sort()
+      return {
+        ...c,
+        total: c.list.length,
+        spent: c.list.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (num(o.total_amount) || 0), 0),
+        first: dates[0], last: dates[dates.length - 1],
+      }
+    }).sort((a, b) => new Date(b.last) - new Date(a.last))
+  }, [orders])
+
+  const hisab = useMemo(() => {
+    const inR = orders.filter((o) => inRange(o, range) && o.status !== 'cancelled')
+    const byProduct = new Map()
+    let itemCount = 0; let costKnown = 0
+    inR.forEach((o) => itemsOf(o).forEach((i) => {
+      itemCount += 1
+      const price = num(i.unit_price ?? i.price); const cost = num(i.cost_price)
+      if (price !== null && cost !== null) costKnown += 1
+      const key = String(i.product_id ?? i.id ?? i.name)
+      const cur = byProduct.get(key) || { name: i.name, unit: i.unit || '', qty: 0, revenue: 0 }
+      cur.qty += Number(i.qty || 0)
+      cur.revenue += (price || 0) * Number(i.qty || 0)
+      byProduct.set(key, cur)
+    }))
+    const soldIds = new Set([...byProduct.keys()])
+    const soldNames = new Set([...byProduct.values()].map((x) => x.name))
+    const unsold = products.filter((p) => p.active !== false && !soldIds.has(String(p.id)) && !soldNames.has(p.name))
+    const byArea = new Map(); const byHour = Array(24).fill(0)
+    inR.forEach((o) => {
+      const a = (o.area || '').trim() || 'এলাকা বসানো হয়নি'
+      const cur = byArea.get(a) || { area: a, orders: 0, sales: 0 }
+      cur.orders += 1; cur.sales += num(o.total_amount) || 0
+      byArea.set(a, cur)
+      byHour[hourDhaka(o.created_at)] += 1
+    })
+    const custMap = new Map()
+    inR.forEach((o) => {
+      const ph = o.phone_norm || normalizePhone(o.phone)
+      const cur = custMap.get(ph) || { name: o.name, phone: ph, orders: 0, spent: 0 }
+      cur.orders += 1; cur.spent += num(o.total_amount) || 0
+      custMap.set(ph, cur)
+    })
+    return {
+      best: [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),
+      unsold, areas: [...byArea.values()].sort((a, b) => b.orders - a.orders),
+      hours: byHour.map((n, h) => ({ h, n })).sort((a, b) => b.n - a.n).slice(0, 6),
+      topCust: [...custMap.values()].sort((a, b) => b.spent - a.spent).slice(0, 10),
+      profit: inR.reduce((s, o) => s + (num(o.profit_amount) || 0), 0),
+      profitOrders: inR.filter((o) => num(o.profit_amount) !== null).length,
+      delivery: inR.reduce((s, o) => s + (num(o.delivery_charge) || 0), 0),
+      discount: inR.reduce((s, o) => s + (num(o.discount) || 0), 0),
+      itemCount, costKnown,
+    }
+  }, [orders, range, products])
+
+  const chart = useMemo(() => {
+    const live = orders.filter((o) => o.status !== 'cancelled')
+    if (chartMode === 'daily') {
+      const today = dateKey(new Date())
+      return Array.from({ length: 30 }, (_, i) => {
+        const k = addDaysKey(today, i - 29)
+        const list = live.filter((o) => dateKey(o.created_at) === k)
+        return { label: bn(k.slice(8) + '/' + k.slice(5, 7)), sales: list.reduce((s, o) => s + (num(o.total_amount) || 0), 0), n: list.length }
+      })
+    }
+    const thisMonth = dateKey(new Date()).slice(0, 7)
+    return Array.from({ length: 12 }, (_, i) => {
+      const [y, m] = thisMonth.split('-').map(Number)
+      const dt = new Date(Date.UTC(y, m - 1 - (11 - i), 1))
+      const k = dt.toISOString().slice(0, 7)
+      const list = live.filter((o) => dateKey(o.created_at).slice(0, 7) === k)
+      return { label: bn(k.slice(5) + '/' + k.slice(2, 4)), sales: list.reduce((s, o) => s + (num(o.total_amount) || 0), 0), n: list.length }
+    })
+  }, [orders, chartMode])
+
+  const openOrder = async (o) => {
+    if (expanded === o.public_uuid) { setExpanded(null); return }
+    setExpanded(o.public_uuid)
+    setDrafts((d) => ({
+      ...d,
+      [o.public_uuid]: d[o.public_uuid] || {
+        items: itemsOf(o).map((i) => ({ ...i, unit_price: i.unit_price ?? i.price ?? '', cost_price: i.cost_price ?? '' })),
+        delivery_charge: o.delivery_charge ?? 0, discount: o.discount ?? 0,
+        area: o.area || '', payment_method: o.payment_method || 'cod',
+        payment_status: o.payment_status || 'unpaid', status: o.status || 'new',
+      },
+    }))
+    if (!history[o.public_uuid]) {
+      const { data } = await supabase.rpc('admin_order_history', { p_order_uuid: o.public_uuid })
+      if (data) setHistory((h) => ({ ...h, [o.public_uuid]: data }))
+    }
+  }
+
+  const saveOrder = async (o) => {
+    const d = drafts[o.public_uuid]
+    if (!d) return
+    setSaving(o.public_uuid)
+    try {
+      const items = d.items.map((i) => ({
+        product_id: i.product_id ?? i.id ?? null, name: i.name, brand: i.brand || '', unit: i.unit || '',
+        qty: Number(i.qty || 0),
+        unit_price: i.unit_price === '' ? null : Number(i.unit_price),
+        cost_price: i.cost_price === '' ? null : Number(i.cost_price),
+        line_total: i.unit_price === '' ? null : Number(i.unit_price) * Number(i.qty || 0),
+      }))
+      const { data, error: e } = await supabase.from('shop_orders').update({
+        items_snapshot: items, delivery_charge: Number(d.delivery_charge || 0),
+        discount: Number(d.discount || 0), area: d.area.trim() || null,
+        payment_method: d.payment_method, payment_status: d.payment_status, status: d.status,
+      }).eq('public_uuid', o.public_uuid).select().single()
+      if (e) throw e
+      // কেনা দাম পণ্যের খাতাতেও রাখা, পরের অর্ডারে নিজে নিজে বসবে
+      const { data: userData } = await supabase.auth.getUser()
+      const costRows = items.filter((i) => i.product_id && i.cost_price !== null)
+        .map((i) => ({ product_id: String(i.product_id), cost_price: i.cost_price, updated_by: userData?.user?.id, updated_at: new Date().toISOString() }))
+      if (costRows.length) await supabase.from('product_costs').upsert(costRows)
+      setOrders((prev) => prev.map((x) => (x.public_uuid === o.public_uuid ? data : x)))
+      setHistory((h) => { const c = { ...h }; delete c[o.public_uuid]; return c })
+      setToast('সেভ হয়েছে: ' + labelOf(o)); setTimeout(() => setToast(''), 4000)
+    } catch (e) { alert('সেভ হয়নি: ' + (e.message || e)) }
+    finally { setSaving('') }
+  }
+
+  const exportRows = () => filtered.map((o) => [
+    labelOf(o), dateLabel(o.created_at), timeLabel(o.created_at), o.name || '',
+    o.phone_norm || o.phone || '', o.address || '', o.area || '',
+    itemsOf(o).map((i) => `${i.name} x${i.qty}`).join('; '),
+    o.total_amount ?? '', PAY_METHOD[o.payment_method] || o.payment_method || '',
+    PAY_STATUS[o.payment_status] || '', STATUS[o.status] || o.status || '',
+  ])
+  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'এলাকা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা']
+
+  const exportExcel = () => {
+    const html = '<html><head><meta charset="utf-8"></head><body><table border="1"><tr>'
+      + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
+      + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
+      + '</table></body></html>'
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }))
+    a.download = 'duare-report-' + dateKey(new Date()) + '.xls'
+    a.click(); URL.revokeObjectURL(a.href)
+  }
+
+  const exportPdf = () => {
+    const w = window.open('', '_blank')
+    if (!w) { alert('পপআপ বন্ধ আছে। ব্রাউজারে পপআপ চালু করে আবার চাপুন।'); return }
+    w.document.write('<html><head><meta charset="utf-8"><title>DUARE রিপোর্ট</title>'
+      + '<style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:11px}'
+      + 'th,td{border:1px solid #999;padding:4px;text-align:left}</style></head><body>'
+      + '<h2>DUARE রিপোর্ট</h2><table><tr>' + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
+      + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
+      + '</table></body></html>')
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 400)
+  }
+
+  const downloadBackup = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), orders }, null, 2)], { type: 'application/json' }))
+    a.download = 'duare-backup-' + dateKey(new Date()) + '.json'
+    a.click(); URL.revokeObjectURL(a.href)
+  }
+
+  const saveCost = async (p) => {
+    const v = costDraft[String(p.id)]
+    if (v === undefined || v === '') return
+    const { data: userData } = await supabase.auth.getUser()
+    const { error: e } = await supabase.from('product_costs').upsert({
+      product_id: String(p.id), cost_price: Number(v),
+      updated_by: userData?.user?.id, updated_at: new Date().toISOString(),
+    })
+    if (e) { alert('সেভ হয়নি: ' + e.message); return }
+    setCosts((c) => ({ ...c, [String(p.id)]: Number(v) }))
+    setToast('কেনা দাম সেভ হয়েছে: ' + p.name); setTimeout(() => setToast(''), 4000)
+  }
+
+  const mfaEnroll = async () => {
+    const { data, error: e } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'DUARE Admin' })
+    if (e) { setMfa((m) => ({ ...m, msg: e.message })); return }
+    setMfa((m) => ({ ...m, qr: data.totp.qr_code, secret: data.totp.secret, factorId: data.id, msg: 'Authenticator অ্যাপে QR স্ক্যান করে ৬ সংখ্যার কোড বসান' }))
+  }
+  const mfaVerify = async () => {
+    const factorId = mfa.factorId || mfa.factors.find((f) => f.status === 'verified')?.id
+    if (!factorId) { setMfa((m) => ({ ...m, msg: 'আগে 2-step চালু করুন' })); return }
+    const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId })
+    if (e1) { setMfa((m) => ({ ...m, msg: e1.message })); return }
+    const { error: e2 } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code: mfa.code.trim() })
+    if (e2) { setMfa((m) => ({ ...m, msg: 'কোড মেলেনি, আবার দেখুন' })); return }
+    setMfa((m) => ({ ...m, qr: '', secret: '', code: '', msg: 'হয়ে গেছে। এবার Setup পেজের শেষ ধাপের SQL চালান।' }))
+    await checkMfa(); await fetchAll()
+  }
+
+  const maxChart = Math.max(...chart.map((c) => c.sales), 1)
+  const presetBtn = (key, text) => (
+    <button style={S.chip(preset === key)} onClick={() => setPreset(key)}>{text}</button>
+  )
+
+  return (
+    <div style={S.wrap}>
+      <div style={{ ...S.row, justifyContent: 'space-between' }}>
+        <h2 style={{ margin: 0, color: '#102A4A' }}>রিপোর্ট</h2>
+        <button style={S.btnGhost} onClick={fetchAll}>↻ আবার আনুন</button>
+      </div>
+      {toast && <div style={{ background: '#102A4A', color: '#fff', padding: 12, borderRadius: 12, marginTop: 10, fontWeight: 700 }}>{toast}</div>}
+      {error && <div style={{ background: '#fff3cd', padding: 12, borderRadius: 12, marginTop: 10 }}>{error}</div>}
+      {loading && <p>আনা হচ্ছে…</p>}
+
+      <div style={S.chips}>
+        {presetBtn('today', 'আজ')}{presetBtn('week', 'এই সপ্তাহ')}{presetBtn('month', 'এই মাস')}
+        {presetBtn('all', 'সব সময়')}{presetBtn('custom', 'তারিখ বেছে নিন')}
+      </div>
+      {preset === 'custom' && (
+        <div style={S.row}>
+          <input style={{ ...S.input, width: 'auto', flex: 1 }} type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
+          <span>থেকে</span>
+          <input style={{ ...S.input, width: 'auto', flex: 1 }} type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
+        </div>
+      )}
+      <p style={S.small}>সময় বাংলাদেশের (Asia/Dhaka), সপ্তাহ শনিবার থেকে।</p>
+
+      <div style={S.grid}>
+        <div style={S.card}><div style={S.small}>অর্ডার</div><div style={S.big}>{bn(summary.orders)}</div></div>
+        <div style={S.card}><div style={S.small}>কাস্টমার</div><div style={S.big}>{bn(summary.uniq)}</div></div>
+        <div style={S.card}><div style={S.small}>নতুন কাস্টমার</div><div style={S.big}>{bn(summary.newCust)}</div></div>
+        <div style={S.card}><div style={S.small}>বিক্রি</div><div style={S.big}>{money(summary.sales)}</div></div>
+        <div style={S.card}><div style={S.small}>গড় অর্ডার</div><div style={S.big}>{money(summary.aov)}</div></div>
+        <div style={S.card}><div style={S.small}>বাতিল</div><div style={S.big}>{bn(summary.cancelled)}</div></div>
+      </div>
+      <p style={S.small}>
+        বিক্রি আর গড়ে বাতিল অর্ডার ধরা হয়নি।
+        {summary.pricePending > 0 && <> {bn(summary.pricePending)}টা অর্ডারে দাম বসানো বাকি, সেগুলো বিক্রিতে আসেনি।</>}
+      </p>
+
+      <details style={{ ...S.card, marginBottom: 12 }}>
+        <summary style={{ fontWeight: 800, cursor: 'pointer', minHeight: 44 }}>নিরাপত্তা ও ব্যাকআপ</summary>
+        <p style={S.small}>
+          2-step অবস্থা: {mfa.factors.some((f) => f.status === 'verified') ? 'চালু আছে' : 'চালু হয়নি'}
+          {mfa.aal && <> · এই লগইন: {mfa.aal === 'aal2' ? 'কোড দিয়ে ঢুকেছেন' : 'শুধু পাসওয়ার্ডে ঢুকেছেন'}</>}
+          <br />১৫ মিনিট কিছু না করলে নিজে নিজে লগআউট হবে।
+        </p>
+        {!mfa.factors.some((f) => f.status === 'verified') && !mfa.qr && (
+          <button style={S.btn} onClick={mfaEnroll}>2-step চালু করুন</button>
+        )}
+        {mfa.qr && (
+          <div>
+            <img src={mfa.qr} alt="QR" width="180" height="180" />
+            <p style={S.small}>QR না হলে এই কোডটা Authenticator অ্যাপে বসান: <b>{mfa.secret}</b></p>
+          </div>
+        )}
+        {(mfa.qr || (mfa.aal === 'aal1' && mfa.next === 'aal2')) && (
+          <div style={{ ...S.row, marginTop: 8 }}>
+            <input style={{ ...S.input, width: 'auto', flex: 1 }} inputMode="numeric" placeholder="৬ সংখ্যার কোড"
+              value={mfa.code} onChange={(e) => setMfa((m) => ({ ...m, code: e.target.value }))} />
+            <button style={S.btn} onClick={mfaVerify}>যাচাই করুন</button>
+          </div>
+        )}
+        {mfa.msg && <p style={S.small}>{mfa.msg}</p>}
+        <div style={{ ...S.row, marginTop: 10 }}>
+          <button style={S.btnGhost} onClick={downloadBackup}>ব্যাকআপ ডাউনলোড</button>
+        </div>
+        <p style={S.small}>ব্যাকআপ ফাইলে কাস্টমারের নাম-ফোন থাকে, নিজের কাছেই রাখুন, কাউকে পাঠাবেন না। সপ্তাহে একবার ডাউনলোড করে রাখা ভালো।</p>
+      </details>
+
+      <div style={S.chips}>
+        <button style={S.chip(tab === 'orders')} onClick={() => setTab('orders')}>অর্ডার</button>
+        <button style={S.chip(tab === 'customers')} onClick={() => setTab('customers')}>কাস্টমার</button>
+        <button style={S.chip(tab === 'hisab')} onClick={() => setTab('hisab')}>হিসাব</button>
+      </div>
+
+      {tab === 'orders' && (
+        <div>
+          <div style={S.row}>
+            <button style={soundOn ? S.btn : S.btnGhost} onClick={() => {
+              const next = !soundOn; setSoundOn(next); soundRef.current = next
+              if (next) beep()
+            }}>{soundOn ? '🔊 শব্দ চালু' : '🔇 নতুন অর্ডারে শব্দ বাজান'}</button>
+            <button style={S.btnGhost} onClick={exportExcel}>Excel</button>
+            <button style={S.btnGhost} onClick={exportPdf}>PDF</button>
+          </div>
+          <input style={{ ...S.input, marginTop: 10 }} placeholder="নাম, ফোন বা অর্ডার নম্বর খুঁজুন"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+            <select style={S.input} value={statusF} onChange={(e) => setStatusF(e.target.value)}>
+              <option value="">সব অবস্থা</option>
+              {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <select style={S.input} value={paymentF} onChange={(e) => setPaymentF(e.target.value)}>
+              <option value="">সব পেমেন্ট</option>
+              {Object.entries(PAY_METHOD).map(([k, v]) => <option key={k} value={'m:' + k}>{v}</option>)}
+              {Object.entries(PAY_STATUS).map(([k, v]) => <option key={k} value={'s:' + k}>{v}</option>)}
+            </select>
+            <select style={S.input} value={areaF} onChange={(e) => setAreaF(e.target.value)}>
+              <option value="">সব এলাকা</option>
+              <option value="__none">এলাকা বসানো হয়নি</option>
+              {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+            <input style={S.input} type="month" value={monthF} onChange={(e) => setMonthF(e.target.value)} />
+          </div>
+          <label style={{ ...S.row, marginTop: 10, minHeight: 44 }}>
+            <input type="checkbox" checked={applyRange} onChange={(e) => setApplyRange(e.target.checked)} />
+            উপরের সময়ের হিসাব এই তালিকাতেও মানুন
+          </label>
+          <p style={S.small}>{bn(filtered.length)}টা অর্ডার দেখাচ্ছে (নতুন আগে)। কার্ডে চাপ দিলে বিস্তারিত খুলবে।</p>
+
+          {filtered.map((o) => {
+            const d = drafts[o.public_uuid]
+            const open = expanded === o.public_uuid
+            return (
+              <div key={o.public_uuid} style={{ ...S.card, marginBottom: 10 }}>
+                <div onClick={() => openOrder(o)} style={{ cursor: 'pointer' }}>
+                  <div style={{ ...S.row, justifyContent: 'space-between' }}>
+                    <b style={{ color: '#102A4A' }}>{bn(labelOf(o))}</b>
+                    <span style={S.badge(o.status === 'cancelled' ? '#f8d7da' : o.status === 'delivered' ? '#d4edda' : '#fff3cd')}>
+                      {STATUS[o.status] || o.status}
+                    </span>
+                  </div>
+                  <div style={S.small}>{dateLabel(o.created_at)} · {timeLabel(o.created_at)}</div>
+                  <div style={{ fontWeight: 700, marginTop: 6 }}>{o.name} · {bn(o.phone_norm || o.phone || '')}</div>
+                  <div style={S.small}>{o.address}{o.area ? ' · ' + o.area : ''}</div>
+                  <div style={{ marginTop: 6 }}>{itemsOf(o).map((i) => `${i.name} ×${bn(i.qty)}`).join(', ')}</div>
+                  <div style={{ ...S.row, marginTop: 8 }}>
+                    <b>{money(o.total_amount)}</b>
+                    <span style={S.badge('#eef2f7')}>{PAY_METHOD[o.payment_method] || o.payment_method}</span>
+                    <span style={S.badge(o.payment_status === 'paid' ? '#d4edda' : '#f8d7da')}>{PAY_STATUS[o.payment_status] || o.payment_status}</span>
+                  </div>
+                </div>
+
+                {open && d && (
+                  <div style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 8 }}>
+                    <div style={S.row}>
+                      <a style={{ ...S.btnGhost, textDecoration: 'none' }} href={'tel:' + (o.phone_norm || o.phone)}>কল করুন</a>
+                      <a style={{ ...S.btnGhost, textDecoration: 'none' }} target="_blank" rel="noreferrer"
+                        href={'https://wa.me/88' + (o.phone_norm || normalizePhone(o.phone))}>WhatsApp</a>
+                    </div>
+                    {o.note && <p><b>কাস্টমারের কথা:</b> {o.note}</p>}
+
+                    <span style={S.label}>পণ্য, পরিমাণ, দাম, কেনা দাম</span>
+                    {d.items.map((i, idx) => (
+                      <div key={idx} style={{ background: '#FFF8EF', borderRadius: 12, padding: 10, marginBottom: 8 }}>
+                        <b>{i.name}</b> <span style={S.small}>{i.unit} · পরিমাণ {bn(i.qty)}</span>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
+                          <label style={S.small}>একক দাম (টাকা)
+                            <input style={S.input} inputMode="decimal" value={i.unit_price}
+                              onChange={(e) => setDrafts((prev) => {
+                                const c = { ...prev[o.public_uuid] }
+                                c.items = c.items.map((x, j) => j === idx ? { ...x, unit_price: e.target.value } : x)
+                                return { ...prev, [o.public_uuid]: c }
+                              })} />
+                          </label>
+                          <label style={S.small}>কেনা দাম (ঐচ্ছিক)
+                            <input style={S.input} inputMode="decimal" value={i.cost_price}
+                              onChange={(e) => setDrafts((prev) => {
+                                const c = { ...prev[o.public_uuid] }
+                                c.items = c.items.map((x, j) => j === idx ? { ...x, cost_price: e.target.value } : x)
+                                return { ...prev, [o.public_uuid]: c }
+                              })} />
+                          </label>
+                        </div>
+                        <div style={S.small}>লাইনের মোট: {i.unit_price === '' ? 'দাম বাকি' : money(Number(i.unit_price) * Number(i.qty || 0))}</div>
+                      </div>
+                    ))}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <label style={S.small}>ডেলিভারি চার্জ
+                        <input style={S.input} inputMode="decimal" value={d.delivery_charge}
+                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, delivery_charge: e.target.value } }))} />
+                      </label>
+                      <label style={S.small}>ছাড়
+                        <input style={S.input} inputMode="decimal" value={d.discount}
+                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, discount: e.target.value } }))} />
+                      </label>
+                      <label style={S.small}>এলাকা
+                        <input style={S.input} value={d.area} placeholder="যেমন: বড়বাজার"
+                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, area: e.target.value } }))} />
+                      </label>
+                      <label style={S.small}>অবস্থা
+                        <select style={S.input} value={d.status}
+                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, status: e.target.value } }))}>
+                          {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </select>
+                      </label>
+                      <label style={S.small}>পেমেন্টের ধরন
+                        <select style={S.input} value={d.payment_method}
+                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, payment_method: e.target.value } }))}>
+                          {Object.entries(PAY_METHOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </select>
+                      </label>
+                      <label style={S.small}>পরিশোধ
+                        <select style={S.input} value={d.payment_status}
+                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, payment_status: e.target.value } }))}>
+                          {Object.entries(PAY_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <p style={S.small}>
+                      উপমোট {money(o.subtotal)} · ডেলিভারি {money(o.delivery_charge)} · ছাড় {money(o.discount)}
+                      {' '}· মোট <b>{money(o.total_amount)}</b>
+                      {num(o.profit_amount) !== null && <> · লাভ {money(o.profit_amount)}</>}
+                      <br />মোটের হিসাব সার্ভারেই হয়, এখানে বদলালে সেভের পর নতুন মোট আসবে।
+                    </p>
+                    <button style={S.btn} disabled={saving === o.public_uuid} onClick={() => saveOrder(o)}>
+                      {saving === o.public_uuid ? 'সেভ হচ্ছে…' : 'সেভ করুন'}
+                    </button>
+                    <p style={S.small}>অর্ডার মোছা যায় না। ভুল হলে অবস্থা “বাতিল” করে সেভ করুন।</p>
+
+                    {history[o.public_uuid] && (
+                      <div>
+                        <span style={S.label}>অবস্থার ইতিহাস</span>
+                        {(history[o.public_uuid].status || []).map((h, i) => (
+                          <div key={i} style={S.small}>
+                            {dateLabel(h.created_at)} {timeLabel(h.created_at)} · {STATUS[h.status] || h.status}
+                            {h.note ? ' · ' + h.note : ''}
+                          </div>
+                        ))}
+                        <span style={S.label}>কে কখন বদলেছে</span>
+                        {(history[o.public_uuid].audit || []).slice(-10).map((a, i) => (
+                          <div key={i} style={S.small}>
+                            {dateLabel(a.created_at)} {timeLabel(a.created_at)} · {a.action}
+                            {a.actor_id ? ' · ' + String(a.actor_id).slice(0, 8) : ' · কাস্টমার/সিস্টেম'}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {filtered.length === 0 && !loading && <p>এই খোঁজে কোনো অর্ডার নেই।</p>}
+        </div>
+      )}
+
+      {tab === 'customers' && (
+        <div>
+          <input style={S.input} placeholder="নাম বা ফোন খুঁজুন" value={custSearch}
+            onChange={(e) => setCustSearch(e.target.value)} />
+          <p style={S.small}>এক ফোন নম্বরে এক সারি, সব সময়ের হিসাব। কার্ডে চাপ দিলে পুরো ইতিহাস।</p>
+          {customers
+            .filter((c) => !custSearch || (c.name || '').toLowerCase().includes(custSearch.toLowerCase()) || c.phone.includes(custSearch.replace(/[^0-9]/g, '')))
+            .map((c) => (
+              <div key={c.phone} style={{ ...S.card, marginBottom: 10 }}>
+                <div onClick={() => setExpandedCust(expandedCust === c.phone ? null : c.phone)} style={{ cursor: 'pointer' }}>
+                  <b>{c.name}</b> · {bn(c.phone)}
+                  <div style={S.small}>{c.address}</div>
+                  <div style={{ marginTop: 6 }}>
+                    অর্ডার <b>{bn(c.total)}</b> · মোট কেনা <b>{money(c.spent)}</b>
+                  </div>
+                  <div style={S.small}>প্রথম {dateLabel(c.first)} · শেষ {dateLabel(c.last)}</div>
+                </div>
+                {expandedCust === c.phone && (
+                  <div style={{ borderTop: '1px solid #eee', marginTop: 10, paddingTop: 8 }}>
+                    {c.list.map((o) => (
+                      <div key={o.public_uuid} style={{ marginBottom: 8 }}>
+                        <b>{bn(labelOf(o))}</b> · {dateLabel(o.created_at)} {timeLabel(o.created_at)} · {STATUS[o.status] || o.status} · {money(o.total_amount)}
+                        <div style={S.small}>{itemsOf(o).map((i) => `${i.name} ×${bn(i.qty)}`).join(', ')}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+        </div>
+      )}
+
+      {tab === 'hisab' && (
+        <div>
+          <div style={S.chips}>
+            <button style={S.chip(chartMode === 'daily')} onClick={() => setChartMode('daily')}>প্রতিদিন (৩০ দিন)</button>
+            <button style={S.chip(chartMode === 'monthly')} onClick={() => setChartMode('monthly')}>প্রতি মাস (১২ মাস)</button>
+          </div>
+          <div style={{ ...S.card, overflowX: 'auto' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 150, minWidth: chart.length * 26 }}>
+              {chart.map((c, i) => (
+                <div key={i} title={`${c.label}: ${money(c.sales)}, ${bn(c.n)} অর্ডার`}
+                  style={{ flex: 1, textAlign: 'center' }}>
+                  <div style={{ fontSize: 10 }}>{c.sales ? bn(Math.round(c.sales)) : ''}</div>
+                  <div style={{ background: '#102A4A', borderRadius: '6px 6px 0 0', height: Math.max(3, (c.sales / maxChart) * 105) }} />
+                  <div style={{ fontSize: 10, color: '#666' }}>{c.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <p style={S.small}>নিচের হিসাবগুলো উপরে বেছে নেওয়া সময়ের, বাতিল অর্ডার বাদে।</p>
+
+          <div style={S.grid}>
+            <div style={S.card}><div style={S.small}>লাভ (কেনা দাম জানা অর্ডারে)</div><div style={S.big}>{money(hisab.profit)}</div>
+              <div style={S.small}>{bn(hisab.profitOrders)}টা অর্ডারে হিসাব হয়েছে · {bn(hisab.costKnown)}/{bn(hisab.itemCount)} পণ্যে কেনা দাম আছে</div></div>
+            <div style={S.card}><div style={S.small}>ডেলিভারি চার্জ পাওয়া</div><div style={S.big}>{money(hisab.delivery)}</div></div>
+            <div style={S.card}><div style={S.small}>ছাড় দেওয়া</div><div style={S.big}>{money(hisab.discount)}</div></div>
+          </div>
+
+          <h3>বেশি বিক্রি হওয়া পণ্য</h3>
+          {hisab.best.map((p, i) => (
+            <div key={i} style={{ ...S.card, marginBottom: 8 }}>
+              <b>{bn(i + 1)}. {p.name}</b> {p.unit && <span style={S.small}>({p.unit})</span>}
+              <div style={S.small}>পরিমাণ {bn(p.qty)} · বিক্রি {money(p.revenue)}</div>
+            </div>
+          ))}
+          {hisab.best.length === 0 && <p style={S.small}>এই সময়ে বিক্রি নেই।</p>}
+
+          <h3>বিক্রি হয়নি এমন পণ্য</h3>
+          <p style={S.small}>{hisab.unsold.length ? hisab.unsold.map((p) => p.name).join(', ') : 'সব পণ্যই বিক্রি হয়েছে।'}</p>
+
+          <h3>বড় কাস্টমার</h3>
+          {hisab.topCust.map((c, i) => (
+            <div key={i} style={{ ...S.card, marginBottom: 8 }}>
+              <b>{c.name}</b> · {bn(c.phone || '')}
+              <div style={S.small}>অর্ডার {bn(c.orders)} · কেনা {money(c.spent)}</div>
+            </div>
+          ))}
+
+          <h3>এলাকা অনুযায়ী অর্ডার</h3>
+          {hisab.areas.map((a, i) => (
+            <div key={i} style={{ ...S.card, marginBottom: 8 }}>
+              <b>{a.area}</b>
+              <div style={S.small}>অর্ডার {bn(a.orders)} · বিক্রি {money(a.sales)}</div>
+            </div>
+          ))}
+
+          <h3>ব্যস্ত সময়</h3>
+          {hisab.hours.map((x) => (
+            <div key={x.h} style={S.small}>{bn(String(x.h).padStart(2, '0'))}:০০–{bn(String((x.h + 1) % 24).padStart(2, '0'))}:০০ · {bn(x.n)}টা অর্ডার</div>
+          ))}
+
+          <h3>পণ্যের কেনা দাম বসান</h3>
+          <p style={S.small}>এটা কাস্টমার দেখতে পাবে না। বসালে পরের অর্ডারে লাভ নিজে নিজে হিসাব হবে। পুরনো অর্ডারের দাম বদলাবে না।</p>
+          <input style={S.input} placeholder="পণ্য খুঁজুন" value={costSearch} onChange={(e) => setCostSearch(e.target.value)} />
+          {products
+            .filter((p) => !costSearch || (p.name || '').toLowerCase().includes(costSearch.toLowerCase()))
+            .slice(0, 30)
+            .map((p) => (
+              <div key={String(p.id)} style={{ ...S.row, marginTop: 8 }}>
+                <div style={{ flex: 1, minWidth: 140 }}>
+                  <b>{p.name}</b>
+                  <div style={S.small}>{p.unit} · বিক্রির দাম {money(p.price)} · কেনা দাম {costs[String(p.id)] !== undefined ? money(costs[String(p.id)]) : 'বসানো হয়নি'}</div>
+                </div>
+                <input style={{ ...S.input, width: 120 }} inputMode="decimal" placeholder="কেনা দাম"
+                  value={costDraft[String(p.id)] ?? ''}
+                  onChange={(e) => setCostDraft((d) => ({ ...d, [String(p.id)]: e.target.value }))} />
+                <button style={S.btn} onClick={() => saveCost(p)}>সেভ</button>
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}
