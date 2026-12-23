@@ -586,7 +586,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       if (/^নতুন$/.test(t)) key = "new";
       else if (/কনফার্ম/.test(t)) key = "confirmed";
       else if (/প্যাকিং/.test(t)) key = "packing";
-      else if (/রাস্তায়|ডেলিভারিতে|ডেলিভারির পথে|পাঠান/.test(t)) key = "way";
+      else if (/রাস্তায়|ডেলিভারিতে|ডেলিভারির পথে/.test(t) && !/WhatsApp|SMS/i.test(t)) key = "way";
       else if (/ডেলিভারড|পৌঁছেছে|ডেলিভারি সম্পন্ন/.test(t)) key = "delivered";
       else if (/^বাতিল/.test(t)) key = "cancelled";
       if (key && (btn.closest(".da-order-card") || activeTab === "orders")) {
