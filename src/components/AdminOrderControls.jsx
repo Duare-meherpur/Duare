@@ -33,8 +33,8 @@ function messageFor(order, riderName, riderPhone) {
   if (order.status === 'out_for_delivery' && (riderName || riderPhone)) {
     text += `\nরাইডার: ${riderName || ''}${riderPhone ? ' · ' + riderPhone : ''}`
   }
-  if (order.track_token) {
-    text += `\nট্র্যাক করুন: ${window.location.origin}${window.location.pathname}${trackHash(order.order_no, order.track_token)}`
+  if (order.public_uuid) {
+    text += `\nট্র্যাক করুন: ${window.location.origin}${window.location.pathname}${trackHash(order.order_no, order.public_uuid)}`
   }
   return text
 }
