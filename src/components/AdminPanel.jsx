@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import BannerAdmin from './BannerAdmin.jsx'
+import AdminHomeLayout from './AdminHomeLayout.jsx'
 import VendorCardAdmin from './VendorCardAdmin.jsx'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
@@ -279,6 +280,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
 
   return <div className="admin">
       <BannerAdmin />
+      <AdminHomeLayout />
       <VendorCardAdmin />
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
     <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
