@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import TrackingAnimation from './TrackingAnimation.jsx'
 import { supabase } from '../lib/supabase.js'
 import { cleanPhone } from '../lib/format.js'
 
@@ -115,7 +116,8 @@ export default function OrderTrack({ orderNo, token, phone, onHome }) {
 
         {kind === 'ok' && data && data.status !== 'cancelled' && (
           <>
-            <ol style={{ listStyle: 'none', padding: 0, margin: '18px 0 0' }}>
+            <TrackingAnimation status={data.status} />
+          <ol style={{ listStyle: 'none', padding: 0, margin: '18px 0 0' }}>
               {TRACK_STEPS.map(([key, label], i) => {
                 const done = i < stepIndex || data.status === 'delivered'
                 const current = i === stepIndex && data.status !== 'delivered'
