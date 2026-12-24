@@ -2861,7 +2861,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     function addToggle(card,labelOpen,labelClose){
       if(card.querySelector(':scope > .da-final-toggle'))return;
-      var first=card.firstElementChild;if(first)first.classList.add('da-final-summary');
+      var kids=[].slice.call(card.children);
+      var first=kids.filter(function(k){var t=txt(k);return t.indexOf('অর্ডার #')>=0||t.indexOf('#D-')>=0;})[0]||card.firstElementChild;
+      if(first)first.classList.add('da-final-summary');
       var btn=document.createElement('button');btn.type='button';btn.className='da-final-toggle';btn.textContent=labelOpen;
       btn.addEventListener('click',function(ev){
         ev.preventDefault();ev.stopPropagation();
@@ -2872,6 +2874,21 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     function fix(){
       try{
+        var header=document.querySelector('#da-header');
+        if(header){
+          var sub=header.querySelector('.da-final-subtitle');
+          if(!sub){sub=document.createElement('div');sub.className='da-final-subtitle';header.appendChild(sub);}
+          var on=document.querySelector('#da-tabbar button.da-tab-on');
+          var label=on?txt(on).replace(/[0-9০-৯]+$/,'').trim():'';
+          var want='Final'+(label?' · '+label:'');
+          if(sub.textContent!==want)sub.textContent=want;
+        }
+        var chipLabels=['সব','নতুন','কনফার্মড','প্যাকিং','ডেলিভারির পথে','ডেলিভারড','বাতিল'];
+        var chipBtns=[].slice.call(document.querySelectorAll('button')).filter(function(b){
+          return visible(b)&&chipLabels.indexOf(txt(b).replace(/\s*[0-9০-৯]+$/,''))>=0&&!b.closest('#da-tabbar');
+        });
+        if(chipBtns.length>=4&&chipBtns[0].parentNode)chipBtns[0].parentNode.classList.add('da-final-chips');
+
         document.querySelectorAll('button,a').forEach(function(b){
           if(txt(b)==='হোম সেকশন'){b.style.display='none';return;}
           var walker=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);
