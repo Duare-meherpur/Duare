@@ -6,7 +6,7 @@ const MAX_BANNERS = 4
 const btn = {
   padding: '7px 10px',
   borderRadius: 999,
-  border: '1px solid #E8DCC8',
+  border: '1px solid #d7e1ec',
   background: '#FFFFFF',
   color: '#102A4A',
   fontSize: 13,
@@ -36,7 +36,7 @@ function compressImage(file) {
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
         const ctx = canvas.getContext('2d')
-        ctx.fillStyle = '#FFF8EF'
+        ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
         canvas.toBlob(
@@ -293,7 +293,7 @@ export default function BannerAdmin() {
       style={{
         margin: 12,
         background: '#FFFFFF',
-        border: '1px solid #F0DFC8',
+        border: '1px solid #d7e1ec',
         borderRadius: 18,
         overflow: 'hidden',
         boxShadow: '0 6px 18px rgba(16,42,74,0.06)',
@@ -318,7 +318,7 @@ export default function BannerAdmin() {
           <span style={{ display: 'block', fontWeight: 800, fontSize: 17 }}>
             🖼️ লাইভ ব্যানার
           </span>
-          <span style={{ display: 'block', fontSize: 13, color: '#7A6A55', marginTop: 2 }}>
+          <span style={{ display: 'block', fontSize: 13, color: '#5b7186', marginTop: 2 }}>
             {banners.length}/৪টা · হোমে সার্চ বারের নিচে দেখাবে
           </span>
         </span>
@@ -328,10 +328,10 @@ export default function BannerAdmin() {
       <div
         style={{
           padding: '12px 14px 14px',
-          borderTop: '1px solid #F7E8D2',
+          borderTop: '1px solid #e8eff6',
         }}
       >
-        <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.55, color: '#5B4A35' }}>
+        <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.55, color: '#102a4a' }}>
           নোটিশ, অফার বা বিশেষ পণ্যের ছবি দিন। ছবির মাপ <b>1200 × 600</b> হলে
           সবচেয়ে ভালো দেখাবে। গুরুত্বপূর্ণ লেখা ছবির মাঝখানে রাখুন, একদম ধারে
           রাখলে কাটতে পারে। প্রতিটা ছবি ৪ সেকেন্ড করে থাকবে।
@@ -346,10 +346,10 @@ export default function BannerAdmin() {
             boxSizing: 'border-box',
             padding: '11px 12px',
             borderRadius: 12,
-            border: '1px solid #E8DCC8',
+            border: '1px solid #d7e1ec',
             fontSize: 15,
             marginBottom: 10,
-            background: '#FFFCF6',
+            background: '#ffffff',
             color: '#102A4A',
           }}
         />
@@ -363,7 +363,7 @@ export default function BannerAdmin() {
             padding: 13,
             borderRadius: 14,
             border: 'none',
-            background: busy || full ? '#D8CDBB' : '#F97316',
+            background: busy || full ? '#d7e1ec' : '#102a4a',
             color: '#FFFFFF',
             fontSize: 16,
             fontWeight: 800,
@@ -409,12 +409,12 @@ export default function BannerAdmin() {
           </p>
         )}
         {loading && (
-          <p style={{ margin: '12px 0 0', fontSize: 14, color: '#7A6A55' }}>
+          <p style={{ margin: '12px 0 0', fontSize: 14, color: '#5b7186' }}>
             ব্যানার আনা হচ্ছে...
           </p>
         )}
         {!loading && banners.length === 0 && (
-          <p style={{ margin: '12px 0 0', fontSize: 14, lineHeight: 1.55, color: '#7A6A55' }}>
+          <p style={{ margin: '12px 0 0', fontSize: 14, lineHeight: 1.55, color: '#5b7186' }}>
             এখনো ব্যানার নেই। ছবি যোগ করলেই হোমে দেখাবে। ব্যানার না থাকলে হোম
             আগের মতোই থাকবে, ফাঁকা জায়গা দেখাবে না।
           </p>
@@ -429,9 +429,9 @@ export default function BannerAdmin() {
               alignItems: 'flex-start',
               padding: 10,
               marginTop: 10,
-              border: '1px solid #F3E5CF',
+              border: '1px solid #e8eff6',
               borderRadius: 16,
-              background: '#FFFCF6',
+              background: '#ffffff',
             }}
           >
             <img
@@ -443,7 +443,7 @@ export default function BannerAdmin() {
                 aspectRatio: '2 / 1',
                 objectFit: 'cover',
                 borderRadius: 12,
-                background: '#FFF1DE',
+                background: '#e8eff6',
                 opacity: banner.active ? 1 : 0.45,
               }}
             />
@@ -458,7 +458,7 @@ export default function BannerAdmin() {
                   boxSizing: 'border-box',
                   padding: '8px 10px',
                   borderRadius: 10,
-                  border: '1px solid #E8DCC8',
+                  border: '1px solid #d7e1ec',
                   fontSize: 14,
                   background: '#FFFFFF',
                   color: '#102A4A',
@@ -469,7 +469,7 @@ export default function BannerAdmin() {
                   margin: '6px 0',
                   fontSize: 12,
                   fontWeight: 700,
-                  color: banner.active ? '#15803D' : '#9A3412',
+                  color: banner.active ? '#15803D' : '#102a4a',
                 }}
               >
                 {banner.active ? '● চালু আছে, হোমে দেখাচ্ছে' : '○ বন্ধ আছে, হোমে দেখাচ্ছে না'}
@@ -520,7 +520,7 @@ export default function BannerAdmin() {
                   type="button"
                   disabled={busy}
                   onClick={() => deleteBanner(banner)}
-                  style={{ ...btn, color: '#C2410C' }}
+                  style={{ ...btn, color: '#102a4a' }}
                 >
                   মুছুন
                 </button>
