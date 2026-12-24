@@ -350,3 +350,14 @@ body .vendor-grid .vendor-card img{position:absolute !important;inset:0 !importa
 .v29-arrow{display:none!important}
 .v29-box img{padding:4px}
 .v29-box img.v29-img-custom{padding:0}
+
+/* DUARE ADMIN FINAL THEME START */
+.admin,.admin-card{background:#F2F6FA!important;color:#102A4A}
+.admin button,.admin-card button{min-height:44px!important;padding:10px 14px!important;border-radius:12px!important;font-size:14px!important;font-weight:600!important;line-height:1.35!important}
+.admin input,.admin-card input,.admin select,.admin-card select,.admin textarea,.admin-card textarea{border:1px solid #D7E1EC!important;border-radius:12px!important;padding:11px 12px!important;font-size:15px!important;color:#102A4A!important;background:#fff!important}
+.admin input:focus,.admin-card input:focus,.admin select:focus,.admin-card select:focus,.admin textarea:focus,.admin-card textarea:focus{outline:none!important;border-color:#102A4A!important;box-shadow:0 0 0 3px #E8EFF6!important}
+.admin h1,.admin-card h1{font-size:20px!important;color:#102A4A!important}
+.admin h2,.admin-card h2{font-size:17px!important;color:#102A4A!important}
+.admin h3,.admin-card h3{font-size:15px!important;color:#102A4A!important}
+.admin label,.admin-card label{font-size:13px!important;color:#33475E!important}
+/* DUARE ADMIN FINAL THEME END */
