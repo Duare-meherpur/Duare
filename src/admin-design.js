@@ -2002,21 +2002,21 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-sub{margin:0 0 10px;color:#5b6b7f;font-size:13px;line-height:1.5}',
     '.da-v30-warn{background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
     '.da-v30-ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
-    '.da-v30-box{background:#FFF8EF;border:1px solid #ead9c2;border-radius:14px;padding:10px;margin:8px 0}',
-    '.da-v30-order{border:1px solid #e5e7eb;border-left:6px solid #22c55e;border-radius:14px;padding:10px;margin:10px 0;background:#fff}',
+    '.da-v30-box{background:#e8eff6;border:1px solid #c9d8e8;border-radius:14px;padding:10px;margin:8px 0}',
+    '.da-v30-order{border:1px solid #e5e7eb;border-left:6px solid #3d6184;border-radius:14px;padding:10px;margin:10px 0;background:#fff}',
     '.da-v30-order.yellow{border-left-color:#eab308}.da-v30-order.red{border-left-color:#ef4444}',
     '.da-v30-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}',
     '.da-v30-badge{background:#102A4A;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
     '.da-v30-night{background:#312e81;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
     '.da-v30-timers{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin:10px 0}',
-    '.da-v30-timerbox{border-radius:12px;padding:9px;background:#f0fdf4;border:1px solid #bbf7d0}',
+    '.da-v30-timerbox{border-radius:12px;padding:9px;background:#e8eff6;border:1px solid #e8eff6}',
     '.da-v30-timerbox.yellow{background:#fefce8;border-color:#fde68a}.da-v30-timerbox.red{background:#fef2f2;border-color:#fecaca}',
     '.da-v30-timerbox small{display:block;color:#5b6b7f;font-size:12px;line-height:1.4}',
     '.da-v30-timerbox b{display:block;font-size:20px;margin:2px 0}',
     '.da-v30-steps{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}',
     '.da-v30-step{font-size:11px;border-radius:999px;padding:4px 8px;background:#f1f5f9;color:#64748b}',
     '.da-v30-step.done{background:#dcfce7;color:#166534}.da-v30-step.now{background:#102A4A;color:#fff;font-weight:700}',
-    '.da-v30-note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px;margin:8px 0;font-size:13px;line-height:1.5}',
+    '.da-v30-note{background:#e8eff6;border:1px solid #c9d8e8;border-radius:10px;padding:8px;margin:8px 0;font-size:13px;line-height:1.5}',
     '.da-v30-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
     '.da-v30-btns button{flex:1 1 135px}',
     '.da-v30-btns a{flex:1 1 135px;display:flex}.da-v30-btns a button{width:100%}',
@@ -2026,12 +2026,12 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '#da-v30-timer button.danger{background:#fee2e2;color:#991b1b}',
     '.da-v30-input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:11px;font-size:15px;margin:6px 0;background:#fff;color:#102A4A}',
     '.da-v30-follow-row{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:10px 0}',
-    '.da-v30-follow-row.done{opacity:.72;background:#f0fdf4}',
+    '.da-v30-follow-row.done{opacity:.72;background:#e8eff6}',
     '.da-v30-small{font-size:13px;color:#5b6b7f;line-height:1.55}',
     '#da-v30-alerts{position:fixed;top:78px;left:10px;right:10px;z-index:99999;font-family:system-ui,sans-serif;pointer-events:none}',
     '#da-v30-alerts:empty{display:none}',
     '.da-v30-alert{pointer-events:auto;background:#102A4A;color:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}',
-    '.da-v30-alert.red{background:#991b1b}.da-v30-alert.yellow{background:#854d0e}',
+    '.da-v30-alert.red{background:#16365e}.da-v30-alert.yellow{background:#16365e}',
     '.da-v30-alert b{font-size:16px}.da-v30-alert p{margin:5px 0;line-height:1.5}',
     '.da-v30-mini{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:#102A4A;font-family:system-ui,sans-serif;font-size:14px;font-weight:700;line-height:1.5}',
     '.da-v30-mini.yellow{background:#fefce8;border-color:#fde68a}.da-v30-mini.red{background:#fef2f2;border-color:#fecaca;color:#9f1239}',
@@ -2840,3 +2840,17 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 })();
 /* DUARE V30 TIMER FOLLOWUP END */
 
+
+
+/* DUARE ADMIN FINAL THEME JS: hide duplicate home section pill, Bengali call labels. No feature removed. */
+;(function(){try{
+function daFinalFix(){try{
+document.querySelectorAll("button").forEach(function(b){var t=(b.textContent||"").trim();
+if(t==="হোম সেকশন"){b.style.display="none";}
+else if(t==="Call"){b.textContent="কল";}
+else if(t==="WhatsApp"){b.textContent="ওয়াটসঅ্যাপ";}
+});
+}catch(e){}}
+daFinalFix();setInterval(daFinalFix,900);
+if(window.MutationObserver){new MutationObserver(daFinalFix).observe(document.documentElement,{childList:true,subtree:true});}
+}catch(e){}})();
