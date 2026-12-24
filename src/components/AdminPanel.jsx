@@ -289,12 +289,13 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   })
 
   return <div className="admin">
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
-    <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
-    <div className="tabs">
+    <div className="da-react-chrome">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
+      <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
+    </div>
+    <div className="tabs da-react-tabs">
       <button className={`tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>অর্ডার ({toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন)</button>
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
-        <button className={`tab ${tab === 'sections' ? 'active' : ''}`} onClick={() => setTab('sections')}>হোম সেকশন</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>হোম সাজানো</button>
       <button className={`tab ${['more', 'report', 'password'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
@@ -306,6 +307,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <BannerAdmin />
       <AdminHomeLayout />
       <VendorCardAdmin />
+      <div className="da-block">
+        <h3 className="da-block-title">হোম সেকশন</h3>
+        <p className="da-page-hint" style={{ marginBottom: 10 }}>হোম পেজের বিশেষ সেকশন ও বক্স সাজানো।</p>
+        <AdminSections products={products} />
+      </div>
     </>}
 
     {tab === 'more' && <>
@@ -327,7 +333,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         </button>
       </div>
 
-      <div className="admin-card"><h3>পেজ ডিজাইন</h3>
+      <div className="admin-card da-page-design">
+        <h3 className="da-block-title">পেজ ডিজাইন</h3>
+        <p className="da-page-hint">কাস্টমার অ্যাপের হিরো, নম্বর ও কোন অংশ দেখাবে — এখানে।</p>
         <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
         <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
         <div className="row"><div className="field"><label>WhatsApp নম্বর</label><input value={settingsForm.whatsapp} onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })} /></div><div className="field"><label>ফোন নম্বর</label><input value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} /></div></div>
@@ -340,8 +348,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'report' && <><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><ReportPanel /></>}
-      {tab === 'sections' && <><AdminSections products={products} />
-        <AdminCustomBoxes /></>}
+      
       {tab === 'products' && <>
       <div className="da-search-wrap"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
       <div className="da-chip-row">
@@ -392,7 +399,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'settings' && <>
-      <div className="admin-card"><h3>ক্যাটাগরি</h3>
+      <p className="da-page-hint">ক্যাটাগরির নাম, আইকন ও রঙ বদলালে কাস্টমার অ্যাপে দেখা যাবে।</p>
+      <div className="da-list-head"><span>ক্যাটাগরি</span><span>{toBnDigits(categories.length)}টা</span></div>
+      <div className="da-cat-list">
         {categories.map((c, idx) => {
           const letter = (c.short || c.label || 'ক').trim().charAt(0)
           const count = products.filter((p) => p.category === c.label).length
@@ -416,7 +425,10 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
             </div>
           )
         })}
-        <div className="field"><label>নতুন ক্যাটাগরি</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
+      </div>
+      <div className="admin-card da-new-cat">
+        <h3 className="da-block-title">নতুন ক্যাটাগরি</h3>
+        <div className="field"><label>ক্যাটাগরির নাম</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
         <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
         <div className="field"><label>নতুন ক্যাটাগরির আইকন (ঐচ্ছিক)</label>
           <div className="row" style={{ alignItems: 'center' }}>
@@ -432,8 +444,19 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'orders' && <>
-      <div className="tabs"><button className={`tab ${orderFilter === 'all' ? 'active' : ''}`} onClick={() => changeOrderFilter('all')}>সব</button>{STATUS_KEYS.map((k) => <button key={k} className={`tab ${orderFilter === k ? 'active' : ''}`} onClick={() => changeOrderFilter(k)}>{STATUS[k]}</button>)}</div>
-      <label className="toggle"><span>🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</span><input type="checkbox" checked={soundOn} onChange={async (e) => { const on = e.target.checked; setSoundOn(on); try { localStorage.setItem('duare-sound', on ? '1' : '0') } catch {} if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission() } catch {} } }} /></label><p className="note">Admin পাতা খোলা বা background-এ থাকলে আওয়াজ ও নোটিফিকেশন আসবে। ফোনে সব বন্ধ থাকলেও পেতে ntfy সেটআপ লাগবে।</p>
+      <div className="da-chip-row da-order-filters">
+        <button type="button" className={`da-chip ${orderFilter === 'all' ? 'on' : ''}`} onClick={() => changeOrderFilter('all')}>সব</button>
+        {STATUS_KEYS.map((k) => (
+          <button type="button" key={k} className={`da-chip ${orderFilter === k ? 'on' : ''}`} onClick={() => changeOrderFilter(k)}>{STATUS[k]}</button>
+        ))}
+      </div>
+      <div className="da-notify-row">
+        <label className="da-notify-toggle">
+          <span>🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</span>
+          <input type="checkbox" checked={soundOn} onChange={async (e) => { const on = e.target.checked; setSoundOn(on); try { localStorage.setItem('duare-sound', on ? '1' : '0') } catch {} if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission() } catch {} } }} />
+        </label>
+        <p className="da-notify-hint">Admin খোলা বা background-এ থাকলে আওয়াজ আসবে। ফোন বন্ধ থাকলে ntfy লাগবে।</p>
+      </div>
       {filteredOrders.length === 0 && <div className="empty" style={{ marginTop: 12 }}>এই ফিল্টারে কোনো অর্ডার নেই।</div>}
       {visibleOrders.map((o) => (
         <div className={`order-card da-order-card status-${o.status || 'new'}`} key={o.id}>
