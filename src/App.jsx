@@ -2,6 +2,8 @@ import TrackingLinkPage from './components/TrackingLinkPage.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LiveBanner from './components/LiveBanner.jsx'
 import { CategoryPage, HomeLayoutStyles, RunningBar, SquareIcons, homeCards, useHomeConfig } from './components/HomeLayoutV2.jsx'
+import { DuareV28Home, CategoryGridPage, SectionPage, V28Description, V28SearchResults } from './components/DuareV28.jsx'
+import { smartSearchProducts, hasExactMatch } from './lib/smartSearch.js'
 import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
@@ -125,6 +127,9 @@ useEffect(() => { if (!loading) { __duareSignalCatalogReady(); setSplashRetrying
   }, [])
   const [selected, setSelected] = useState(null)
   const [cartOpen, setCartOpen] = useState(false)
+  const [buyNow, setBuyNow] = useState(null)
+  const [catGridOpen, setCatGridOpen] = useState(false)
+  const [sectionPage, setSectionPage] = useState(null)
 const [scrollTab, setScrollTab] = useState('home')
 const navLockRef = useRef(null)
 const cartOpenRef = useRef(false)
@@ -242,7 +247,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   const filtered = useMemo(() => {
     let list = products
     if (activeCat !== 'সব') list = list.filter((p) => p.category === activeCat)
-    if (query.trim()) list = list.filter((p) => matchesSearch(p, query))
+    if (query.trim()) list = smartSearchProducts(list, query)
     return list
   }, [products, activeCat, query])
 
@@ -261,7 +266,9 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       return [...prev, { id: p.id, name: p.name, unit: p.unit, sell_mode: sellModeOf(p), price: p.price ?? null, qty, image_url: p.image_url || null, icon: p.icon, color: p.color, category: p.category, brand: p.brand || '' }]
     })
   }
-  const addOne = (p) => { setQty(p, qtyOf(p.id) + 1); setSelected(null) } // cart করলেও এই পাতাতেই থাকবে, কার্ট নিজে নিজে খুলবে না
+  const addOne = (p) => { setQty(p, qtyOf(p.id) + 1); setSelected(null) }
+  const openBuyNow = (p) => { const qty = sellModeOf(p) === 'kg' ? sheetQty : 1; setBuyNow({ id: p.id, name: p.name, unit: p.unit, price: p.price ?? null, qty, image_url: p.image_url || null, icon: p.icon, color: p.color, category: p.category, brand: p.brand || '', sell_mode: p.sell_mode }); setCartOpen(true) }
+  const v28SetCheckoutQty = (item, qty) => { if (buyNow) { if (qty <= 0) { setBuyNow(null); setCartOpen(false) } else setBuyNow({ ...item, qty }) } else setQty(item, qty) } // cart করলেও এই পাতাতেই থাকবে, কার্ট নিজে নিজে খুলবে না
   // বিবরণ-শিটে বাছা পরিমাণ: শুধু শিটের ভেতরের বাছাই, কার্টে যাবে "কার্টে যোগ করুন" চাপলেই।
   // ডিফল্ট: কার্টে থাকলে কার্টের পরিমাণ, না থাকলে ১ কেজি। শিট বন্ধ হলে বাছাই মুছে যায়।
   const [sheetPick, setSheetPick] = useState(null)
@@ -285,11 +292,12 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   }
 
   const placeOrder = async () => {
-    if (!cart.length) return
+    const orderItems = buyNow ? [buyNow] : cart
+    if (!orderItems.length) return
     if (!validateForm()) return
     setPlacing(true)
     const cust = { ...customer, phone: cleanPhone(customer.phone) }
-    const items = cart.map((i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি'
+    const items = orderItems.map((i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি'
       ? { id: i.id, name: i.name, unit: weightLabel(i.qty), qty: 1, price: i.price != null && i.price !== '' ? Math.round(Number(i.price) * i.qty) : null }
       : { id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null })
     try {
@@ -306,7 +314,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       const record = { order_no: orderNo, track_token: trackToken, items, customer: cust, at: new Date().toISOString() }
       addPastOrder(record); setPastOrders(loadPastOrders())
       setOrderResult({ orderNo, trackToken, items, customer: cust })
-      setCart([]); saveCart([])
+      if (buyNow) { setBuyNow(null) } else { setCart([]); saveCart([]) }
     } catch (e) {
       setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। কারণ: ' + ((e && (e.message || e.code)) || 'জানা যায়নি') + '। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
     } finally { setPlacing(false) }
@@ -315,7 +323,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   const reorder = (past) => {
     setCart(past.items.map((i) => ({ ...i, qty: i.qty })))
     if (past.customer) setCustomer({ ...past.customer })
-    setCartOpen(true); setShowPast(false)
+    { setBuyNow(null); setCartOpen(true) }; setShowPast(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -323,16 +331,16 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
     const el = document.getElementById(id)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const goHome = () => { lockNavHighlight('home'); setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const goCategory = () => { lockNavHighlight('category'); scrollToId('all-products') }
-  const openCategory = (label) => { setPageCat(label); window.scrollTo(0, 0); setActiveCat(label); setTimeout(() => scrollToId('all-products'), 50) }
+  const goHome = () => { lockNavHighlight('home'); setPageCat(null); setCatGridOpen(false); setSectionPage(null); setActiveCat('সব'); setQuery(''); if (window.location.hash.startsWith('#/category/')) window.history.replaceState({ duare: window.history.state?.duare || 0 }, '', window.location.pathname + window.location.search); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const goCategory = () => { lockNavHighlight('category'); setPageCat(null); setSectionPage(null); setActiveCat('সব'); setCatGridOpen(true); window.scrollTo(0, 0) }
+  const openCategory = (label, keepGrid) => { if (!keepGrid) setCatGridOpen(false); setSectionPage(null); setPageCat(label); window.scrollTo(0, 0); setActiveCat(label) }
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
   const browsing = activeCat !== 'সব' || query !== ''
   const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute
-  const depth = (browsing ? 1 : 0) + (selected ? 1 : 0) + (sheetOpen ? 1 : 0)
+  const depth = (sheetOpen ? 1 : 0) + (selected ? 1 : 0) + (pageCat ? 1 : 0) + (sectionPage ? 1 : 0) + (catGridOpen ? 1 : 0) + ((query.trim() && !pageCat && !catGridOpen && !sectionPage) ? 1 : 0)
   const layersRef = useRef({})
-  layersRef.current = { browsing, selected: !!selected, sheetOpen, depth }
+  layersRef.current = { browsing, selected: !!selected, sheetOpen, pageCat: !!pageCat, sectionPage: !!sectionPage, catGridOpen, depth }
   const goingBackRef = useRef(false)
 
   const syncHistory = () => {
@@ -357,6 +365,9 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       if (extra <= 0) { syncHistory(); return }
       if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); extra-- }
       if (extra > 0 && now.selected) { setSelected(null); extra-- }
+      if (extra > 0 && now.pageCat) { setPageCat(null); setActiveCat('সব'); if (window.location.hash.startsWith('#/category/')) window.history.replaceState({ duare: e.state?.duare || 0 }, '', window.location.pathname + window.location.search); extra-- }
+      if (extra > 0 && now.sectionPage) { setSectionPage(null); extra-- }
+      if (extra > 0 && now.catGridOpen) { setCatGridOpen(false); extra-- }
       if (extra > 0 && now.browsing) { setActiveCat('সব'); setQuery(''); window.scrollTo({ top: 0 }) }
     }
     window.addEventListener('popstate', onPop)
@@ -364,6 +375,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   }, [])
 
   useEffect(() => { syncHistory() }, [depth])
+  useEffect(() => { const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (!capApp || !capApp.addListener) return; let handle; const p = capApp.addListener('backButton', () => { if (layersRef.current.depth > 0) window.history.back(); else if (capApp.exitApp) capApp.exitApp() }); if (p && p.then) p.then((h) => { handle = h }); return () => { if (handle && handle.remove) handle.remove() } }, [])
 
   if (trackRoute) return <OrderTrack orderNo={trackRoute.orderNo} token={trackRoute.token} phone={settings.phone} onHome={() => { setTrackRoute(null); if (window.location.hash.startsWith('#/track/')) window.history.replaceState({ duare: 0 }, '', window.location.pathname + window.location.search) }} />
 
@@ -396,7 +408,7 @@ return (
         </button>
         <div className="top-actions">
           <a className="icon-btn call-btn" aria-label="কল করুন" href={`tel:${cleanPhone(settings.phone)}`}>📞</a>
-          <button className="icon-btn cart-btn" onClick={() => setCartOpen(true)} aria-label="কার্ট খুলুন">🛒<b>{toBnDigits(cartCount)}</b></button>
+          <button className="icon-btn cart-btn" onClick={() => { setBuyNow(null); setCartOpen(true) }} aria-label="কার্ট খুলুন">🛒<b>{toBnDigits(cartCount)}</b></button>
         </div>
       </header>
         <div className="delivery-strip" data-duare-live-section="1"><span className="dot" aria-hidden />এখন ডেলিভারি চলছে · ৩০–৪৫ মিনিট · মেহেরপুর সদর</div>
@@ -445,7 +457,7 @@ return (
             cartCount={cartCount}
             settings={settings}
             onBack={() => { if (window.location.hash.startsWith('#/category/')) window.history.back(); else setPageCat(null) }}
-            onCart={() => setCartOpen(true)}
+            onCart={() => { setBuyNow(null); setCartOpen(true) }}
             onAdd={addOne}
             onSetQty={setQty}
             qtyOf={qtyOf}
@@ -455,6 +467,10 @@ return (
         )}
         <RunningBar config={homeCfg} products={products} onOpenProduct={(p) => settings.detailPage && setSelected(p)} hidden={Boolean(query.trim())} />
         <SquareIcons config={homeCfg} categories={categories} onOpen={openCategory} hidden={Boolean(query.trim())} />
+        <DuareV28Home products={products} hidden={Boolean(query.trim()) || !!pageCat} onAdd={addOne} qtyOf={qtyOf} onOpenProduct={(p) => settings.detailPage && setSelected(p)} onSeeAll={(sec, items) => setSectionPage({ title: sec.title, items })} onTrack={() => { setShowPast(true); setTimeout(() => scrollToId('past-orders'), 80) }} hasPast={pastOrders.length > 0} />
+        {query.trim() && !pageCat && <V28SearchResults products={filtered} query={query} exact={hasExactMatch(products, query)} onAdd={addOne} qtyOf={qtyOf} onOpenProduct={(p) => settings.detailPage && setSelected(p)} />}
+        <CategoryGridPage open={catGridOpen} categories={categories} onBack={() => setCatGridOpen(false)} onOpenCategory={(label) => openCategory(label, true)} />
+        <SectionPage page={sectionPage} onBack={() => setSectionPage(null)} onAdd={addOne} qtyOf={qtyOf} onOpenProduct={(p) => settings.detailPage && setSelected(p)} />
 
       {/* DUARE-CATEGORY-REMOVED-V26: হোম পেজের ক্যাটাগরি গ্রিড বাদ দেওয়া হয়েছে */}
 
@@ -473,7 +489,7 @@ return (
 
       {pastOrders.length > 0 && (
         <section className="section">
-          <h2>আগের অর্ডার</h2>
+          <span id="past-orders"></span><h2>আগের অর্ডার</h2>
           <button className="btn btn-ghost btn-block" onClick={() => setShowPast(!showPast)}>{showPast ? 'লুকান' : 'আগের অর্ডার দেখুন'}</button>
           {showPast && pastOrders.slice(0, 5).map((o, i) => (
             <div className="past" key={i}><h4>{o.order_no ? 'অর্ডার #' + o.order_no : 'অর্ডার'} · {toBnDigits(o.items.length)}টি আইটেম</h4><small>{o.items.map((x) => x.name).join(', ')}</small><div style={{ marginTop: 8 }}><button className="btn btn-orange" onClick={() => reorder(o)}>আবার অর্ডার করুন</button>{o.track_token && <button className="btn btn-navy" style={{ marginLeft: 8 }} onClick={() => setTrackRoute({ orderNo: o.order_no, token: o.track_token })}>📍 ট্র্যাক করুন</button>}</div></div>
@@ -495,7 +511,7 @@ return (
       <nav className="bottom-nav" aria-label="মূল মেনু">
         <button type="button" className={navHighlight === 'home' ? 'active' : ''} onClick={goHome}><span>🏠</span>হোম</button>
         <button type="button" className={navHighlight === 'category' ? 'active' : ''} onClick={goCategory}><span>▦</span>ক্যাটাগরি</button>
-        <button type="button" className={navHighlight === 'cart' ? 'active' : ''} onClick={() => setCartOpen(true)}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
+        <button type="button" className={navHighlight === 'cart' ? 'active' : ''} onClick={() => { setBuyNow(null); setCartOpen(true) }}><span>🧺{cartCount > 0 && <b className="nav-badge">{toBnDigits(cartCount)}</b>}</span>কার্ট</button>
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
 
@@ -524,15 +540,15 @@ return (
           <div className="card-img" style={{ background: selected.color, borderRadius: 16, marginTop: 12 }}><ProductImage p={selected} eager /></div>
           <h2 style={{ marginTop: 12 }}>{selected.name}</h2>
           <p className="note">{sellModeOf(selected) === 'kg' && selected.sell_mode === 'kg' ? 'কেজি দরে বিক্রি' : `পরিমাণ / প্যাকেট: ${selected.unit}`}{selected.brand ? ` · ব্র্যান্ড: ${selected.brand}` : ''}</p>
-          {selected.price != null && selected.price !== '' && <p className="price">{priceLabel(selected)}</p>}
-          {selected.description && <p style={{ lineHeight: 1.6 }}>{selected.description}</p>}
+          <div className="v28-price-row">{selected.price != null && selected.price !== '' ? <p className="price" style={{ margin: 0 }}>{priceLabel(selected)}</p> : <span></span>}<a className="v28-wa-small" href={waLink(`এই পণ্যটি সম্পর্কে জানতে চাই: ${selected.name} (${selected.unit})`)}>💬 জিজ্ঞাসা করুন</a></div>
+          <V28Description text={selected.description} />
           {!selected.description && <p className="note">এই পণ্য সম্পর্কে আরও জানতে বা অর্ডারের জন্য WhatsApp-এ যোগাযোগ করুন।</p>}
           {sellModeOf(selected) === 'kg' && (
             <div><p className="note" style={{ marginTop: 12 }}>পরিমাণ বেছে নিন:</p><div className="kg-chips">{KG_OPTIONS.map((n) => <button key={n} type="button" className={`kg-chip ${sheetQty === n ? 'active' : ''}`} onClick={() => setSheetPick({ id: selected.id, qty: n })}>{weightLabel(n)}</button>)}</div></div>
           )}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn btn-orange btn-block" onClick={() => { if (sellModeOf(selected) === 'kg') { setQty(selected, sheetQty); setSelected(null) } else addOne(selected) }}>কার্টে যোগ করুন</button>
-            <a className="btn btn-green btn-block" href={waLink(`এই পণ্যটি সম্পর্কে জানতে চাই: ${selected.name} (${selected.unit})`)}>WhatsApp-এ জিজ্ঞাসা করুন</a>
+            <div className="v28-sheet-actions"><button className="btn btn-orange" onClick={() => { if (sellModeOf(selected) === 'kg') { setQty(selected, sheetQty); setSelected(null) } else addOne(selected) }}>কার্টে যোগ করুন</button><button className="btn btn-navy" onClick={() => openBuyNow(selected)}>এখনই অর্ডার করুন</button></div>
+            <></>
           </div>
           {products.filter((p) => p.category === selected.category && p.id !== selected.id).slice(0, 4).length > 0 && <><h3 style={{ marginTop: 16 }}>একই ক্যাটাগরির আরও পণ্য</h3><div className="grid">{products.filter((p) => p.category === selected.category && p.id !== selected.id).slice(0, 4).map((p) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => setSelected(p)} />)}</div></>}
         </div></div>
@@ -541,15 +557,15 @@ return (
       {/* কার্ট + অর্ডার ফর্ম */}
       {cartOpen && !orderResult && (
         <div className="overlay" onClick={() => setCartOpen(false)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
-          <div className="sheet-head"><h2>কার্ট</h2><button className="close-btn" onClick={() => setCartOpen(false)}>✕</button></div>
-          {cart.length === 0 ? <div className="empty" style={{ marginTop: 12 }}>কার্ট এখনো খালি<br /><button className="btn btn-navy" style={{ marginTop: 10 }} onClick={() => setCartOpen(false)}>পণ্য দেখুন</button></div> : <>
+          <div className="sheet-head"><h2>{buyNow ? 'এখনই অর্ডার' : 'কার্ট'}</h2><button className="close-btn" onClick={() => setCartOpen(false)}>✕</button></div>
+          {(buyNow ? [buyNow] : cart).length === 0 ? <div className="empty" style={{ marginTop: 12 }}>কার্ট এখনো খালি<br /><button className="btn btn-navy" style={{ marginTop: 10 }} onClick={() => setCartOpen(false)}>পণ্য দেখুন</button></div> : <>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-              {cart.map((i) => (
+              {(buyNow ? [buyNow] : cart).map((i) => (
                 <div className={`cart-item${sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? ' cart-item-kg' : ''}`} key={i.id}>
                   {i.image_url ? <img src={i.image_url} alt="" loading="lazy" decoding="async" /> : <span style={{ fontSize: 28 }}>{iconFor(i)}</span>}
                   <div className="ci"><h4>{i.name}</h4><small>{sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? <span className="ci-nowrap">{weightLabel(i.qty)}{i.price != null && i.price !== '' ? ` · ${toBnPrice(Math.round(Number(i.price) * i.qty))}` : ''}</span> : <>{i.unit}{i.price != null && i.price !== '' ? ` · ${toBnPrice(i.price)}` : ''}</>}</small></div>
-                  <div className="qty-ctl"><button className="qty-btn" aria-label="কমান" onClick={() => setQty(i, sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round((i.qty - 0.25) * 100) / 100 : i.qty - 1)}>−</button><span className="qty-num">{sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? weightLabel(i.qty) : toBnDigits(i.qty)}</span><button className="qty-btn" aria-label="বাড়ান" onClick={() => setQty(i, sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round((i.qty + 0.25) * 100) / 100 : i.qty + 1)}>+</button></div>
-                  <button className="close-btn" aria-label="মুছুন" onClick={() => setQty(i, 0)}>🗑️</button>
+                  <div className="qty-ctl"><button className="qty-btn" aria-label="কমান" onClick={() => v28SetCheckoutQty(i, sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round((i.qty - 0.25) * 100) / 100 : i.qty - 1)}>−</button><span className="qty-num">{sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? weightLabel(i.qty) : toBnDigits(i.qty)}</span><button className="qty-btn" aria-label="বাড়ান" onClick={() => v28SetCheckoutQty(i, sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? Math.round((i.qty + 0.25) * 100) / 100 : i.qty + 1)}>+</button></div>
+                  <button className="close-btn" aria-label="মুছুন" onClick={() => v28SetCheckoutQty(i, 0)}>🗑️</button>
                 </div>
               ))}
             </div>
@@ -558,12 +574,12 @@ return (
             <div className="field"><label>ঠিকানা *</label><input value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} placeholder="বাসা / রোড / এলাকা, মেহেরপুর সদর" className={formErrors.address ? 'invalid' : ''} />{formErrors.address && <div className="err">{formErrors.address}</div>}</div>
             <div className="field"><label>মন্তব্য (ঐচ্ছিক)</label><input value={customer.note || ''} onChange={(e) => setCustomer({ ...customer, note: e.target.value })} placeholder="যেমন: প্রেসক্রিপশন আছে, বিকালে দিবেন" /></div>
             <div className="order-summary">
-              <span>মোট আইটেম: <b>{toBnDigits(cartCount)}টি</b></span>
-              {hasAnyPrice ? <span>মোট: <b>{toBnPrice(Math.round(cartTotal))}</b></span> : <span className="note">মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে</span>}
+              <span>মোট আইটেম: <b>{toBnDigits(buyNow ? 1 : cartCount)}টি</b></span>
+              {(buyNow ? [buyNow] : cart).some((i) => i.price != null && i.price !== '') ? <span>মোট: <b>{toBnPrice(Math.round((buyNow ? [buyNow] : cart).reduce((sum, i) => sum + (i.price != null && i.price !== '' ? Number(i.price) * (sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? i.qty : i.qty) : 0), 0)))}</b></span> : <span className="note">মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে</span>}
             </div>
             <button className="btn btn-orange btn-block" disabled={placing} onClick={placeOrder} style={{ marginTop: 12 }}>{placing ? 'অর্ডার পাঠানো হচ্ছে…' : 'অর্ডার কনফার্ম করুন'}</button>
-            <a className="btn btn-green btn-block" style={{ marginTop: 8 }} href={waLink(buildWaText('', cart, { ...customer, phone: cleanPhone(customer.phone) }))} onClick={(e) => { if (!validateForm()) e.preventDefault() }}>WhatsApp-এ অর্ডার পাঠান</a>
-            <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setCart([]); saveCart([]) }}>কার্ট খালি করুন</button>
+            <a className="btn btn-green btn-block" style={{ marginTop: 8 }} href={waLink(buildWaText('', buyNow ? [buyNow] : cart, { ...customer, phone: cleanPhone(customer.phone) }))} onClick={(e) => { if (!validateForm()) e.preventDefault() }}>WhatsApp-এ অর্ডার পাঠান</a>
+            {buyNow ? <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setBuyNow(null); setCartOpen(false) }}>বাতিল করুন</button> : <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setCart([]); saveCart([]) }}>কার্ট খালি করুন</button>}
             <p className="note" style={{ textAlign: 'center', marginTop: 10 }}>পেমেন্ট: Cash on Delivery · ডেলিভারি: মেহেরপুর সদর</p>
           </>}
         </div></div>
@@ -580,7 +596,7 @@ return (
           </div>
           <p className="note" style={{ marginTop: 12 }}>নাম: {orderResult.customer.name} · ফোন: {orderResult.customer.phone} · ঠিকানা: {orderResult.customer.address}</p>
           {orderResult.trackToken && <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={() => { const r = { orderNo: orderResult.orderNo, token: orderResult.trackToken }; setOrderResult(null); setCartOpen(false); setTrackRoute(r) }}>📍 অর্ডার ট্র্যাক করুন</button>}
-      {orderResult.error && <button type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }} onClick={() => { setOrderResult(null); setCartOpen(true) }}>🔁 আবার চেষ্টা করুন</button>}
+      {orderResult.error && <button type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }} onClick={() => { setOrderResult(null); { setBuyNow(null); setCartOpen(true) } }}>🔁 আবার চেষ্টা করুন</button>}
       <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
           <button className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={() => { setOrderResult(null); setCartOpen(false) }}>আরও কেনাকাটা করুন</button>
         </div></div>
