@@ -1,3 +1,4 @@
+// DUARE ADMIN FINAL THEME: white and dark blue organized design
 import { useEffect, useRef, useState, useCallback } from 'react'
 import BannerAdmin from './BannerAdmin.jsx'
 import AdminHomeLayout from './AdminHomeLayout.jsx'
