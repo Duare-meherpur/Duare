@@ -202,7 +202,7 @@ function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
           <button
             key={key}
             type="button"
-            className={`btn ${order.status === key ? 'btn-orange' : 'btn-ghost'}`}
+            className={`btn ${order.status === key ? 'btn-navy' : 'btn-ghost'}`}
             style={{ flex: '1 1 30%' }}
             disabled={order.status === key}
             aria-pressed={order.status === key}
