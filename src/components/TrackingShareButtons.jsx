@@ -49,10 +49,10 @@ export default function TrackingShareButtons({ order }) {
     setError('')
     try {
       let row = order || {}
-      let token = row.tracking_token
+      let token = row.public_uuid
       let phone = pickPhone(row)
 
-      if ((!token || !phone) && row.id) {
+      if ((!token || !phone || !row.order_no) && row.id) {
         const { data, error: fetchError } = await supabase
           .from('shop_orders')
           .select('*')
@@ -60,12 +60,12 @@ export default function TrackingShareButtons({ order }) {
           .single()
         if (fetchError) throw fetchError
         row = { ...row, ...data }
-        token = row.tracking_token
+        token = row.public_uuid
         phone = pickPhone(row)
       }
 
-      if (!token) {
-        throw new Error('tracking link তৈরি হয়নি। আগে SQL টা run করতে হবে।')
+      if (!token || !row.order_no) {
+        throw new Error('tracking link তৈরি হয়নি। অর্ডারটা আবার খুলে চেষ্টা করো।')
       }
 
       const phone880 = normalizeBdPhone(phone)
@@ -74,9 +74,9 @@ export default function TrackingShareButtons({ order }) {
       }
 
       const base = import.meta.env.BASE_URL || '/'
-      const link = `${window.location.origin}${base.endsWith('/') ? base : base + '/'}?track=${encodeURIComponent(token)}`
+      const link = `${window.location.origin}${base.endsWith('/') ? base : base + '/'}#/track/${encodeURIComponent(row.order_no)}/${encodeURIComponent(token)}`
       const statusText = STATUS_TEXT[row.status] || 'status আপডেট হচ্ছে'
-      const orderId = row.id && String(row.id).length <= 10 ? String(row.id) : ''
+      const orderId = row.order_no ? String(row.order_no) : ''
       const message = [
         'আসসালামু আলাইকুম, DUARE থেকে বলছি।',
         orderId ? `অর্ডার নং: #${orderId}` : '',
@@ -146,3 +146,4 @@ export default function TrackingShareButtons({ order }) {
     </div>
   )
 }
+
