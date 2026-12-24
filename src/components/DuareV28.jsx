@@ -266,3 +266,34 @@ export function AdminSections({ products }) {
     </div>
   )
 }
+
+
+// DUARE-V28-1 fixed search bar (scroll করলে উপরে থাকে)
+export function V28StickySearch({ query, setQuery, hidden }) {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 240)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  if (hidden || (!scrolled && !query)) return null
+  return (
+    <div className="v28-sticky-search">
+      <div className="v28-sticky-inner">
+        <span aria-hidden>🔍</span>
+        <input
+          value={query}
+          onChange={(e) => {
+            const v = e.target.value
+            setQuery(v)
+            if (v.length === 1) window.scrollTo({ top: 0 })
+          }}
+          placeholder="পণ্য খুঁজুন: তেল, চাল, tel, rice…"
+          aria-label="পণ্য খুঁজুন"
+        />
+        {query && <button type="button" onClick={() => setQuery('')} aria-label="খোঁজ মুছুন">✕</button>}
+      </div>
+    </div>
+  )
+}
