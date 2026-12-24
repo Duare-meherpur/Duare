@@ -500,6 +500,12 @@ function AdminCustomBoxes() {
       ) : (
         <div>
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Box-এর নিচে যে নাম দেখাবে" style={inputStyle} />
+          <div style={{ background: '#fff7ea', border: '1px solid #f3ddba', borderRadius: 12, padding: 12, marginBottom: 10, lineHeight: 1.6 }}>
+            <strong>📐 ছবির মাপ: ৮০০ × ৬০০ pixel</strong> (পাশে লম্বা, 4:3)<br />
+            মূল জিনিসটা ছবির মাঝখানে রাখুন, একদম ধার ঘেঁষে রাখবেন না, কেটে যেতে পারে।<br />
+            JPG বা PNG, ৩০০KB-এর নিচে হলে ভালো।
+          </div>
+          
           <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files && e.target.files[0])} style={inputStyle} />
           {file && <p style={{ margin: '0 0 10px' }}>ছবি বাছাই হয়েছে: {file.name}</p>}
           <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="দাম (না দিলেও চলবে)" inputMode="decimal" style={inputStyle} />
