@@ -297,3 +297,98 @@ export function V28StickySearch({ query, setQuery, hidden }) {
     </div>
   )
 }
+
+
+// DUARE-V29 wide home boxes (existing product / custom upload)
+export function V29HomeBoxes(props) {
+  const [sections, setSections] = useState([])
+  const [items, setItems] = useState([])
+  const [products, setProducts] = useState([])
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const [s, i, p] = await Promise.all([
+          supabase.from('home_sections').select('*').order('sort_order', { ascending: true }),
+          supabase.from('home_section_products').select('*').order('sort_order', { ascending: true }),
+          supabase.from('products').select('*'),
+        ])
+        if (!alive) return
+        if (s.data) setSections(s.data)
+        if (i.data) setItems(i.data)
+        if (p.data) setProducts(p.data)
+      } catch (e) {}
+    })()
+    return () => { alive = false }
+  }, [])
+  const byId = {}
+  products.forEach((p) => { byId[String(p.id)] = p })
+  const imgOf = (p) => (p && (p.image_url || p.image || p.photo || p.img || p.picture)) || ''
+  const openProduct = props.onOpenProduct || props.openProduct || props.onSelect || props.setSelected || props.onProductClick
+  const addOne = props.addOne || props.onAdd || props.addToCart || props.onAddToCart
+  const seeAll = props.onSeeAll || props.openSection || props.onSection || props.setSectionPage
+  const colors = ['#FDEBC8', '#DCEEFF', '#FFE3EC', '#DFF5E1', '#EFE6FF']
+  const visible = sections.filter((s) => s.is_visible !== false && s.visible !== false && s.is_hidden !== true && s.hidden !== true)
+  return (
+    <div className="v29-home">
+      <button type="button" className="v29-track" onClick={() => {
+        if (props.setShowPast) props.setShowPast(true)
+        setTimeout(() => {
+          const el = document.getElementById('past-orders')
+          if (el) el.scrollIntoView({ behavior: 'smooth' })
+          else alert('এখনো আগের অর্ডার পাওয়া যায়নি। অর্ডার করার পর এখান থেকে ট্র্যাক করতে পারবেন।')
+        }, 80)
+      }}>
+        <span className="v29-track-icon">📦</span>
+        <span className="v29-track-text">
+          <strong>অর্ডার ট্র্যাক করুন</strong>
+          <small>আগের অর্ডার দেখতে ট্যাপ করুন</small>
+        </span>
+        <span className="v29-track-arrow">›</span>
+      </button>
+      {visible.map((section) => {
+        const rows = items.filter((it) => String(it.section_id) === String(section.id))
+        if (!rows.length) return null
+        return (
+          <section key={section.id} className="v29-section">
+            <div className="v29-head">
+              <h2>{section.title || section.name}</h2>
+              {seeAll && <button type="button" onClick={() => seeAll(section)}>আরো দেখুন ›</button>}
+            </div>
+            <div className="v29-row">
+              {rows.map((it, idx) => {
+                const product = it.product_id ? byId[String(it.product_id)] : null
+                const linkProduct = it.link_product_id ? byId[String(it.link_product_id)] : null
+                const isCustom = !product
+                const name = isCustom ? (it.custom_name || '') : product.name
+                const image = isCustom ? (it.custom_image || '') : imgOf(product)
+                const price = isCustom ? it.custom_price : product.price
+                const unit = isCustom ? it.custom_unit : product.unit
+                if (!name && !image) return null
+                const target = product || linkProduct
+                return (
+                  <div key={it.id || (String(it.section_id) + '-' + String(it.product_id) + '-' + idx)} className="v29-item">
+                    <button type="button" className="v29-box" style={{ background: colors[idx % colors.length] }}
+                      onClick={() => { if (target && openProduct) openProduct(target) }}>
+                      {image
+                        ? <img src={image} alt={name} className={isCustom ? 'v29-img-custom' : 'v29-img-product'} />
+                        : <span className="v29-noimg">🛒</span>}
+                      <span className="v29-arrow">→</span>
+                    </button>
+                    <div className="v29-name">{name}</div>
+                    <div className="v29-meta">
+                      <span>{price != null && price !== '' ? '৳ ' + price : ''}{unit ? ' · ' + unit : ''}</span>
+                      {product && addOne && (
+                        <button type="button" className="v29-add" onClick={() => addOne(product)}>যোগ করুন</button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
