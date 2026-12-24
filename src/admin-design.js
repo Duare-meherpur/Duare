@@ -1823,7 +1823,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 })();
 
 /* DUARE V30 TIMER FOLLOWUP START */
-/* DUARE V30.2 alert menu loading fix */
+/* DUARE V30.3 timer card visible fix */
 ;(function () {
   'use strict';
   var STEPS = [
@@ -1975,7 +1975,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     sqlReady: true, message: DEFAULT_MESSAGE, messageDirty: false,
     alertOn: false, audioCtx: null, alerts: [], shown: {}, ackLocal: {},
     editingNote: {}, editingTime: {}, lastStatus: {}, fetching: false,
-    testSent: false, notice: '', fetchQueued: false, lastTopic: '', busy: {}, fetchTimer: null, loaded: false, authChecked: false
+    testSent: false, notice: '', fetchQueued: false, lastTopic: '', busy: {}, fetchTimer: null, loaded: false, authChecked: false, sessionMissing: false
   };
   try {
     state.alertOn = localStorage.getItem('da-v30-alert-on') === '1';
@@ -2033,6 +2033,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-alert{pointer-events:auto;background:#102A4A;color:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}',
     '.da-v30-alert.red{background:#991b1b}.da-v30-alert.yellow{background:#854d0e}',
     '.da-v30-alert b{font-size:16px}.da-v30-alert p{margin:5px 0;line-height:1.5}',
+    '.da-v30-mini{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:#102A4A;font-family:system-ui,sans-serif;font-size:14px;font-weight:700;line-height:1.5}',
+    '.da-v30-mini.yellow{background:#fefce8;border-color:#fde68a}.da-v30-mini.red{background:#fef2f2;border-color:#fecaca;color:#9f1239}',
     '@media(max-width:520px){.da-v30-timers{grid-template-columns:1fr 1fr}.da-v30-timerbox b{font-size:17px}}'
   ].join('\n');
   document.head.appendChild(style);
@@ -2105,7 +2107,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var orders = timerOrders();
     var html = '<h3>⏱ Order Delivery Timer</h3>';
     if (!state.loaded) {
-      html += '<p class="da-v30-sub">Timer load হচ্ছে...</p>';
+      html += '<p class="da-v30-sub">' + (state.sessionMissing ? 'Login session পাওয়া যাচ্ছে না। Page refresh করো, না হলে আবার login করো।' : 'Timer load হচ্ছে...') + '</p>';
       setPanel(timerPanel, html);
       return;
     }
@@ -2433,14 +2435,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var session = sess && sess.data ? sess.data.session : null;
       state.authChecked = true;
       if (!session) {
-        if (state.session) {
-          state.session = null;
-          if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
-          if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
-        }
+        state.session = null;
+        state.sessionMissing = true;
+        renderTimer();
         return;
       }
       state.session = session;
+      state.sessionMissing = false;
       var fullCols = 'id,order_no,serial_no,name,phone,address,note,admin_note,total_items,status,created_at,status_updated_at,cancelled_at,timer_enabled,timer_target_at,timer_step,timer_step_done_at,timer_completed_at,timer_alert_ack_key,followup_done_at';
       var basicCols = 'id,order_no,serial_no,name,phone,address,note,total_items,status,created_at,status_updated_at,cancelled_at';
       var since = new Date(Date.now() - 8 * 24 * 3600000).toISOString();
@@ -2535,24 +2536,76 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     return null;
   }
-  function ensurePlacement() {
-    if (state.authChecked && !state.session) {
-      if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
-      if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
-      return;
+  function visibleOrderCard() {
+    var cards = document.querySelectorAll('.da-order-card');
+    for (var i = 0; i < cards.length; i++) {
+      if (visible(cards[i]) && !cards[i].contains(timerPanel)) return cards[i];
     }
-    var tabEl = document.querySelector('.da-tab-on');
-    var tabText = tabEl ? (tabEl.textContent || '') : '';
-    var ordersVisible = tabText.indexOf('অর্ডার') !== -1;
-    var moreVisible = tabText.indexOf('আরও') !== -1;
-    if (!tabText) {
-      ordersVisible = !!document.querySelector('.da-order-card') || !!findText('নতুন অর্ডারে আওয়াজ', false);
-      moreVisible = !!findText('রিপোর্ট', true) && !!findText('পাসওয়ার্ড', false);
+    return null;
+  }
+  function syncMiniTimers() {
+    if (!state.loaded) return;
+    var now = Date.now();
+    var orders = timerOrders();
+    var cards = document.querySelectorAll('.da-order-card');
+    cards.forEach(function (card) {
+      if (!visible(card)) return;
+      var mini = card.querySelector(':scope > .da-v30-mini');
+      var order = null;
+      if (mini && mini.getAttribute('data-mini-id')) {
+        order = orders.filter(function (o) { return String(o.id) === mini.getAttribute('data-mini-id'); })[0] || null;
+      }
+      if (!order) {
+        var text = card.textContent || '';
+        order = orders.filter(function (o) { return text.indexOf(orderLabel(o)) !== -1; })[0] || null;
+      }
+      if (!order) {
+        if (mini && mini.parentNode) mini.parentNode.removeChild(mini);
+        return;
+      }
+      var step = currentStep(order);
+      if (step < 0 || step >= 5) {
+        if (mini && mini.parentNode) mini.parentNode.removeChild(mini);
+        return;
+      }
+      var target = targetTime(order);
+      var dl = deadlines(order)[step];
+      var start = effectiveStart(order, step);
+      var waiting = step > 0 && now < start;
+      var c1 = colorState(target, now, 5);
+      var c2 = waiting ? 'green' : colorState(dl, now, 1);
+      var cls = 'da-v30-mini' + (c1 === 'red' || c2 === 'red' ? ' red' : (c1 === 'yellow' || c2 === 'yellow' ? ' yellow' : ''));
+      var stepText = waiting
+        ? STEPS[step].label + ' শুরু হতে বাকি ' + fmtDuration(start - now)
+        : STEPS[step].label + (now > dl ? ' দেরি ' + fmtDuration(now - dl) : ' বাকি ' + fmtDuration(dl - now));
+      var label = '⏱ Timer 1 বাকি ' + fmtDuration(target - now) + ' · ' + stepText;
+      if (!mini) {
+        mini = document.createElement('div');
+        mini.setAttribute('data-mini-id', String(order.id));
+        card.insertBefore(mini, card.firstChild);
+      }
+      if (mini.className !== cls) mini.className = cls;
+      if (mini.textContent !== label) mini.textContent = label;
+    });
+  }
+  function ensurePlacement() {
+    var tabText = '';
+    document.querySelectorAll('.da-tab-on').forEach(function (el) {
+      var t = (el.textContent || '').trim();
+      if ((t.indexOf('অর্ডার') !== -1 || t.indexOf('আরও') !== -1) && (!tabText || t.length < tabText.length)) tabText = t;
+    });
+    var ordersVisible, moreVisible;
+    if (tabText && !(tabText.indexOf('অর্ডার') !== -1 && tabText.indexOf('আরও') !== -1)) {
+      ordersVisible = tabText.indexOf('অর্ডার') !== -1;
+      moreVisible = tabText.indexOf('আরও') !== -1;
+    } else {
+      ordersVisible = !!visibleOrderCard() || !!findText('নতুন অর্ডারে আওয়াজ', false);
+      moreVisible = !ordersVisible && !!findText('রিপোর্ট', true) && !!findText('পাসওয়ার্ড', false);
     }
     if (ordersVisible && !moreVisible) {
       if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
-      if (!timerPanel.parentNode) {
-        var card = document.querySelector('.da-order-card');
+      if (!timerPanel.parentNode || !visible(timerPanel)) {
+        var card = visibleOrderCard();
         if (card && card.parentNode) card.parentNode.insertBefore(timerPanel, card);
         else {
           var sound = findText('নতুন অর্ডারে আওয়াজ', false);
@@ -2564,9 +2617,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         }
       }
       renderTimer();
+      syncMiniTimers();
     } else if (moreVisible) {
       if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
-      if (!followPanel.parentNode) {
+      if (!followPanel.parentNode || !visible(followPanel)) {
         var report = findText('রিপোর্ট', true);
         if (report) {
           var cardEl = report;
@@ -2598,6 +2652,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       if (t1) t1.textContent = fmtDuration(target - now);
       if (t2) t2.textContent = now < start && step > 0 ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now);
     });
+    syncMiniTimers();
   }
 
   function pollTestStatus(alertKey) {
@@ -2804,7 +2859,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   } catch (e) {}
   try {
     client.auth.onAuthStateChange(function (event, session) {
-      state.session = session || null;
+      if (session) { state.session = session; state.sessionMissing = false; }
       fetchAll(true);
     });
   } catch (e) {}
