@@ -1997,33 +1997,33 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   var style = document.createElement('style');
   style.textContent = [
-    '#da-v30-timer,#da-v30-follow{grid-column:1/-1;width:100%;box-sizing:border-box;background:#fff;border:1px solid #ead9c2;border-radius:18px;padding:14px;margin:12px 0;color:#102A4A;font-family:system-ui,sans-serif}',
+    '#da-v30-timer,#da-v30-follow{grid-column:1/-1;width:100%;box-sizing:border-box;background:#fff;border:1px solid #c9d8e8;border-radius:18px;padding:14px;margin:12px 0;color:#102A4A;font-family:system-ui,sans-serif}',
     '#da-v30-timer h3,#da-v30-follow h3{margin:0 0 6px;font-size:18px}',
     '.da-v30-sub{margin:0 0 10px;color:#5b6b7f;font-size:13px;line-height:1.5}',
-    '.da-v30-warn{background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
-    '.da-v30-ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
+    '.da-v30-warn{background:#e8eff6;border:1px solid #e8eff6;color:#16365e;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
+    '.da-v30-ok{background:#e8eff6;border:1px solid #c9d8e8;color:#102a4a;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
     '.da-v30-box{background:#e8eff6;border:1px solid #c9d8e8;border-radius:14px;padding:10px;margin:8px 0}',
     '.da-v30-order{border:1px solid #e5e7eb;border-left:6px solid #3d6184;border-radius:14px;padding:10px;margin:10px 0;background:#fff}',
-    '.da-v30-order.yellow{border-left-color:#eab308}.da-v30-order.red{border-left-color:#ef4444}',
+    '.da-v30-order.yellow{border-left-color:#3d6184}.da-v30-order.red{border-left-color:#3d6184}',
     '.da-v30-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}',
     '.da-v30-badge{background:#102A4A;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
-    '.da-v30-night{background:#312e81;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
+    '.da-v30-night{background:#16365e;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
     '.da-v30-timers{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin:10px 0}',
     '.da-v30-timerbox{border-radius:12px;padding:9px;background:#e8eff6;border:1px solid #e8eff6}',
-    '.da-v30-timerbox.yellow{background:#fefce8;border-color:#fde68a}.da-v30-timerbox.red{background:#fef2f2;border-color:#fecaca}',
+    '.da-v30-timerbox.yellow{background:#e8eff6;border-color:#c9d8e8}.da-v30-timerbox.red{background:#e8eff6;border-color:#e8eff6}',
     '.da-v30-timerbox small{display:block;color:#5b6b7f;font-size:12px;line-height:1.4}',
     '.da-v30-timerbox b{display:block;font-size:20px;margin:2px 0}',
     '.da-v30-steps{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}',
     '.da-v30-step{font-size:11px;border-radius:999px;padding:4px 8px;background:#f1f5f9;color:#64748b}',
-    '.da-v30-step.done{background:#dcfce7;color:#166534}.da-v30-step.now{background:#102A4A;color:#fff;font-weight:700}',
+    '.da-v30-step.done{background:#e8eff6;color:#102a4a}.da-v30-step.now{background:#102A4A;color:#fff;font-weight:700}',
     '.da-v30-note{background:#e8eff6;border:1px solid #c9d8e8;border-radius:10px;padding:8px;margin:8px 0;font-size:13px;line-height:1.5}',
     '.da-v30-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
     '.da-v30-btns button{flex:1 1 135px}',
     '.da-v30-btns a{flex:1 1 135px;display:flex}.da-v30-btns a button{width:100%}',
     '#da-v30-timer button,#da-v30-follow button,.da-v30-alert button{min-height:44px;border:0;border-radius:12px;padding:10px 14px;background:#eef2f7;color:#102A4A;font-weight:700;font-size:14px;cursor:pointer}',
-    '#da-v30-timer button.primary,#da-v30-follow button.primary,.da-v30-alert button.primary{background:#E86A17;color:#fff}',
+    '#da-v30-timer button.primary,#da-v30-follow button.primary,.da-v30-alert button.primary{background:#3d6184;color:#fff}',
     '#da-v30-timer button.navy,#da-v30-follow button.navy{background:#102A4A;color:#fff}',
-    '#da-v30-timer button.danger{background:#fee2e2;color:#991b1b}',
+    '#da-v30-timer button.danger{background:#e8eff6;color:#16365e}',
     '.da-v30-input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:11px;font-size:15px;margin:6px 0;background:#fff;color:#102A4A}',
     '.da-v30-follow-row{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:10px 0}',
     '.da-v30-follow-row.done{opacity:.72;background:#e8eff6}',
@@ -2033,8 +2033,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-alert{pointer-events:auto;background:#102A4A;color:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}',
     '.da-v30-alert.red{background:#16365e}.da-v30-alert.yellow{background:#16365e}',
     '.da-v30-alert b{font-size:16px}.da-v30-alert p{margin:5px 0;line-height:1.5}',
-    '.da-v30-mini{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:#102A4A;font-family:system-ui,sans-serif;font-size:14px;font-weight:700;line-height:1.5}',
-    '.da-v30-mini.yellow{background:#fefce8;border-color:#fde68a}.da-v30-mini.red{background:#fef2f2;border-color:#fecaca;color:#9f1239}',
+    '.da-v30-mini{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#e8eff6;border:1px solid #e8eff6;color:#102A4A;font-family:system-ui,sans-serif;font-size:14px;font-weight:700;line-height:1.5}',
+    '.da-v30-mini.yellow{background:#e8eff6;border-color:#c9d8e8}.da-v30-mini.red{background:#e8eff6;border-color:#e8eff6;color:#16365e}',
     '@media(max-width:520px){.da-v30-timers{grid-template-columns:1fr 1fr}.da-v30-timerbox b{font-size:17px}}'
   ].join('\n');
   document.head.appendChild(style);
@@ -2848,7 +2848,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     function smallest(cands){return cands.sort(function(a,b){return txt(a).length-txt(b).length;})[0];}
     function findItem(label){
       var cands=[].slice.call(document.querySelectorAll('button,a,li,div')).filter(function(el){
-        var t=txt(el);return visible(el)&&t.indexOf(label)===0&&t.length<label.length+70&&!el.closest('#da-tabbar')&&!el.closest('#da-header')&&!el.closest('#da-menu');
+        var t=txt(el);return visible(el)&&t.indexOf(label)===0&&t.length<label.length+260&&!el.closest('#da-tabbar')&&!el.closest('#da-header')&&!el.closest('#da-menu');
       });
       return cands.length?smallest(cands):null;
     }
@@ -2872,11 +2872,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     function fix(){
       try{
-        document.querySelectorAll('button').forEach(function(b){
-          var t=txt(b);
-          if(t==='হোম সেকশন')b.style.display='none';
-          else if(t==='Call')b.textContent='কল';
-          else if(t==='WhatsApp')b.textContent='ওয়াটসঅ্যাপ';
+        document.querySelectorAll('button,a').forEach(function(b){
+          if(txt(b)==='হোম সেকশন'){b.style.display='none';return;}
+          var walker=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);
+          var node;while(node=walker.nextNode()){
+            if(/\bCall\b/.test(node.nodeValue))node.nodeValue=node.nodeValue.replace(/\bCall\b/g,'কল');
+            if(/\bWhatsApp\b/.test(node.nodeValue))node.nodeValue=node.nodeValue.replace(/\bWhatsApp\b/g,'ওয়াটসঅ্যাপ');
+          }
         });
         /* আরও ভাগ করা */
         groupBefore('ডেলিভারি চার্জ','দোকান','shop');
@@ -2929,6 +2931,16 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
           var hasValue=[].slice.call(form.querySelectorAll('input,textarea')).some(function(i){return i.value&&i.value.trim();});
           addToggle(form,'নতুন ক্যাটাগরি যোগ করো','বন্ধ করো');
           if(hasValue){form.classList.add('da-final-open');var tg=form.querySelector(':scope > .da-final-toggle');if(tg)tg.textContent='বন্ধ করো';}
+        }
+        /* পেজ ডিজাইন বন্ধ থেকে খুলবে */
+        var pageBoxes=[].slice.call(document.querySelectorAll('div,section')).filter(function(el){
+          if(el.dataset.daFinalPage||!visible(el)||el.children.length<2)return false;
+          var t=txt(el);
+          return t.indexOf('পেজ ডিজাইন')===0&&t.length<2200&&el.getBoundingClientRect().height>220;
+        }).sort(function(a,b){return txt(a).length-txt(b).length;});
+        if(pageBoxes.length){
+          var pb=pageBoxes[0];pb.dataset.daFinalPage='1';pb.classList.add('da-final-card');
+          addToggle(pb,'পেজ ডিজাইন দেখো','বন্ধ করো');
         }
         /* পণ্যের row ছোট হবে */
         [].slice.call(document.querySelectorAll('div,li,article')).forEach(function(el){
