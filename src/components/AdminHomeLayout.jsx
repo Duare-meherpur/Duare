@@ -6,19 +6,19 @@ import {
 } from './HomeLayoutV2.jsx'
 
 const DEFAULT_CARDS = [
-  { id: 'grocery', name: 'মুদি বাজার', desc: 'নিত্যপ্রয়োজনীয় সবকিছু', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_grocery.png', bg: '#FFF0D6', link: 'মুদি বাজার', sort: 1 },
-  { id: 'medicine', name: 'মেডিসিন', desc: 'ওষুধ ও ফার্মেসি', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_medicine.png', bg: '#E6F7EE', link: 'মেডিসিন', sort: 2 },
-  { id: 'bakery', name: 'বেকারি ও মিষ্টি', desc: 'কেক, মিষ্টি ও নাস্তা', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_bakery.png', bg: '#FFE9F0', link: 'বেকারি ও মিষ্টি', sort: 3 },
-  { id: 'restaurant', name: 'রেস্টুরেন্ট', desc: 'তৈরি খাবার', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_restaurant.png', bg: '#FFE7D6', link: 'রেস্টুরেন্ট', sort: 4 },
+  { id: 'grocery', name: 'মুদি বাজার', desc: 'নিত্যপ্রয়োজনীয় সবকিছু', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_grocery.png', bg: '#e8eff6', link: 'মুদি বাজার', sort: 1 },
+  { id: 'medicine', name: 'মেডিসিন', desc: 'ওষুধ ও ফার্মেসি', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_medicine.png', bg: '#e8eff6', link: 'মেডিসিন', sort: 2 },
+  { id: 'bakery', name: 'বেকারি ও মিষ্টি', desc: 'কেক, মিষ্টি ও নাস্তা', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_bakery.png', bg: '#e8eff6', link: 'বেকারি ও মিষ্টি', sort: 3 },
+  { id: 'restaurant', name: 'রেস্টুরেন্ট', desc: 'তৈরি খাবার', img: 'https://raw.githubusercontent.com/duare-meherpur/Duare/main/final_restaurant.png', bg: '#e8eff6', link: 'রেস্টুরেন্ট', sort: 4 },
 ]
 
 const inputStyle = {
-  width: '100%', minHeight: 46, border: '1.5px solid #E8DCC2', borderRadius: 12,
+  width: '100%', minHeight: 46, border: '1.5px solid #d7e1ec', borderRadius: 12,
   padding: '10px 12px', font: 'inherit', fontSize: 16, background: '#fff', color: '#102A4A',
 }
 const labelStyle = { display: 'block', fontWeight: 800, color: '#102A4A', margin: '12px 0 6px' }
 const boxStyle = {
-  border: '1.5px solid #F1E4CC', borderRadius: 18, background: '#fff',
+  border: '1.5px solid #e8eff6', borderRadius: 18, background: '#fff',
   padding: 14, marginTop: 12,
 }
 const summaryStyle = {
@@ -63,7 +63,7 @@ function UploadButton({ sizeText, busy, onFile, children }) {
   return (
     <label className="btn btn-ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 10 }}>
       <span>{busy ? 'আপলোড হচ্ছে…' : children}</span>
-      <small style={{ fontWeight: 800, color: '#7A6F5E' }}>ছবির size: {sizeText}</small>
+      <small style={{ fontWeight: 800, color: '#5b7186' }}>ছবির size: {sizeText}</small>
       <input
         type="file"
         accept="image/*"
@@ -286,7 +286,7 @@ export default function AdminHomeLayout() {
           </div>
         ))}
         <button
-          type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }}
+          type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }}
           disabled={busy === 'save'}
           onClick={() => saveConfig({ ...config, cards }, '২×২ কার্ড সেভ হয়েছে।')}
         >
@@ -358,7 +358,7 @@ export default function AdminHomeLayout() {
           ➕ নতুন ছবি যোগ করুন
         </UploadButton>
         <button
-          type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }}
+          type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }}
           disabled={busy === 'save'}
           onClick={() => saveConfig(config, 'চলমান বার সেভ হয়েছে।')}
         >
@@ -394,7 +394,7 @@ export default function AdminHomeLayout() {
           </div>
         ))}
         <button
-          type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }}
+          type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }}
           disabled={busy === 'save'}
           onClick={() => saveConfig({ ...config, squareIcons: icons }, 'চারকোনা আইকন সেভ হয়েছে।')}
         >
@@ -431,7 +431,7 @@ export default function AdminHomeLayout() {
           })}
         />
         <button
-          type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }}
+          type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }}
           disabled={busy === 'save'}
           onClick={async () => {
             const ok = await saveConfig(config, 'ব্যানার ও সাব-ক্যাটাগরি সেভ হয়েছে।')
@@ -504,7 +504,7 @@ export default function AdminHomeLayout() {
           onChange={(e) => setConfig((prev) => ({ ...prev, trackingMessage: e.target.value }))}
         />
         <button
-          type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }}
+          type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }}
           disabled={busy === 'save'}
           onClick={() => saveConfig(config, 'ট্র্যাকিংয়ের লেখা সেভ হয়েছে।')}
         >
