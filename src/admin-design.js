@@ -1823,6 +1823,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 })();
 
 /* DUARE V30 TIMER FOLLOWUP START */
+/* DUARE V30.1 glitch + ntfy fix */
 ;(function () {
   'use strict';
   var STEPS = [
@@ -1974,7 +1975,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     sqlReady: true, message: DEFAULT_MESSAGE, messageDirty: false,
     alertOn: false, audioCtx: null, alerts: [], shown: {}, ackLocal: {},
     editingNote: {}, editingTime: {}, lastStatus: {}, fetching: false,
-    testSent: false, notice: ''
+    testSent: false, notice: '', fetchQueued: false, lastTopic: '', busy: {}, fetchTimer: null
   };
   try {
     state.alertOn = localStorage.getItem('da-v30-alert-on') === '1';
@@ -2039,19 +2040,35 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   document.body.appendChild(alertBox);
 
   function captureInputs(panel) {
-    var values = {}, focusKey = null;
+    var values = {}, focusKey = null, selStart = null, selEnd = null;
     panel.querySelectorAll('[data-preserve]').forEach(function (el) {
       values[el.getAttribute('data-preserve')] = el.value;
-      if (document.activeElement === el) focusKey = el.getAttribute('data-preserve');
+      if (document.activeElement === el) {
+        focusKey = el.getAttribute('data-preserve');
+        try { selStart = el.selectionStart; selEnd = el.selectionEnd; } catch (e) {}
+      }
     });
-    return { values: values, focusKey: focusKey };
+    return { values: values, focusKey: focusKey, selStart: selStart, selEnd: selEnd };
   }
   function restoreInputs(panel, saved) {
     panel.querySelectorAll('[data-preserve]').forEach(function (el) {
       var k = el.getAttribute('data-preserve');
       if (Object.prototype.hasOwnProperty.call(saved.values, k)) el.value = saved.values[k];
-      if (saved.focusKey === k) { try { el.focus(); } catch (e) {} }
+      if (saved.focusKey === k) {
+        try { el.focus(); } catch (e) {}
+        try { if (saved.selStart !== null) el.setSelectionRange(saved.selStart, saved.selEnd); } catch (e) {}
+      }
     });
+  }
+  function testStorageKey(topic) { return 'da-v30-test-ok:' + String(topic || '').slice(-8); }
+  function loadTestSent(topic) {
+    try { return !!topic && localStorage.getItem(testStorageKey(topic)) === '1'; } catch (e) { return false; }
+  }
+  function saveTestSent(topic) {
+    try { if (topic) localStorage.setItem(testStorageKey(topic), '1'); } catch (e) {}
+  }
+  function clearTestSent(topic) {
+    try { if (topic) localStorage.removeItem(testStorageKey(topic)); } catch (e) {}
   }
   function setPanel(panel, html) {
     var saved = captureInputs(panel);
@@ -2062,7 +2079,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function timerOrders() {
-    return state.active.filter(function (o) { return o.timer_enabled === true; });
+    return state.active.filter(function (o) { return o.timer_enabled === true || o.timer_enabled === 'true' || o.timer_enabled === 1; });
   }
   function followLists(now) {
     var period = followupPeriod(now || Date.now());
@@ -2101,6 +2118,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       '<p class="da-v30-small">Server alert: <b>' + (serverOn ? 'চালু' : 'বন্ধ') + '</b>। Phone lock বা browser বন্ধ থাকলেও server থেকে যাবে। Topic গোপন রাখো, কাউকে দিও না।</p>';
     if (topic) {
       html += '<input class="da-v30-input" readonly value="' + esc(topic) + '" data-preserve="ntfy-topic">' +
+        '<p class="da-v30-small">ntfy app এ subscribe করা topic এর শেষে <b>' + esc(topic.slice(-6)) + '</b> থাকতে হবে। না মিললে notification আসবে না।</p>' +
         '<div class="da-v30-btns"><button type="button" data-v30-action="copy-topic">Topic copy করো</button>' +
         '<button type="button" data-v30-action="ntfy-test">Test notification পাঠাও</button>';
       if (!serverOn) {
@@ -2131,9 +2149,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         '<span class="da-v30-badge">' + esc(STATUS_LABEL[o.status] || o.status) + '</span></div>';
       if (o.address) html += '<div class="da-v30-small">' + esc(o.address) + '</div>';
       html += '<div class="da-v30-timers">' +
-        '<div class="da-v30-timerbox ' + c1 + '"><small>Timer 1, মোট বাকি</small><b data-t1="' + o.id + '">' + fmtDuration(target - now) + '</b><small>দরজায়: ' + esc(fmtDateTime(target)) + '</small></div>' +
+        '<div class="da-v30-timerbox ' + c1 + '"><small>Timer 1, মোট বাকি</small><b data-t1="' + o.id + '">--:--</b><small>দরজায়: ' + esc(fmtDateTime(target)) + '</small></div>' +
         '<div class="da-v30-timerbox ' + c2 + '"><small>Timer 2, এখনকার ধাপ</small><b>' + esc(step >= 0 && step < 5 ? STEPS[step].label : '') + '</b>' +
-        '<span data-t2="' + o.id + '">' + (waiting ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now)) + '</span>' +
+        '<span data-t2="' + o.id + '">বাকি --:--</span>' +
         '<small>' + esc(step >= 0 && step < 5 ? STEPS[step].detail : '') + ' · শেষ: ' + esc(fmtTime(dl)) + '</small></div></div>';
       if (waiting) html += '<div class="da-v30-small">অপেক্ষা। কাজ শুরু হবে ' + esc(fmtDateTime(start)) + '।</div>';
       if (!waiting && now > dl) html += '<div class="da-v30-warn">' + bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি</div>';
@@ -2184,6 +2202,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       html += '</div>';
     }
     setPanel(timerPanel, html);
+    updateCountdowns();
   }
 
   function followRow(o, isPrev) {
@@ -2272,7 +2291,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
   function pushAlert(alert) {
     var existing = state.alerts.filter(function (a) { return a.key === alert.key; })[0];
-    if (existing) { existing.title = alert.title; existing.body = alert.body; existing.type = alert.type; renderAlerts(); return; }
+    if (existing) {
+      var changed = existing.title !== alert.title || existing.body !== alert.body || existing.type !== alert.type;
+      existing.title = alert.title; existing.body = alert.body; existing.type = alert.type;
+      if (changed) renderAlerts();
+      if (alert.repeat && changed) { beep(); notify(alert.title, alert.body, alert.key); }
+      return;
+    }
     state.alerts.unshift(alert);
     renderAlerts(); beep(); notify(alert.title, alert.body, alert.key);
   }
@@ -2298,13 +2323,14 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         }
       }
       var ackBase = o.id + ':' + step + ':' + Math.floor(dl / 1000);
+      var ackLegacy = o.id + ':' + step + ':' + dl;
       if (now >= dl) {
-        if (o.timer_alert_ack_key === ackBase || state.ackLocal[ackBase]) return;
+        if (o.timer_alert_ack_key === ackBase || o.timer_alert_ack_key === ackLegacy || state.ackLocal[ackBase]) return;
         var bucket = Math.floor((now - dl) / 60000);
         var lateKey = ackBase + ':late:' + bucket;
         if (!state.shown[lateKey]) {
           state.shown[lateKey] = now; saveShown();
-          pushAlert({ key: ackBase + ':late', orderId: o.id, step: step, ackBase: ackBase, type: 'red',
+          pushAlert({ key: ackBase + ':late', orderId: o.id, step: step, ackBase: ackBase, type: 'red', repeat: true,
             title: label + ' ' + stepLabel + ' দেরি', body: bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি। শেষ সময় ছিল ' + fmtTime(dl) });
         }
         return;
@@ -2357,6 +2383,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return res.data;
   }
   async function completeStep(id) {
+    if (state.busy[id]) return;
+    state.busy[id] = true;
+    try {
     var o = findOrder(id);
     if (!o) return;
     var step = currentStep(o);
@@ -2377,60 +2406,92 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     state.notice = orderLabel(o) + ' ' + STEPS[step].label + ' সম্পন্ন হয়েছে।';
     renderTimer(); renderFollow();
     fetchAll(false);
+    } finally { delete state.busy[id]; }
   }
 
   async function fetchAll(force) {
-    if (state.fetching) return;
+    if (state.fetching) { state.fetchQueued = true; return; }
     state.fetching = true;
     try {
       var sess = await client.auth.getSession();
-      state.session = sess && sess.data ? sess.data.session : null;
-      if (!state.session) {
-        if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
-        if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+      var session = sess && sess.data ? sess.data.session : null;
+      if (!session) {
+        if (state.session) {
+          state.session = null;
+          if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
+          if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+        }
         return;
       }
+      state.session = session;
       var fullCols = 'id,order_no,serial_no,name,phone,address,note,admin_note,total_items,status,created_at,status_updated_at,cancelled_at,timer_enabled,timer_target_at,timer_step,timer_step_done_at,timer_completed_at,timer_alert_ack_key,followup_done_at';
       var basicCols = 'id,order_no,serial_no,name,phone,address,note,total_items,status,created_at,status_updated_at,cancelled_at';
       var since = new Date(Date.now() - 8 * 24 * 3600000).toISOString();
-      var activeRes = await client.from('shop_orders').select(fullCols)
-        .in('status', ['new', 'confirmed', 'packing', 'out_for_delivery'])
-        .order('created_at', { ascending: true }).limit(100);
-      var finishedRes = await client.from('shop_orders').select(fullCols)
-        .in('status', ['delivered', 'cancelled']).gte('created_at', since)
-        .order('created_at', { ascending: true }).limit(300);
-      if (activeRes.error || finishedRes.error) {
-        state.sqlReady = false;
-        activeRes = await client.from('shop_orders').select(basicCols)
+      var results = await Promise.all([
+        client.from('shop_orders').select(fullCols)
           .in('status', ['new', 'confirmed', 'packing', 'out_for_delivery'])
-          .order('created_at', { ascending: true }).limit(100);
-        finishedRes = await client.from('shop_orders').select(basicCols)
-          .in('status', ['delivered', 'cancelled']).gte('created_at', since)
-          .order('created_at', { ascending: true }).limit(300);
+          .order('created_at', { ascending: false }).limit(200),
+        client.from('shop_orders').select(fullCols)
+          .in('status', ['delivered', 'cancelled'])
+          .or('timer_completed_at.gte.' + since + ',status_updated_at.gte.' + since + ',cancelled_at.gte.' + since)
+          .order('status_updated_at', { ascending: false }).limit(300),
+        client.from('duare_timer_settings').select('*').eq('id', 1).maybeSingle(),
+        client.from('duare_timer_alert_log').select('*')
+          .eq('status', 'failed').gte('created_at', new Date(Date.now() - 24 * 3600000).toISOString())
+          .order('created_at', { ascending: false }).limit(5)
+      ]);
+      var activeRes = results[0], finishedRes = results[1], settingsRes = results[2], failRes = results[3];
+      if (activeRes.error || finishedRes.error) {
+        var errText = String((activeRes.error && activeRes.error.message) || (finishedRes.error && finishedRes.error.message) || '');
+        var missingCol = /timer_|admin_note|followup_done_at|column|schema cache/i.test(errText);
+        if (missingCol && !state.active.length && !state.finished.length) {
+          state.sqlReady = false;
+          var basic = await Promise.all([
+            client.from('shop_orders').select(basicCols)
+              .in('status', ['new', 'confirmed', 'packing', 'out_for_delivery'])
+              .order('created_at', { ascending: false }).limit(200),
+            client.from('shop_orders').select(basicCols)
+              .in('status', ['delivered', 'cancelled']).gte('created_at', since)
+              .order('created_at', { ascending: false }).limit(300)
+          ]);
+          if (!basic[0].error) state.active = (basic[0].data || []).slice().reverse();
+          if (!basic[1].error) state.finished = (basic[1].data || []).slice().reverse();
+        } else {
+          state.notice = 'তথ্য refresh হয়নি, আগের তথ্যই দেখাচ্ছে। Internet দেখো।';
+        }
       } else {
         state.sqlReady = true;
+        if (state.notice.indexOf('তথ্য refresh হয়নি') === 0) state.notice = '';
+        state.active = (activeRes.data || []).slice().sort(function (a, b) { return parseTime(a.created_at) - parseTime(b.created_at); });
+        state.finished = (finishedRes.data || []).slice().sort(function (a, b) { return (endedAt(a) || 0) - (endedAt(b) || 0); });
       }
-      if (!activeRes.error) state.active = activeRes.data || [];
-      if (!finishedRes.error) state.finished = finishedRes.data || [];
       state.active.forEach(function (o) { state.lastStatus[o.id] = o.status; });
-
-      var settingsRes = await client.from('duare_timer_settings').select('*').eq('id', 1).maybeSingle();
       if (!settingsRes.error && settingsRes.data) {
         state.settings = settingsRes.data;
+        var topic = settingsRes.data.ntfy_topic || '';
+        if (topic) {
+          if (state.lastTopic && state.lastTopic !== topic) {
+            state.testSent = false;
+            state.notice = 'ntfy topic বদলেছে। নতুন topic subscribe করে আবার test করো।';
+          }
+          state.lastTopic = topic;
+          if (!state.testSent) state.testSent = loadTestSent(topic);
+        }
         if (!state.messageDirty && settingsRes.data.followup_message) state.message = settingsRes.data.followup_message;
-      } else if (settingsRes.error) {
-        state.sqlReady = false;
       }
-      var failRes = await client.from('duare_timer_alert_log').select('*')
-        .eq('status', 'failed').gte('created_at', new Date(Date.now() - 24 * 3600000).toISOString())
-        .order('created_at', { ascending: false }).limit(5);
       if (!failRes.error) state.failures = failRes.data || [];
       renderTimer(); renderFollow(); checkAlerts();
     } catch (e) {
-      state.notice = 'তথ্য আনতে সমস্যা হয়েছে। Internet দেখে আবার চেষ্টা করো।';
+      state.notice = (state.active.length || state.finished.length)
+        ? 'তথ্য refresh হয়নি, আগের তথ্যই দেখাচ্ছে। Internet দেখো।'
+        : 'তথ্য আনতে সমস্যা হয়েছে। Internet দেখে আবার চেষ্টা করো।';
       renderTimer();
     } finally {
       state.fetching = false;
+      if (state.fetchQueued) {
+        state.fetchQueued = false;
+        setTimeout(function () { fetchAll(false); }, 300);
+      }
     }
   }
 
@@ -2438,17 +2499,23 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return !!(el && el.getClientRects && el.getClientRects().length);
   }
   function findText(text, exact) {
-    var nodes = document.querySelectorAll('h1,h2,h3,button,div,span,p,a');
-    var best = null;
-    nodes.forEach(function (el) {
-      if (timerPanel.contains(el) || followPanel.contains(el) || alertBox.contains(el)) return;
-      var t = (el.textContent || '').trim();
-      var match = exact ? t === text : t.indexOf(text) !== -1;
-      if (match && visible(el)) {
-        if (!best || t.length < (best.textContent || '').trim().length) best = el;
-      }
-    });
-    return best;
+    var selectors = ['h1,h2,h3,button,a', 'div,span,p'];
+    for (var sIdx = 0; sIdx < selectors.length; sIdx++) {
+      var nodes = document.querySelectorAll(selectors[sIdx]);
+      var best = null;
+      nodes.forEach(function (el) {
+        if (timerPanel.contains(el) || followPanel.contains(el) || alertBox.contains(el)) return;
+        if (sIdx === 1 && el.childElementCount > 2) return;
+        var t = (el.textContent || '').trim();
+        if (!t || t.length > 90) return;
+        var match = exact ? t === text : t.indexOf(text) !== -1;
+        if (match && visible(el)) {
+          if (!best || t.length < (best.textContent || '').trim().length) best = el;
+        }
+      });
+      if (best) return best;
+    }
+    return null;
   }
   function ensurePlacement() {
     if (!state.session) return;
@@ -2508,6 +2575,24 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var t2 = timerPanel.querySelector('[data-t2="' + o.id + '"]');
       if (t1) t1.textContent = fmtDuration(target - now);
       if (t2) t2.textContent = now < start && step > 0 ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now);
+    });
+  }
+
+  function pollTestStatus(alertKey) {
+    [3000, 9000].forEach(function (delay) {
+      setTimeout(async function () {
+        try {
+          var r = await client.rpc('duare_timer_alert_status', { p_alert_key: alertKey });
+          if (r.error || !r.data) return;
+          if (r.data.status === 'failed') {
+            state.notice = 'ntfy server test ব্যর্থ: ' + (r.data.error || ('HTTP ' + (r.data.http_status || '')));
+            timerPanel._lastHtml = ''; renderTimer();
+          } else if (r.data.http_status >= 200 && r.data.http_status < 300) {
+            state.notice = 'ntfy server test পৌঁছেছে ✓ Phone এ না এলে app এর subscription, notification permission আর battery setting দেখো।';
+            timerPanel._lastHtml = ''; renderTimer();
+          }
+        } catch (e) {}
+      }, delay);
     });
   }
 
@@ -2576,21 +2661,49 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         followPanel._lastHtml = ''; renderFollow(); renderTimer();
       } else if (action === 'copy-topic') {
         var topic = state.settings && state.settings.ntfy_topic;
-        if (topic && navigator.clipboard) await navigator.clipboard.writeText(topic);
-        state.notice = 'Topic copy হয়েছে। ntfy app এ subscribe করো।';
+        var copied = false;
+        try {
+          if (topic && navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(topic);
+            copied = true;
+          }
+        } catch (e) {}
+        if (!copied && topic) {
+          var topicInput = timerPanel.querySelector('[data-preserve="ntfy-topic"]');
+          if (topicInput) {
+            topicInput.focus(); topicInput.select();
+            try { copied = document.execCommand('copy'); } catch (e) {}
+          }
+        }
+        state.notice = copied ? 'Topic copy হয়েছে। ntfy app এ subscribe করো।' : 'Copy হয়নি। Topic টা চেপে ধরে copy করো।';
         renderTimer();
       } else if (action === 'ntfy-test') {
         var topic2 = state.settings && state.settings.ntfy_topic;
         if (!topic2) return;
-        var resp = await fetch('https://ntfy.sh/', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ topic: topic2, title: 'DUARE test', message: 'ntfy test notification। পেলে admin panel এ confirm করো।', priority: 4, tags: ['bell'] })
-        });
-        if (!resp.ok) throw new Error('ntfy test failed');
+        var sentVia = 'server';
+        var alertKey = '';
+        try {
+          var rpc = await client.rpc('duare_timer_test_ntfy');
+          if (rpc.error) throw rpc.error;
+          alertKey = rpc.data && rpc.data.alert_key ? rpc.data.alert_key : '';
+        } catch (rpcErr) {
+          var rpcText = String((rpcErr && (rpcErr.message || rpcErr.code)) || '');
+          if (!/function|schema cache|PGRST202|not find|could not find/i.test(rpcText)) throw rpcErr;
+          sentVia = 'browser';
+          var resp = await fetch('https://ntfy.sh/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topic: topic2, title: 'DUARE test', message: 'ntfy test notification। পেলে admin panel এ confirm করো।', priority: 4, tags: ['bell'] })
+          });
+          if (!resp.ok) throw new Error('ntfy test failed');
+        }
         state.testSent = true;
-        state.notice = 'Test notification পাঠানো হয়েছে। Phone এ পেলে নিচের button চাপো।';
+        saveTestSent(topic2);
+        state.notice = sentVia === 'server'
+          ? 'Server থেকে test পাঠানো হয়েছে। Phone এ পেলে নিচের button চাপো। না পেলে ntfy app এ topic এর শেষের অংশ মিলাও।'
+          : 'Browser থেকে test পাঠানো হয়েছে। Server test এর জন্য v30.1 SQL Run করো। Phone এ পেলে নিচের button চাপো।';
         timerPanel._lastHtml = ''; renderTimer();
+        if (alertKey) pollTestStatus(alertKey);
       } else if (action === 'ntfy-enable') {
         var url = client.supabaseUrl || '';
         var key = client.supabaseKey || '';
@@ -2609,6 +2722,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         if (res3.error) throw res3.error;
         if (state.settings) state.settings.ntfy_enabled = false;
         state.testSent = false;
+        clearTestSent(state.settings && state.settings.ntfy_topic);
         state.notice = 'Server alert বন্ধ করা হয়েছে।';
         timerPanel._lastHtml = ''; renderTimer();
       }
@@ -2621,8 +2735,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   document.addEventListener('click', function (event) {
     var el = event.target.closest ? event.target.closest('[data-v30-action]') : null;
-    if (!el || el.disabled) return;
-    handleAction(el.getAttribute('data-v30-action'), el);
+    if (!el || el.disabled || el.getAttribute('data-v30-busy')) return;
+    el.setAttribute('data-v30-busy', '1');
+    el.disabled = true;
+    Promise.resolve(handleAction(el.getAttribute('data-v30-action'), el)).finally(function () {
+      el.removeAttribute('data-v30-busy');
+      el.disabled = false;
+    });
   });
   document.addEventListener('input', function (event) {
     if (event.target && event.target.getAttribute && event.target.getAttribute('data-preserve') === 'follow-message') {
@@ -2631,6 +2750,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
   });
 
+  function scheduleFetch() {
+    if (state.fetchTimer) clearTimeout(state.fetchTimer);
+    state.fetchTimer = setTimeout(function () { fetchAll(false); }, 800);
+  }
   fetchAll(true);
   setInterval(function () {
     ensurePlacement();
@@ -2640,13 +2763,19 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   setInterval(function () {
     if (!document.hidden) fetchAll(false);
   }, 20000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) scheduleFetch(); });
+  window.addEventListener('focus', scheduleFetch);
+  window.addEventListener('online', scheduleFetch);
   try {
     client.channel('duare-v30-timer')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_orders' }, function () { fetchAll(false); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_orders' }, scheduleFetch)
       .subscribe();
   } catch (e) {}
   try {
-    client.auth.onAuthStateChange(function () { fetchAll(true); });
+    client.auth.onAuthStateChange(function (event, session) {
+      state.session = session || null;
+      fetchAll(true);
+    });
   } catch (e) {}
 })();
 /* DUARE V30 TIMER FOLLOWUP END */
