@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>DUARE Admin — গোছানো ডেমো</title>
+<style>
+  :root {
+    --navy: #102a4a;
+    --navy-2: #16365e;
+    --navy-3: #1e4a7a;
+    --blue-soft: #e8eff6;
+    --blue-border: #d0dce8;
+    --bg: #f0f4f8;
+    --card: #ffffff;
+    --text: #17202a;
+    --muted: #5b6b7c;
+    --green: #0d8a4e;
+    --green-soft: #e6f7ee;
+    --orange: #e67e22;
+    --red: #c0392b;
+    --shadow: 0 2px 12px rgba(16,42,74,.08);
+    --radius: 16px;
+    --radius-sm: 12px;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", "Hind Siliguri", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+  body { padding-bottom: calc(72px + var(--safe-bottom)); }
+
+  /* ========== TOP BAR ========== */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: var(--navy);
+    color: #fff;
+    height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15);
+  }
+  .topbar .brand { font-weight: 800; font-size: 18px; letter-spacing: .3px; }
+  .topbar .brand span { opacity: .7; font-weight: 500; font-size: 13px; margin-left: 6px; }
+  .topbar .menu-btn {
+    width: 40px; height: 40px; border-radius: 12px;
+    background: rgba(255,255,255,.12); border: 0; color: #fff;
+    display: grid; place-items: center; cursor: pointer; font-size: 20px;
+  }
+
+  /* ========== SECTION HEADER ========== */
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px; gap: 10px;
+  }
+  .section-head h2 {
+    font-size: 17px; font-weight: 800; color: var(--navy);
+  }
+  .badge {
+    background: var(--navy); color: #fff; font-size: 12px; font-weight: 700;
+    padding: 3px 10px; border-radius: 999px;
+  }
+
+  /* ========== CARDS ========== */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--blue-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    font-size: 15px; font-weight: 800; color: var(--navy);
+    margin-bottom: 6px; display: flex; align-items: center; gap: 8px;
+  }
+  .card-sub { font-size: 13px; color: var(--muted); margin-bottom: 12px; line-height: 1.55; }
+
+  /* ========== INPUTS ========== */
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block; font-weight: 700; font-size: 13.5px; color: var(--navy);
+    margin-bottom: 6px;
+  }
+  .field input, .field textarea, .field select {
+    width: 100%; min-height: 46px;
+    border: 1.5px solid var(--blue-border); border-radius: var(--radius-sm);
+    padding: 10px 14px; font: inherit; font-size: 15px;
+    background: #fff; color: var(--text); outline: none;
+    transition: border-color .15s;
+  }
+  .field input:focus, .field textarea:focus, .field select:focus {
+    border-color: var(--navy-2);
+  }
+  .field textarea { min-height: 88px; resize: vertical; line-height: 1.55; }
+
+  /* ========== BUTTONS ========== */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 46px; padding: 10px 18px; border: 0; border-radius: 14px;
+    font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+    transition: transform .12s, opacity .12s, background .15s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--navy); color: #fff; width: 100%; }
+  .btn-primary:hover { background: var(--navy-2); }
+  .btn-soft {
+    background: var(--blue-soft); color: var(--navy);
+    border: 1px solid var(--blue-border);
+  }
+  .btn-ghost {
+    background: #fff; color: var(--navy-2);
+    border: 1.5px solid var(--blue-border);
+  }
+  .btn-danger { background: #fff; color: var(--red); border: 1.5px solid #f5c6c0; }
+  .btn-sm { min-height: 38px; padding: 6px 14px; font-size: 13.5px; border-radius: 10px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn-row .btn { flex: 1 1 auto; }
+
+  /* ========== CHIPS / FILTERS ========== */
+  .chips {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+  }
+  .chip {
+    padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--blue-border);
+    background: #fff; color: var(--text); font-weight: 600; font-size: 13.5px;
+    cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .chip.active {
+    background: var(--navy); color: #fff; border-color: var(--navy);
+  }
+
+  /* ========== TOGGLE ========== */
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 12px 0;
+  }
+  .toggle-row .label { font-weight: 700; color: var(--navy); font-size: 14.5px; }
+  .toggle-row .hint { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .switch {
+    position: relative; width: 52px; height: 30px; flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .slider {
+    position: absolute; inset: 0; border-radius: 999px;
+    background: #cbd5e1; cursor: pointer; transition: .2s;
+  }
+  .switch .slider::before {
+    content: ""; position: absolute; width: 24px; height: 24px;
+    left: 3px; top: 3px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: .2s;
+  }
+  .switch input:checked + .slider { background: var(--navy-2); }
+  .switch input:checked + .slider::before { left: 25px; }
+
+  /* ========== ORDER CARD ========== */
+  .order-card {
+    background: var(--card); border: 1px solid var(--blue-border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 14px 16px; margin-bottom: 12px;
+  }
+  .order-card .oid {
+    font-weight: 800; color: var(--navy); font-size: 15px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .status-pill {
+    font-size: 11.5px; font-weight: 700; padding: 3px 10px;
+    border-radius: 999px; background: var(--blue-soft); color: var(--navy-2);
+  }
+  .status-pill.packing { background: #fef3e2; color: #b86e00; }
+  .status-pill.delivered { background: var(--green-soft); color: var(--green); }
+  .status-pill.new { background: #e0f2fe; color: #0369a1; }
+  .order-meta {
+    font-size: 13px; color: var(--muted); margin: 6px 0 4px;
+    display: flex; flex-wrap: wrap; gap: 6px 12px;
+  }
+  .order-meta a { color: var(--navy-3); font-weight: 600; text-decoration: none; }
+  .timer-box {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 10px 12px; margin: 10px 0; font-size: 13px; color: var(--muted);
+  }
+  .timer-box strong { color: var(--navy); }
+
+  /* ========== PRODUCT / CATEGORY LIST ========== */
+  .list-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid #eef2f6;
+  }
+  .list-item:last-child { border-bottom: 0; }
+  .list-icon {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: var(--blue-soft); display: grid; place-items: center;
+    font-size: 24px; flex-shrink: 0; overflow: hidden;
+  }
+  .list-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .list-body { flex: 1; min-width: 0; }
+  .list-body .name { font-weight: 700; color: var(--navy); font-size: 14.5px; }
+  .list-body .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .list-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+  /* ========== HOME LAYOUT OPTIONS ========== */
+  .layout-option {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px 0; border-bottom: 1px solid #eef2f6;
+    cursor: pointer;
+  }
+  .layout-option:last-child { border-bottom: 0; }
+  .layout-option .num {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: var(--navy); color: #fff; font-weight: 800;
+    font-size: 13px; display: grid; place-items: center; flex-shrink: 0;
+  }
+  .layout-option .text { flex: 1; }
+  .layout-option .text strong { color: var(--navy); font-size: 14.5px; }
+  .layout-option .text span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  /* ========== ACCORDION ========== */
+  .acc {
+    border: 1.5px solid var(--blue-border); border-radius: var(--radius);
+    background: #fff; margin-bottom: 12px; overflow: hidden;
+  }
+  .acc-head {
+    padding: 14px 16px; font-weight: 800; color: var(--navy);
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; user-select: none; font-size: 15px;
+  }
+  .acc-head .chev { transition: transform .2s; font-size: 12px; color: var(--muted); }
+  .acc.open .acc-head .chev { transform: rotate(180deg); }
+  .acc-body { display: none; padding: 0 16px 16px; }
+  .acc.open .acc-body { display: block; }
+
+  /* ========== BOTTOM NAV ========== */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    background: #fff; border-top: 1px solid var(--blue-border);
+    display: flex; justify-content: space-around;
+    padding: 6px 4px calc(6px + var(--safe-bottom));
+    box-shadow: 0 -4px 16px rgba(16,42,74,.06);
+  }
+  .nav-item {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    gap: 2px; padding: 6px 2px; border: 0; background: none;
+    color: var(--muted); font-size: 11px; font-weight: 600;
+    cursor: pointer; border-radius: 12px; transition: color .15s;
+  }
+  .nav-item .ico { font-size: 22px; line-height: 1; }
+  .nav-item.active { color: var(--navy); }
+  .nav-item.active .ico-wrap {
+    background: var(--blue-soft); border-radius: 14px; padding: 4px 12px;
+  }
+
+  /* ========== PAGES ========== */
+  .page { display: none; padding: 16px; max-width: 560px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* ========== SEARCH ========== */
+  .search-box {
+    position: relative; margin-bottom: 16px;
+  }
+  .search-box input {
+    width: 100%; min-height: 46px; border: 1.5px solid var(--blue-border);
+    border-radius: 14px; padding: 10px 14px 10px 42px; font: inherit; font-size: 15px;
+    background: #fff;
+  }
+  .search-box .icon {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); font-size: 18px;
+  }
+
+  /* ========== EMPTY / HINT ========== */
+  .hint-box {
+    background: var(--blue-soft); border-radius: 12px; padding: 12px 14px;
+    font-size: 13px; color: var(--navy-2); line-height: 1.55; margin-bottom: 14px;
+  }
+
+  /* ========== FAB / ACTION ========== */
+  .fab-row {
+    display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;
+  }
+  .pos-btn {
+    flex: 1; min-width: 90px; text-align: center; padding: 12px 8px;
+    border: 1.5px solid var(--blue-border); border-radius: 12px;
+    background: #fff; font-weight: 700; font-size: 13px; color: var(--navy);
+    cursor: pointer;
+  }
+  .pos-btn.active {
+    background: #fef6e8; border-color: var(--orange); color: #9a5b00;
+  }
+
+  /* ========== STATS ROW ========== */
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    margin-bottom: 16px;
+  }
+  .stat {
+    background: var(--card); border: 1px solid var(--blue-border);
+    border-radius: 14px; padding: 12px; text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .stat .num { font-size: 22px; font-weight: 800; color: var(--navy); }
+  .stat .lbl { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  /* ========== WHATSAPP GREEN ========== */
+  .btn-wa {
+    background: #128C7E; color: #fff; width: 100%;
+    border: 0; border-radius: 14px; min-height: 48px;
+    font-weight: 700; font-size: 16px; cursor: pointer;
+    box-shadow: 0 0 0 3px rgba(18,140,126,.25);
+  }
+  .btn-wa:active { transform: scale(.98); }
+
+  /* ========== DEMO BANNER ========== */
+  .demo-banner {
+    background: linear-gradient(135deg, #102a4a, #1e4a7a);
+    color: #fff; text-align: center; padding: 10px 16px;
+    font-size: 13px; font-weight: 600;
+  }
+  .demo-banner strong { color: #7dd3fc; }
+
+  /* ========== SETTINGS LINKS ========== */
+  .settings-link {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px; background: #fff; border: 1px solid var(--blue-border);
+    border-radius: var(--radius); margin-bottom: 10px; cursor: pointer;
+    box-shadow: var(--shadow); transition: background .15s;
+  }
+  .settings-link:active { background: #f8fafc; }
+  .settings-link .left .title { font-weight: 800; color: var(--navy); font-size: 15px; }
+  .settings-link .left .desc { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .settings-link .arrow { color: var(--muted); font-size: 18px; }
+
+  /* ========== MODAL ========== */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 100;
+    background: rgba(16,42,74,.45); align-items: flex-end; justify-content: center;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 24px 24px 0 0; width: 100%; max-width: 560px;
+    max-height: 85vh; overflow-y: auto; padding: 20px 20px calc(20px + var(--safe-bottom));
+    animation: slideUp .25s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(40px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .modal-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px;
+  }
+  .modal-head h3 { font-size: 18px; font-weight: 800; color: var(--navy); }
+  .modal-close {
+    width: 36px; height: 36px; border-radius: 10px; border: 0;
+    background: var(--blue-soft); color: var(--navy); font-size: 18px; cursor: pointer;
+  }
+
+  /* small helpers */
+  .mt-8 { margin-top: 8px; }
+  .mt-12 { margin-top: 12px; }
+  .mb-0 { margin-bottom: 0; }
+  .text-muted { color: var(--muted); font-size: 13px; }
+  .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .divider { height: 1px; background: #eef2f6; margin: 14px 0; }
+</style>
+</head>
+<body>
+
+<div class="demo-banner">
+  ✨ <strong>গোছানো ডেমো</strong> — সব ফিচার একসাথে · শুধু UI, ডাটা মক
+</div>
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="brand">DUARE <span>Admin</span></div>
+  <button class="menu-btn" onclick="alert('মেনু · লগআউট / রিফ্রেশ')">☰</button>
+</header>
+
+<!-- ==================== PAGE: ORDERS ==================== -->
+<div class="page active" id="page-orders">
+  <div class="section-head">
+    <h2>অর্ডার</h2>
+    <span class="badge" id="order-count">৭টা</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="num">৩</div><div class="lbl">নতুন</div></div>
+    <div class="stat"><div class="num">২</div><div class="lbl">প্যাকিং</div></div>
+    <div class="stat"><div class="num">১</div><div class="lbl">পথে</div></div>
+  </div>
+
+  <div class="chips" id="order-filters">
+    <button class="chip active" data-f="all">সব</button>
+    <button class="chip" data-f="new">নতুন</button>
+    <button class="chip" data-f="confirmed">কনফার্মড</button>
+    <button class="chip" data-f="packing">প্যাকিং</button>
+    <button class="chip" data-f="out">ডেলিভারির পথে</button>
+    <button class="chip" data-f="delivered">ডেলিভারড</button>
+    <button class="chip" data-f="cancelled">বাতিল</button>
+  </div>
+
+  <div class="card" style="padding:12px 16px">
+    <div class="toggle-row" style="padding:0">
+      <div>
+        <div class="label">🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</div>
+        <div class="hint">Admin পাতা খোলা বা background-এ থাকলে আওয়াজ ও নোটিফিকেশন আসবে। ফোনে সব বন্ধ থাকলেও পেতে ntfy সেটআপ লাগবে।</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Order 1 -->
+  <div class="order-card" data-status="packing">
+    <div class="timer-box">
+      ⏱ <strong>Timer 1</strong> বাকি −১:২৩:৩৯ · পাইকারিকে list পাঠানো দেরি ১:৪৯:৩৯
+    </div>
+    <div class="oid">
+      অর্ডার #D-8SKER
+      <span class="status-pill packing">প্যাকিং</span>
+    </div>
+    <div class="order-meta">
+      <span>২৪/১২/২০২৬, ১০:৪০:০৮ PM</span>
+      <span>·</span>
+      <span>abdur</span>
+    </div>
+    <div class="order-meta">
+      <a href="tel:01326948232">📞 01326948232</a>
+      <span>·</span>
+      <span>📍 meherpur</span>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-soft btn-sm" onclick="openOrderDetail('D-8SKER')">বিস্তারিত</button>
+      <button class="btn btn-primary btn-sm" style="flex:1.2" onclick="alert('স্ট্যাটাস বদলান')">স্ট্যাটাস →</button>
+    </div>
+  </div>
+
+  <!-- Order 2 -->
+  <div class="order-card" data-status="new">
+    <div class="oid">
+      অর্ডার #D-45M72
+      <span class="status-pill new">নতুন</span>
+      <span class="status-pill" style="background:#e0e7ff;color:#3730a3">রাতের order</span>
+    </div>
+    <div class="order-meta">
+      <span>Delivery শেষ: ২৪/১২ রাত ১০:১৯</span>
+    </div>
+    <div class="order-meta">
+      <a href="tel:01326948232">📞 01326948232</a> · abdur
+    </div>
+    <div class="btn-row">
+      <button class="btn-wa" style="min-height:42px;font-size:14px" onclick="alert('WhatsApp খুলবে')">WhatsApp</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-soft btn-sm">SMS</button>
+      <button class="btn btn-soft btn-sm">Call</button>
+      <button class="btn btn-primary btn-sm" style="flex:1.4">খোঁজ নেওয়া হয়েছে ✓</button>
+    </div>
+  </div>
+
+  <!-- Order 3 -->
+  <div class="order-card" data-status="delivered">
+    <div class="oid">
+      অর্ডার #D-37GAJ
+      <span class="status-pill delivered">ডেলিভারড</span>
+      <span class="status-pill" style="background:#e0e7ff;color:#3730a3">রাতের order</span>
+    </div>
+    <div class="order-meta">
+      Delivery শেষ: ২৪/১২ রাত ১০:১৯ · abdur · 01326948232
+    </div>
+    <div class="btn-row">
+      <button class="btn-wa" style="min-height:42px;font-size:14px">WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== PAGE: PRODUCTS ==================== -->
+<div class="page" id="page-products">
+  <div class="section-head">
+    <h2>পণ্য</h2>
+    <button class="btn btn-primary btn-sm" style="width:auto" onclick="openModal('modal-new-product')">+ নতুন পণ্য</button>
+  </div>
+
+  <div class="search-box">
+    <span class="icon">🔍</span>
+    <input type="text" placeholder="পণ্য খুঁজুন...">
+  </div>
+
+  <!-- Product Placement -->
+  <div class="card">
+    <div class="card-title">📌 পণ্যের জায়গা ও জনপ্রিয়</div>
+    <div class="card-sub">ক্যাটাগরি আর পণ্য বেছে নাও। তারপর ঠিক করো পণ্যটা ওই ক্যাটাগরির কোথায় থাকবে।</div>
+
+    <div class="field">
+      <label>১. ক্যাটাগরি বাছুন</label>
+      <select>
+        <option>চাল, আটা ও মুদি (১৯টা পণ্য)</option>
+        <option>মসলা ও রান্না (১২টা পণ্য)</option>
+        <option>দুধ, ডিম ও ফ্রেশ (৮টা পণ্য)</option>
+        <option>বেকারি ও নাস্তা (১৫টা পণ্য)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>২. পণ্য বাছুন</label>
+      <select>
+        <option>১. ACI মিনিকেট চাল (১ কেজি)</option>
+        <option>২. প্রাণ মসুর ডাল (১ কেজি)</option>
+        <option>৩. রূপচাঁদা সয়াবিন তেল (১ লিটার)</option>
+      </select>
+    </div>
+    <p class="text-muted" style="margin-bottom:10px">এখন এই ক্যাটাগরিতে ১ নম্বরে আছে, মোট ১৯টা পণ্য।</p>
+
+    <div class="fab-row">
+      <button class="pos-btn" data-pos="top">↑ সবার উপরে</button>
+      <button class="pos-btn" data-pos="mid">মাঝখানে</button>
+      <button class="pos-btn active" data-pos="bot">নিচে</button>
+    </div>
+    <button class="btn btn-primary mt-12" onclick="toast('পজিশন সেভ হয়েছে')">পজিশন সেভ করো</button>
+  </div>
+
+  <!-- Sample product list -->
+  <div class="card">
+    <div class="card-title">চাল, আটা ও মুদি</div>
+    <div class="list-item">
+      <div class="list-icon">🍚</div>
+      <div class="list-body">
+        <div class="name">ACI মিনিকেট চাল (১ কেজি)</div>
+        <div class="sub">৳৮৫ · স্টক আছে</div>
+      </div>
+      <div class="list-actions">
+        <button class="btn btn-soft btn-sm">এডিট</button>
+      </div>
+    </div>
+    <div class="list-item">
+      <div class="list-icon">🥣</div>
+      <div class="list-body">
+        <div class="name">প্রাণ মসুর ডাল (১ কেজি)</div>
+        <div class="sub">৳১২০ · স্টক আছে</div>
+      </div>
+      <div class="list-actions">
+        <button class="btn btn-soft btn-sm">এডিট</button>
+      </div>
+    </div>
+    <div class="list-item">
+      <div class="list-icon">🛢️</div>
+      <div class="list-body">
+        <div class="name">রূপচাঁদা সয়াবিন তেল (১ লিটার)</div>
+        <div class="sub">৳১৬৫ · স্টক কম</div>
+      </div>
+      <div class="list-actions">
+        <button class="btn btn-soft btn-sm">এডিট</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== PAGE: CATEGORIES ==================== -->
+<div class="page" id="page-categories">
+  <div class="section-head">
+    <h2>ক্যাটাগরি</h2>
+    <button class="btn btn-primary btn-sm" style="width:auto" onclick="openModal('modal-new-cat')">+ নতুন</button>
+  </div>
+
+  <div class="card">
+    <div class="list-item">
+      <div class="list-icon">🍚</div>
+      <div class="list-body">
+        <div class="name">চাল, আটা ও মুদি (চাল-মুদি)</div>
+        <div class="sub">আইকন নেই, ইমোজি দেখাচ্ছে</div>
+      </div>
+      <div class="list-actions">
+        <button class="btn btn-danger btn-sm">ডিলিট</button>
+      </div>
+    </div>
+    <button class="btn btn-ghost" style="width:100%;margin-top:4px">আইকন বাছুন</button>
+
+    <div class="divider"></div>
+
+    <div class="list-item">
+      <div class="list-icon" style="background:#fff5e6">🌶️</div>
+      <div class="list-body">
+        <div class="name">মসলা ও রান্না (মসলা)</div>
+        <div class="sub">কাস্টম আইকন সেট করা আছে</div>
+      </div>
+      <div class="list-actions">
+        <button class="btn btn-danger btn-sm">ডিলিট</button>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-soft btn-sm">আইকন বদলান</button>
+      <button class="btn btn-ghost btn-sm">আইকন মুছুন</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="list-item">
+      <div class="list-icon">🥛</div>
+      <div class="list-body">
+        <div class="name">দুধ, ডিম ও ফ্রেশ (দুধ-ডিম)</div>
+        <div class="sub">আইকন নেই, ইমোজি দেখাচ্ছে</div>
+      </div>
+      <div class="list-actions">
+        <button class="btn btn-danger btn-sm">ডিলিট</button>
+      </div>
+    </div>
+    <button class="btn btn-ghost" style="width:100%;margin-top:4px">আইকন বাছুন</button>
+  </div>
+</div>
+
+<!-- ==================== PAGE: HOME DECORATE ==================== -->
+<div class="page" id="page-home">
+  <div class="section-head">
+    <h2>হোম সাজানো</h2>
+  </div>
+
+  <div class="hint-box">
+    লাইভ ব্যানার, হোম পেজের সাজানো আর হোম কার্ডের ছবি এখানে। যেটা বদলাবে, সেটা খুলো।
+  </div>
+
+  <!-- Live Banner -->
+  <div class="acc open" id="acc-banner">
+    <div class="acc-head" onclick="toggleAcc('acc-banner')">
+      <span>🖼️ লাইভ ব্যানার</span>
+      <span class="chev">▼</span>
+    </div>
+    <div class="acc-body">
+      <p class="text-muted" style="margin-bottom:10px">২/৪টা · হোমে সার্চ বারের নিচে দেখাবে</p>
+      <div class="list-item">
+        <div class="list-icon" style="background:#e0f2fe">1️⃣</div>
+        <div class="list-body">
+          <div class="name">শীতকালীন অফার ব্যানার</div>
+          <div class="sub">সক্রিয় · ক্লিক → চাল ক্যাটাগরি</div>
+        </div>
+        <button class="btn btn-soft btn-sm">এডিট</button>
+      </div>
+      <div class="list-item">
+        <div class="list-icon" style="background:#fef3e2">2️⃣</div>
+        <div class="list-body">
+          <div class="name">ফ্রি ডেলিভারি ক্যাম্পেইন</div>
+          <div class="sub">সক্রিয় · ক্লিক → অফার পেজ</div>
+        </div>
+        <button class="btn btn-soft btn-sm">এডিট</button>
+      </div>
+      <button class="btn btn-primary mt-8" onclick="toast('নতুন ব্যানার যোগ')">+ নতুন ব্যানার</button>
+    </div>
+  </div>
+
+  <!-- Home Page Layout -->
+  <div class="card">
+    <div class="card-title">🏠 হোম পেজ সাজানো</div>
+    <div class="card-sub">এখানে বদলালে অ্যাপে নিজে নিজে দেখা যাবে। অ্যাপ আপডেট লাগবে না।</div>
+
+    <div class="layout-option" onclick="openModal('modal-layout-1')">
+      <div class="num">১</div>
+      <div class="text">
+        <strong>হোমের ২×২ বড় কার্ড (৪টা)</strong>
+        <span>মুদি · মেডিসিন · বেকারি · রেস্টুরেন্ট — ছবি, নাম, লিংক এডিট</span>
+      </div>
+    </div>
+    <div class="layout-option" onclick="openModal('modal-layout-2')">
+      <div class="num">২</div>
+      <div class="text">
+        <strong>চলমান বার (পাশাপাশি ২টা ছবি)</strong>
+        <span>হরিজন্টাল স্ক্রল · প্রমোশনাল ব্যানার জোড়া</span>
+      </div>
+    </div>
+    <div class="layout-option" onclick="openModal('modal-layout-3')">
+      <div class="num">৩</div>
+      <div class="text">
+        <strong>চারকোনা আইকন (এক সারিতে ৪টা)</strong>
+        <span>ক্যাটাগরি শর্টকাট · আইকন + লেবেল</span>
+      </div>
+    </div>
+    <div class="layout-option" onclick="openModal('modal-layout-4')">
+      <div class="num">৪</div>
+      <div class="text">
+        <strong>ক্যাটাগরি পেজ: ব্যানার, সাব-ক্যাটাগরি</strong>
+        <span>প্রতি ক্যাটাগরির টপ ব্যানার ও সাব গ্রিড</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== PAGE: MORE ==================== -->
+<div class="page" id="page-more">
+  <div class="section-head">
+    <h2>আরও</h2>
+  </div>
+
+  <!-- Today's Feedback -->
+  <div class="card">
+    <div class="card-title">📋 আজকের খোঁজ নেওয়া</div>
+    <div class="card-sub">মোট ৯ জন, বাকি ৯ জন, আগের বাকি ১০ জন। আগের রাত ৮টা থেকে আজ রাত ৮টা পর্যন্ত delivered order।</div>
+
+    <div class="field">
+      <label>খোঁজ নেওয়ার message</label>
+      <textarea>প্রিয় গ্রাহক, আজকের order-এ সব ঠিক ছিল তো? কোনো সমস্যা হলে জানাবেন। ধন্যবাদ।</textarea>
+    </div>
+    <button class="btn btn-primary" onclick="toast('Message সেভ হয়েছে')">Message save করো</button>
+  </div>
+
+  <!-- Feedback orders list -->
+  <div class="card">
+    <div class="list-item">
+      <div class="list-body">
+        <div class="name">#D-84G2S rafsan · 01340848175</div>
+        <div class="sub">রাতের order · Delivery শেষ: ২৪/১২ রাত ১০:১৮</div>
+      </div>
+    </div>
+    <button class="btn-wa" style="min-height:44px;font-size:15px;margin-top:4px">WhatsApp</button>
+  </div>
+
+  <!-- Settings links -->
+  <div class="settings-link" onclick="openModal('modal-report')">
+    <div class="left">
+      <div class="title">রিপোর্ট</div>
+      <div class="desc">বিক্রি, লাভ আর কাস্টমারের হিসাব</div>
+    </div>
+    <span class="arrow">›</span>
+  </div>
+
+  <div class="settings-link" onclick="openModal('modal-password')">
+    <div class="left">
+      <div class="title">পাসওয়ার্ড</div>
+      <div class="desc">Admin পাসওয়ার্ড বদলান</div>
+    </div>
+    <span class="arrow">›</span>
+  </div>
+
+  <div class="settings-link" onclick="openModal('modal-page-design')">
+    <div class="left">
+      <div class="title">পেজ ডিজাইন</div>
+      <div class="desc">হিরো শিরোনাম, সাবটাইটেল, WhatsApp ও ফোন নম্বর</div>
+    </div>
+    <span class="arrow">›</span>
+  </div>
+
+  <div class="settings-link" onclick="toast('লগআউট (ডেমো)')">
+    <div class="left">
+      <div class="title" style="color:var(--red)">লগআউট</div>
+      <div class="desc">Admin সেশন শেষ করুন</div>
+    </div>
+    <span class="arrow">›</span>
+  </div>
+</div>
+
+<!-- ========== BOTTOM NAV ========== -->
+<nav class="bottom-nav">
+  <button class="nav-item active" data-page="orders" onclick="goPage('orders')">
+    <div class="ico-wrap"><span class="ico">📋</span></div>
+    অর্ডার
+  </button>
+  <button class="nav-item" data-page="products" onclick="goPage('products')">
+    <div class="ico-wrap"><span class="ico">📦</span></div>
+    পণ্য
+  </button>
+  <button class="nav-item" data-page="categories" onclick="goPage('categories')">
+    <div class="ico-wrap"><span class="ico">📁</span></div>
+    ক্যাটাগরি
+  </button>
+  <button class="nav-item" data-page="home" onclick="goPage('home')">
+    <div class="ico-wrap"><span class="ico">🏠</span></div>
+    হোম সাজানো
+  </button>
+  <button class="nav-item" data-page="more" onclick="goPage('more')">
+    <div class="ico-wrap"><span class="ico">⋯</span></div>
+    আরও
+  </button>
+</nav>
+
+<!-- ========== MODALS ========== -->
+
+<!-- New Product -->
+<div class="modal-overlay" id="modal-new-product">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>নতুন পণ্য</h3>
+      <button class="modal-close" onclick="closeModal('modal-new-product')">✕</button>
+    </div>
+    <div class="field"><label>নাম</label><input placeholder="যেমন: ACI মিনিকেট চাল"></div>
+    <div class="field"><label>ব্র্যান্ড</label><input placeholder="ACI"></div>
+    <div class="field"><label>ক্যাটাগরি</label>
+      <select><option>চাল, আটা ও মুদি</option><option>মসলা ও রান্না</option><option>দুধ, ডিম ও ফ্রেশ</option></select>
+    </div>
+    <div class="field"><label>ইউনিট</label>
+      <select>
+        <option>১ কেজি</option><option>৫০০ গ্রাম</option><option>২৫০ গ্রাম</option>
+        <option>১ লিটার</option><option>১ প্যাকেট</option><option>১টি</option>
+        <option>১ ডজন</option><option>অন্য (নিজে লিখুন)</option>
+      </select>
+    </div>
+    <div class="field"><label>দাম (৳)</label><input type="number" placeholder="৮৫"></div>
+    <div class="field"><label>সার্চ কীওয়ার্ড</label><input placeholder="চাল, মিনিকেট, ACI"></div>
+    <div class="field"><label>ছবি</label><input type="file" accept="image/*"></div>
+    <button class="btn btn-primary" onclick="closeModal('modal-new-product');toast('পণ্য যোগ হয়েছে (ডেমো)')">সেভ করো</button>
+  </div>
+</div>
+
+<!-- New Category -->
+<div class="modal-overlay" id="modal-new-cat">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>নতুন ক্যাটাগরি</h3>
+      <button class="modal-close" onclick="closeModal('modal-new-cat')">✕</button>
+    </div>
+    <div class="field"><label>নাম</label><input placeholder="যেমন: স্ন্যাকস ও চকলেট"></div>
+    <div class="field"><label>শর্ট নেম</label><input placeholder="স্ন্যাকস"></div>
+    <div class="field"><label>আইকন ছবি (ঐচ্ছিক)</label><input type="file" accept="image/*"></div>
+    <button class="btn btn-primary" onclick="closeModal('modal-new-cat');toast('ক্যাটাগরি যোগ হয়েছে')">সেভ করো</button>
+  </div>
+</div>
+
+<!-- Page Design -->
+<div class="modal-overlay" id="modal-page-design">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>পেজ ডিজাইন</h3>
+      <button class="modal-close" onclick="closeModal('modal-page-design')">✕</button>
+    </div>
+    <div class="field">
+      <label>হিরো শিরোনাম</label>
+      <textarea>নিত্যপ্রয়োজনীয় সবকিছু,
+এক ফোনেই</textarea>
+    </div>
+    <div class="field">
+      <label>হিরো নিচের লেখা</label>
+      <input value="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁ">
+    </div>
+    <div class="field">
+      <label>WhatsApp নম্বর</label>
+      <input value="01340-848175">
+    </div>
+    <div class="field">
+      <label>ফোন নম্বর</label>
+      <input value="01998-179885">
+    </div>
+    <div class="field">
+      <label>লোগো টেক্সট</label>
+      <input value="DUARE">
+    </div>
+    <div class="field">
+      <label>ফুটার টেক্সট</label>
+      <input value="দুয়ারে পৌঁছে যাবে">
+    </div>
+    <button class="btn btn-primary" onclick="closeModal('modal-page-design');toast('পেজ ডিজাইন সেভ হয়েছে')">সেভ করো</button>
+  </div>
+</div>
+
+<!-- Password -->
+<div class="modal-overlay" id="modal-password">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>পাসওয়ার্ড বদলান</h3>
+      <button class="modal-close" onclick="closeModal('modal-password')">✕</button>
+    </div>
+    <div class="field"><label>বর্তমান পাসওয়ার্ড</label><input type="password"></div>
+    <div class="field"><label>নতুন পাসওয়ার্ড</label><input type="password"></div>
+    <div class="field"><label>নতুন পাসওয়ার্ড আবার</label><input type="password"></div>
+    <button class="btn btn-primary" onclick="closeModal('modal-password');toast('পাসওয়ার্ড বদলে গেছে')">বদলান</button>
+  </div>
+</div>
+
+<!-- Report -->
+<div class="modal-overlay" id="modal-report">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>রিপোর্ট</h3>
+      <button class="modal-close" onclick="closeModal('modal-report')">✕</button>
+    </div>
+    <div class="stats" style="margin-bottom:20px">
+      <div class="stat"><div class="num">৳১২.৪ক</div><div class="lbl">আজকের বিক্রি</div></div>
+      <div class="stat"><div class="num">৪২</div><div class="lbl">অর্ডার</div></div>
+      <div class="stat"><div class="num">৳২.১ক</div><div class="lbl">লাভ (মোটামুটি)</div></div>
+    </div>
+    <div class="chips">
+      <button class="chip active">আজ</button>
+      <button class="chip">৭ দিন</button>
+      <button class="chip">৩০ দিন</button>
+      <button class="chip">কাস্টম</button>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title">টপ পণ্য</div>
+      <div class="list-item">
+        <div class="list-body"><div class="name">১. ACI মিনিকেট চাল</div><div class="sub">৩৪ পিস · ৳২,৮৯০</div></div>
+      </div>
+      <div class="list-item">
+        <div class="list-body"><div class="name">২. রূপচাঁদা তেল</div><div class="sub">২১ পিস · ৳৩,৪৬৫</div></div>
+      </div>
+      <div class="list-item">
+        <div class="list-body"><div class="name">৩. প্রাণ মসুর ডাল</div><div class="sub">১৮ পিস · ৳২,১৬০</div></div>
+      </div>
+    </div>
+    <p class="text-muted mt-12" style="text-align:center">পূর্ণ রিপোর্ট প্যানেলে আরও বিস্তারিত আছে (অর্ডার, কাস্টমার, পেমেন্ট)।</p>
+  </div>
+</div>
+
+<!-- Layout 1 -->
+<div class="modal-overlay" id="modal-layout-1">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>২×২ বড় কার্ড</h3>
+      <button class="modal-close" onclick="closeModal('modal-layout-1')">✕</button>
+    </div>
+    <p class="text-muted" style="margin-bottom:14px">হোমের ৪টা বড় কার্ড — ছবি, নাম, বর্ণনা, লিংক</p>
+    <div class="list-item">
+      <div class="list-icon" style="background:#FFF0D6">🛒</div>
+      <div class="list-body"><div class="name">মুদি বাজার</div><div class="sub">নিত্যপ্রয়োজনীয় সবকিছু</div></div>
+      <button class="btn btn-soft btn-sm">এডিট</button>
+    </div>
+    <div class="list-item">
+      <div class="list-icon" style="background:#E6F7EE">💊</div>
+      <div class="list-body"><div class="name">মেডিসিন</div><div class="sub">ওষুধ ও ফার্মেসি</div></div>
+      <button class="btn btn-soft btn-sm">এডিট</button>
+    </div>
+    <div class="list-item">
+      <div class="list-icon" style="background:#FFEEDD">🍰</div>
+      <div class="list-body"><div class="name">বেকারি ও মিষ্টি</div><div class="sub">কেক · মিষ্টি</div></div>
+      <button class="btn btn-soft btn-sm">এডিট</button>
+    </div>
+    <div class="list-item">
+      <div class="list-icon" style="background:#FFE8E0">🍛</div>
+      <div class="list-body"><div class="name">রেস্টুরেন্ট</div><div class="sub">তৈরি খাবার</div></div>
+      <button class="btn btn-soft btn-sm">এডিট</button>
+    </div>
+  </div>
+</div>
+
+<!-- Layout 2 -->
+<div class="modal-overlay" id="modal-layout-2">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>চলমান বার</h3>
+      <button class="modal-close" onclick="closeModal('modal-layout-2')">✕</button>
+    </div>
+    <p class="text-muted" style="margin-bottom:14px">পাশাপাশি ২টা ছবি — হরিজন্টাল স্ক্রল</p>
+    <button class="btn btn-primary">+ ছবি যোগ করো</button>
+  </div>
+</div>
+
+<!-- Layout 3 -->
+<div class="modal-overlay" id="modal-layout-3">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>চারকোনা আইকন</h3>
+      <button class="modal-close" onclick="closeModal('modal-layout-3')">✕</button>
+    </div>
+    <p class="text-muted" style="margin-bottom:14px">এক সারিতে ৪টা শর্টকাট আইকন</p>
+    <div class="chips">
+      <span class="chip">🍚 চাল</span>
+      <span class="chip">🌶️ মসলা</span>
+      <span class="chip">🥛 দুধ</span>
+      <span class="chip">🛢️ গ্যাস</span>
+    </div>
+    <button class="btn btn-primary mt-8">এডিট / রিঅর্ডার</button>
+  </div>
+</div>
+
+<!-- Layout 4 -->
+<div class="modal-overlay" id="modal-layout-4">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>ক্যাটাগরি পেজ সেটিং</h3>
+      <button class="modal-close" onclick="closeModal('modal-layout-4')">✕</button>
+    </div>
+    <p class="text-muted" style="margin-bottom:14px">প্রতি ক্যাটাগরির টপ ব্যানার ও সাব-ক্যাটাগরি গ্রিড</p>
+    <div class="field">
+      <label>ক্যাটাগরি বাছুন</label>
+      <select><option>চাল, আটা ও মুদি</option><option>মসলা ও রান্না</option></select>
+    </div>
+    <button class="btn btn-soft" style="width:100%">ব্যানার ছবি আপলোড</button>
+    <button class="btn btn-primary mt-8">সাব-ক্যাটাগরি ম্যানেজ</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" style="
+  position:fixed; bottom:90px; left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--navy); color:#fff; padding:12px 24px; border-radius:14px;
+  font-weight:700; font-size:14px; opacity:0; pointer-events:none;
+  transition:all .25s; z-index:200; white-space:nowrap; box-shadow:0 4px 20px rgba(0,0,0,.2);
+"></div>
+
+<script>
+  // Navigation
+  function goPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + id).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => {
+      n.classList.toggle('active', n.dataset.page === id);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // Filters
+  document.getElementById('order-filters').addEventListener('click', e => {
+    if (!e.target.classList.contains('chip')) return;
+    document.querySelectorAll('#order-filters .chip').forEach(c => c.classList.remove('active'));
+    e.target.classList.add('active');
+    const f = e.target.dataset.f;
+    document.querySelectorAll('.order-card').forEach(card => {
+      if (f === 'all') { card.style.display = ''; return; }
+      const s = card.dataset.status || '';
+      const map = { new:'new', confirmed:'confirmed', packing:'packing', out:'out', delivered:'delivered', cancelled:'cancelled' };
+      card.style.display = (s === map[f] || (f==='out' && s==='out_for_delivery')) ? '' : 'none';
+    });
+  });
+
+  // Position buttons
+  document.querySelectorAll('.pos-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.pos-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  // Accordion
+  function toggleAcc(id) {
+    document.getElementById(id).classList.toggle('open');
+  }
+
+  // Modal
+  function openModal(id) {
+    document.getElementById(id).classList.add('show');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('show');
+  }
+  document.querySelectorAll('.modal-overlay').forEach(ov => {
+    ov.addEventListener('click', e => {
+      if (e.target === ov) ov.classList.remove('show');
+    });
+  });
+
+  // Toast
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.opacity = '1';
+    t.style.transform = 'translateX(-50%) translateY(0)';
+    setTimeout(() => {
+      t.style.opacity = '0';
+      t.style.transform = 'translateX(-50%) translateY(20px)';
+    }, 2200);
+  }
+
+  function openOrderDetail(id) {
+    toast('অর্ডার ' + id + ' এর বিস্তারিত (ডেমো)');
+  }
+</script>
+</body>
+</html>
