@@ -2,7 +2,7 @@ import TrackingLinkPage from './components/TrackingLinkPage.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LiveBanner from './components/LiveBanner.jsx'
 import { CategoryPage, HomeLayoutStyles, RunningBar, SquareIcons, homeCards, useHomeConfig } from './components/HomeLayoutV2.jsx'
-import { DuareV28Home, CategoryGridPage, SectionPage, V28Description, V28SearchResults } from './components/DuareV28.jsx'
+import { DuareV28Home, CategoryGridPage, SectionPage, V28Description, V28SearchResults, V28StickySearch } from './components/DuareV28.jsx'
 import { smartSearchProducts, hasExactMatch } from './lib/smartSearch.js'
 import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
@@ -469,7 +469,8 @@ return (
         <SquareIcons config={homeCfg} categories={categories} onOpen={openCategory} hidden={Boolean(query.trim())} />
         <DuareV28Home products={products} hidden={Boolean(query.trim()) || !!pageCat} onAdd={addOne} qtyOf={qtyOf} onOpenProduct={(p) => settings.detailPage && setSelected(p)} onSeeAll={(sec, items) => setSectionPage({ title: sec.title, items })} onTrack={() => { setShowPast(true); setTimeout(() => scrollToId('past-orders'), 80) }} hasPast={pastOrders.length > 0} />
         {query.trim() && !pageCat && <V28SearchResults products={filtered} query={query} exact={hasExactMatch(products, query)} onAdd={addOne} qtyOf={qtyOf} onOpenProduct={(p) => settings.detailPage && setSelected(p)} />}
-        <CategoryGridPage open={catGridOpen} categories={categories} onBack={() => setCatGridOpen(false)} onOpenCategory={(label) => openCategory(label, true)} />
+        <V28StickySearch query={query} setQuery={setQuery} hidden={!!pageCat || catGridOpen || !!sectionPage || !!selected || cartOpen} />
+        <CategoryGridPage open={catGridOpen && !pageCat} categories={categories} onBack={() => setCatGridOpen(false)} onOpenCategory={(label) => openCategory(label, true)} />
         <SectionPage page={sectionPage} onBack={() => setSectionPage(null)} onAdd={addOne} qtyOf={qtyOf} onOpenProduct={(p) => settings.detailPage && setSelected(p)} />
 
       {/* DUARE-CATEGORY-REMOVED-V26: হোম পেজের ক্যাটাগরি গ্রিড বাদ দেওয়া হয়েছে */}
