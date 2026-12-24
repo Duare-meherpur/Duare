@@ -1336,3 +1336,257 @@ body.duare-admin-page .chip.active {
   font-weight: 800 !important;
   letter-spacing: 0.2px !important;
 }
+
+
+/* =========================================================
+   DUARE Admin v32 — two-color organized UI (admin only)
+   ========================================================= */
+
+body.duare-admin-page {
+  background: #f0f4f8 !important;
+  color: #102a4a !important;
+}
+
+/* Search */
+body.duare-admin-page .da-search-wrap {
+  margin-bottom: 12px !important;
+}
+body.duare-admin-page .da-search-wrap input {
+  width: 100% !important;
+  min-height: 46px !important;
+  border: 1.5px solid #d0dce8 !important;
+  border-radius: 14px !important;
+  padding: 10px 16px !important;
+  font-size: 15px !important;
+  background: #fff !important;
+}
+
+/* Chips */
+body.duare-admin-page .da-chip-row {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding: 0 0 12px !important;
+  margin-bottom: 4px !important;
+  scrollbar-width: none !important;
+}
+body.duare-admin-page .da-chip-row::-webkit-scrollbar { display: none !important; }
+body.duare-admin-page .da-chip {
+  flex: 0 0 auto !important;
+  min-height: 36px !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid #d0dce8 !important;
+  background: #fff !important;
+  color: #102a4a !important;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+}
+body.duare-admin-page .da-chip.on {
+  background: #102a4a !important;
+  color: #fff !important;
+  border-color: #102a4a !important;
+}
+
+body.duare-admin-page .da-list-head {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #5b6b7c !important;
+  margin: 4px 0 12px !important;
+}
+
+body.duare-admin-page .da-page-hint {
+  background: #e8eff6 !important;
+  color: #16365e !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  font-size: 13px !important;
+  line-height: 1.55 !important;
+  margin: 0 0 14px !important;
+}
+
+/* Product rows */
+body.duare-admin-page .da-prod-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  background: #fff !important;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 16px !important;
+  padding: 12px 14px !important;
+  margin-bottom: 10px !important;
+  box-shadow: 0 1px 3px rgba(16,42,74,.05) !important;
+}
+body.duare-admin-page .da-prod-avatar {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 14px !important;
+  background: #e8eff6 !important;
+  color: #102a4a !important;
+  font-weight: 800 !important;
+  font-size: 18px !important;
+  display: grid !important;
+  place-items: center !important;
+  flex-shrink: 0 !important;
+  overflow: hidden !important;
+}
+body.duare-admin-page .da-prod-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+body.duare-admin-page .da-prod-body {
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+body.duare-admin-page .da-prod-name {
+  font-weight: 800 !important;
+  font-size: 15px !important;
+  color: #102a4a !important;
+  line-height: 1.3 !important;
+}
+body.duare-admin-page .da-prod-sub {
+  font-size: 12.5px !important;
+  color: #5b6b7c !important;
+  margin-top: 2px !important;
+  line-height: 1.35 !important;
+}
+body.duare-admin-page .da-icon-btn {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  border: 1px solid #d7e1ec !important;
+  background: #e8eff6 !important;
+  display: grid !important;
+  place-items: center !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  font-size: 16px !important;
+  padding: 0 !important;
+}
+
+/* Category cards */
+body.duare-admin-page .da-cat-card {
+  background: #fff !important;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 16px !important;
+  padding: 14px !important;
+  margin-bottom: 12px !important;
+  box-shadow: 0 1px 3px rgba(16,42,74,.05) !important;
+}
+body.duare-admin-page .da-cat-top {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin-bottom: 10px !important;
+}
+body.duare-admin-page .da-cat-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+/* Order cards */
+body.duare-admin-page .order-card.da-order-card,
+body.duare-admin-page .da-order-card {
+  background: #fff !important;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 12px !important;
+  box-shadow: 0 1px 3px rgba(16,42,74,.05) !important;
+}
+body.duare-admin-page .da-order-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  margin-bottom: 6px !important;
+}
+body.duare-admin-page .da-order-id {
+  font-weight: 800 !important;
+  font-size: 15px !important;
+  color: #102a4a !important;
+}
+body.duare-admin-page .da-status-pill {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  padding: 3px 10px !important;
+  border-radius: 999px !important;
+  background: #e8eff6 !important;
+  color: #16365e !important;
+}
+body.duare-admin-page .da-status-pill.st-new { background: #e0f2fe !important; color: #0369a1 !important; }
+body.duare-admin-page .da-status-pill.st-packing { background: #fef3e2 !important; color: #b86e00 !important; }
+body.duare-admin-page .da-status-pill.st-delivered { background: #e6f7ee !important; color: #0d8a4e !important; }
+body.duare-admin-page .da-status-pill.st-cancelled { background: #fde8e8 !important; color: #b91c1c !important; }
+body.duare-admin-page .da-order-meta {
+  font-size: 13px !important;
+  color: #5b6b7c !important;
+  margin: 2px 0 !important;
+  line-height: 1.45 !important;
+}
+body.duare-admin-page .da-order-meta a {
+  color: #102a4a !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+}
+body.duare-admin-page .da-order-note {
+  font-size: 13px !important;
+  background: #e8eff6 !important;
+  border-radius: 10px !important;
+  padding: 8px 10px !important;
+  margin: 8px 0 !important;
+  color: #16365e !important;
+}
+body.duare-admin-page .da-order-items {
+  margin: 8px 0 !important;
+  border-top: 1px solid #eef2f6 !important;
+  padding-top: 8px !important;
+}
+body.duare-admin-page .da-order-item {
+  display: flex !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  font-size: 13.5px !important;
+  padding: 3px 0 !important;
+  color: #102a4a !important;
+}
+
+/* Settings list already defined — strengthen */
+body.duare-admin-page .da-settings-list {
+  background: #fff !important;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 18px !important;
+  overflow: hidden !important;
+  margin-bottom: 14px !important;
+  box-shadow: 0 2px 10px rgba(16,42,74,.06) !important;
+}
+
+/* Primary buttons only navy */
+body.duare-admin-page .btn-navy,
+body.duare-admin-page button.btn-navy {
+  background: #102a4a !important;
+  border-color: #102a4a !important;
+  color: #fff !important;
+}
+body.duare-admin-page .btn-ghost {
+  background: #e8eff6 !important;
+  color: #102a4a !important;
+  border: 1px solid #d7e1ec !important;
+}
+
+/* Order filter tabs as chips when visible */
+body.duare-admin-page .tabs .tab {
+  border-radius: 999px !important;
+}
+body.duare-admin-page .tabs .tab.active {
+  background: #102a4a !important;
+  color: #fff !important;
+}
