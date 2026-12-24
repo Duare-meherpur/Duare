@@ -233,3 +233,29 @@ body .vendor-grid .vendor-card img{position:absolute !important;inset:0 !importa
 
 /* DUARE-V28-2 */
 .v28-wa-icon{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#25D366;color:#fff;font-size:13px;line-height:1;flex:0 0 auto}
+
+
+/* DUARE-V28-3 */
+/* WhatsApp আসল icon */
+.v28-wa-svg{background:transparent!important;width:26px!important;height:26px!important}
+.v28-wa-svg svg{width:26px;height:26px;display:block}
+/* Category page: ৩টা box সমান মাপ, লম্বাটে না */
+:is(.dv27-page,.category-page,[class*="cat-page"],[class*="category-page"]) [class*="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
+:is(.dv27-page,.category-page,[class*="cat-page"],[class*="category-page"]) [class*="grid"]>*{min-width:0!important}
+:is(.dv27-page,.category-page,[class*="cat-page"],[class*="category-page"]) [class*="card"]{min-width:0!important;height:auto!important;min-height:0!important}
+:is(.dv27-page,.category-page,[class*="cat-page"],[class*="category-page"]) [class*="card"] img{width:100%!important;height:auto!important;aspect-ratio:1/1!important;object-fit:contain!important}
+:is(.dv27-page,.category-page,[class*="cat-page"],[class*="category-page"]) [class*="name"]{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important;word-break:break-word;line-height:1.25!important;min-height:2.5em}
+:is(.dv27-page,.category-page,[class*="cat-page"],[class*="category-page"]) [class*="price"]{white-space:nowrap!important}
+/* অন্য product card-ও সমান মাপ */
+[class*="product-grid"],[class*="products-grid"]{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+[class*="product-grid"]>*,[class*="products-grid"]>*{min-width:0!important}
+[class*="product-card"]{min-width:0!important;height:auto!important;min-height:0!important}
+[class*="product-card"] img{width:100%!important;height:auto!important;aspect-ratio:1/1!important;object-fit:contain!important}
+[class*="product-card"] [class*="name"]{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important;line-height:1.25!important;min-height:2.5em}
+/* হোম সেকশন: ছবি পাশে লম্বা (landscape), নাম ছবির নিচে, box ছোট */
+.v28-home [class*="row"],.v28-home [class*="scroll"],.v28-home [class*="cards"]{align-items:flex-start!important}
+.v28-home [class*="card"]{height:auto!important;min-height:0!important;align-self:flex-start!important}
+.v28-home [class*="card"] img{width:100%!important;height:auto!important;aspect-ratio:4/3!important;object-fit:contain!important}
+.v28-home [class*="name"]{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important;word-break:break-word;line-height:1.25!important;min-height:2.5em;font-size:15px!important}
+.v28-home [class*="unit"],.v28-home [class*="brand"]{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.v28-home [class*="card"] button{padding:9px 6px!important;font-size:14px!important}
