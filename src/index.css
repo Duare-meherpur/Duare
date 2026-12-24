@@ -284,3 +284,18 @@ body .vendor-grid .vendor-card img{position:absolute !important;inset:0 !importa
 .v29-name{margin-top:10px;font-size:18px;font-weight:800;color:#102A4A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v29-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;color:#43536b;min-height:38px}
 .v29-add{border:0;background:#f97316;color:#fff;font-weight:800;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
+
+
+/* DUARE-V29-2 box size: category icon box-এর মাপ, পাশে একটু বড় */
+.v29-row{gap:12px!important;margin:0 -14px!important;padding:12px 14px 6px!important;scroll-padding-left:14px;scroll-snap-type:x proximity!important}
+.v29-item{flex:0 0 47%!important;max-width:210px!important;scroll-snap-align:start!important}
+.v29-box{aspect-ratio:4/3!important;border-radius:22px!important}
+.v29-box img{width:68%!important}
+.v29-box img.v29-img-custom{width:74%!important}
+.v29-arrow{width:38px!important;height:38px!important;right:12px!important;font-size:19px!important}
+.v29-noimg{left:16px!important;font-size:40px!important}
+.v29-name{font-size:16px!important;margin-top:8px!important}
+.v29-meta{flex-direction:column!important;align-items:flex-start!important;gap:6px!important;font-size:14px!important;min-height:0!important}
+.v29-add{padding:7px 14px!important;font-size:14px!important}
+.v29-head h2{font-size:22px!important}
+.v29-section{margin-top:18px!important}
