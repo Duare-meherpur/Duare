@@ -90,16 +90,22 @@ function TrackingStyles() {
       @keyframes dv29-routeFlow{from{stroke-dashoffset:26}to{stroke-dashoffset:0}}
       .dv29-rider-bob{animation:dv29-riderBob .4s ease-in-out infinite alternate}
       @keyframes dv29-riderBob{from{transform:translateY(0)}to{transform:translateY(-1.6px)}}
-      .dv29-door-open{animation:dv29-doorOpen 5s ease-in-out infinite;transform-origin:0% 50%}
+      .dv29-door-open{animation:dv29-doorOpen 6s ease-in-out infinite;transform-origin:0% 50%}
       @keyframes dv29-doorOpen{0%,12%{transform:scaleX(1)}26%,88%{transform:scaleX(.22) skewY(-3deg)}100%{transform:scaleX(1)}}
-      .dv29-door-light{animation:dv29-doorLight 5s ease-in-out infinite}
+      .dv29-door-light{animation:dv29-doorLight 6s ease-in-out infinite}
       @keyframes dv29-doorLight{0%,14%{opacity:0}28%,88%{opacity:1}100%{opacity:0}}
-      .dv29-customer-in{animation:dv29-customerIn 5s ease-in-out infinite}
+      .dv29-customer-in{animation:dv29-customerIn 6s ease-in-out infinite}
       @keyframes dv29-customerIn{0%,16%{opacity:0;transform:translateX(16px)}30%,88%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(16px)}}
-      .dv29-hand-over{animation:dv29-handOver 5s ease-in-out infinite}
-      @keyframes dv29-handOver{0%,30%{transform:translate(0,0)}48%,60%{transform:translate(52px,-6px)}72%,88%{transform:translate(96px,-2px)}100%{transform:translate(0,0);opacity:1}}
-      .dv29-handover-fade{animation:dv29-handoverFade 5s ease-in-out infinite}
-      @keyframes dv29-handoverFade{0%,90%{opacity:1}96%,100%{opacity:0}}
+      .dv29-rider-walk{animation:dv29-riderWalk 6s ease-in-out infinite}
+      @keyframes dv29-riderWalk{0%,18%{transform:translate(0,0)}24%{transform:translate(15px,-3px)}30%{transform:translate(29px,0)}36%{transform:translate(43px,-3px)}45%,62%{transform:translate(58px,0)}68%{transform:translate(44px,-3px)}74%{transform:translate(30px,0)}80%{transform:translate(16px,-3px)}88%,100%{transform:translate(0,0)}}
+      .dv29-box-move{animation:dv29-boxMove 6s ease-in-out infinite}
+      @keyframes dv29-boxMove{0%{transform:translate(0,0);opacity:0}6%,18%{transform:translate(0,0);opacity:1}24%{transform:translate(15px,-3px);opacity:1}30%{transform:translate(29px,0);opacity:1}36%{transform:translate(43px,-3px);opacity:1}45%,55%{transform:translate(58px,0);opacity:1}65%,90%{transform:translate(74px,-2px);opacity:1}96%,100%{transform:translate(74px,-2px);opacity:0}}
+      .dv29-arm-down{animation:dv29-armDown 6s ease-in-out infinite}
+      @keyframes dv29-armDown{0%,55%{transform:rotate(0deg)}66%,88%{transform:rotate(42deg)}97%,100%{transform:rotate(0deg)}}
+      .dv29-leg-l{animation:dv29-legL 6s ease-in-out infinite}
+      .dv29-leg-r{animation:dv29-legR 6s ease-in-out infinite}
+      @keyframes dv29-legL{0%,18%{transform:rotate(0deg)}24%{transform:rotate(17deg)}30%{transform:rotate(-15deg)}36%{transform:rotate(17deg)}45%,62%{transform:rotate(0deg)}68%{transform:rotate(-15deg)}74%{transform:rotate(17deg)}80%{transform:rotate(-15deg)}88%,100%{transform:rotate(0deg)}}
+      @keyframes dv29-legR{0%,18%{transform:rotate(0deg)}24%{transform:rotate(-15deg)}30%{transform:rotate(17deg)}36%{transform:rotate(-15deg)}45%,62%{transform:rotate(0deg)}68%{transform:rotate(17deg)}74%{transform:rotate(-15deg)}80%{transform:rotate(17deg)}88%,100%{transform:rotate(0deg)}}
       .dv29-confetti{animation:dv29-confettiFall linear infinite}
       @keyframes dv29-confettiFall{0%{opacity:0;transform:translateY(-24px) rotate(0deg)}8%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(215px) rotate(540deg)}}
       @media (prefers-reduced-motion: reduce){
@@ -667,22 +673,25 @@ function SceneDelivered() {
         <line x1="198" y1="158" x2="218" y2="138" stroke={NAVY} strokeWidth="4" strokeLinecap="round" />
         <line x1="168" y1="150" x2="158" y2="178" stroke={NAVY} strokeWidth="3.6" strokeLinecap="round" />
       </g>
-      <g className="dv29-bob">
-        <path d="M 196 176 L 200 138 M 214 176 L 212 138" stroke={NAVY} strokeWidth="11" strokeLinecap="round" />
-        <path d="M 188 178 h20 M 206 178 h20" stroke={NAVY} strokeWidth="6" strokeLinecap="round" />
+      <g className="dv29-rider-walk">
+        <g className="dv29-leg-l" style={{ transformOrigin: '200px 138px' }}>
+          <path d="M 200 138 L 196 176" stroke={NAVY} strokeWidth="11" strokeLinecap="round" />
+          <path d="M 188 178 h20" stroke={NAVY} strokeWidth="6" strokeLinecap="round" />
+        </g>
+        <g className="dv29-leg-r" style={{ transformOrigin: '212px 138px' }}>
+          <path d="M 212 138 L 214 176" stroke={NAVY} strokeWidth="11" strokeLinecap="round" />
+          <path d="M 206 178 h20" stroke={NAVY} strokeWidth="6" strokeLinecap="round" />
+        </g>
         <path d="M 192 142 L 195 104 Q 196 92 207 92 Q 218 92 219 104 L 220 142 Z" fill={NAVY} />
         <rect x="198" y="106" width="17" height="28" rx="3" fill="#FFF3E2" opacity="0.9" />
-        <Head x={207} y={76} r={15} />
-      </g>
-      <g className="dv29-handover-fade">
-        <line x1="216" y1="108" x2="240" y2="126" stroke={NAVY} strokeWidth="10" strokeLinecap="round">
-          <animate attributeName="x2" values="240;240;292;292;336;336;240" keyTimes="0;0.3;0.48;0.6;0.72;0.88;1" dur="5s" repeatCount="indefinite" />
-          <animate attributeName="y2" values="126;126;120;120;124;124;126" keyTimes="0;0.3;0.48;0.6;0.72;0.88;1" dur="5s" repeatCount="indefinite" />
-        </line>
-        <g className="dv29-hand-over">
-          <ParcelBox x={214} y={112} w={46} h={34} />
+        <g className="dv29-arm-down" style={{ transformOrigin: '216px 108px' }}>
+          <path d="M 216 108 L 238 124" stroke={NAVY} strokeWidth="10" strokeLinecap="round" />
           <circle cx="240" cy="126" r="6" fill={SKIN} />
         </g>
+        <Head x={207} y={76} r={15} />
+      </g>
+      <g className="dv29-box-move">
+        <ParcelBox x={214} y={112} w={46} h={34} />
       </g>
       {CONFETTI.map((e, n) => (
         <rect
