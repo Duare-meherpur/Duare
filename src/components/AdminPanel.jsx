@@ -51,6 +51,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     setVisibleOrderCount(20)
   }, [])
   const [search, setSearch] = useState('')
+  const [catFilter, setCatFilter] = useState('all')
   const [editing, setEditing] = useState(null) // product form
   const [form, setForm] = useState({ ...EMPTY_PRODUCT_FORM })
   const [imageFile, setImageFile] = useState(null)
@@ -280,7 +281,12 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
 
   const filteredOrders = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter)
   const visibleOrders = filteredOrders.slice(0, visibleOrderCount)
-  const filteredProducts = products.filter((p) => !search || p.name.includes(search) || (p.brand || '').includes(search))
+  const filteredProducts = products.filter((p) => {
+    const q = (search || '').trim()
+    const matchQ = !q || p.name.includes(q) || (p.brand || '').includes(q) || (p.search_keywords || '').includes(q)
+    const matchC = catFilter === 'all' || p.category === catFilter
+    return matchQ && matchC
+  })
 
   return <div className="admin">
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
@@ -296,7 +302,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
 
     {tab === 'home' && <>
-      <div className="admin-card"><h3>হোম সাজানো</h3><p className="note">লাইভ ব্যানার, হোম পেজের সাজানো আর হোম কার্ডের ছবি এখানে। যেটা বদলাবে, সেটা খুলো।</p></div>
+      <p className="da-page-hint">এখানে বদলালে অ্যাপে নিজে নিজে দেখা যাবে। অ্যাপ আপডেট লাগবে না।</p>
       <BannerAdmin />
       <AdminHomeLayout />
       <VendorCardAdmin />
@@ -337,8 +343,14 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       {tab === 'sections' && <><AdminSections products={products} />
         <AdminCustomBoxes /></>}
       {tab === 'products' && <>
-      <div className="field"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
-      <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
+      <div className="da-search-wrap"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
+      <div className="da-chip-row">
+        <button type="button" className={`da-chip ${catFilter === 'all' ? 'on' : ''}`} onClick={() => setCatFilter('all')}>সব</button>
+        {categories.map((c) => (
+          <button type="button" key={c.id} className={`da-chip ${catFilter === c.label ? 'on' : ''}`} onClick={() => setCatFilter(c.label)}>{c.short || c.label}</button>
+        ))}
+      </div>
+      <div className="da-list-head"><span>মোট পণ্য {toBnDigits(filteredProducts.length)}</span></div>
       <div className="admin-card"><h3>{editing ? 'পণ্য এডিট' : 'পণ্য যোগ করুন'}</h3>
         <div className="field"><label>পণ্যের নাম</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: মিনিকেট চাল" /></div>
         <div className="field"><label>কীভাবে বিক্রি হবে</label><div className="row"><label className="toggle" style={{ flex: '1 1 130px' }}><span>ইউনিট (প্যাকেট / পিস)</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: ইউনিট" checked={form.sell_mode !== 'kg'} onChange={() => setForm({ ...form, sell_mode: 'unit' })} /></label><label className="toggle" style={{ flex: '1 1 130px' }}><span>কেজি দরে</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: কেজি দরে" checked={form.sell_mode === 'kg'} onChange={() => setForm({ ...form, sell_mode: 'kg' })} /></label></div></div>
@@ -357,21 +369,53 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         </div>
         <div className="row"><button className="btn btn-navy" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ ...EMPTY_PRODUCT_FORM }); setImageFile(null) }}>বাতিল</button>}</div>
       </div>
-      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{p.image_url ? <img src={p.image_url} alt="" loading="lazy" style={{ width: 58, height: 58, borderRadius: 14, objectFit: 'cover', background: '#e8eff6', flexShrink: 0 }} /> : <span style={{ width: 58, height: 58, borderRadius: 14, background: p.color || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, flexShrink: 0 }}>🛒</span>}<div style={{ minWidth: 0 }}><h3 style={{ margin: 0 }}>{p.name}</h3><p className="note" style={{ margin: '4px 0 0' }}>{p.category} · {p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price_mode === 'sack' && p.sack_kg && p.sack_price ? ` · বস্তা ${toBnDigits(p.sack_kg)} কেজি ৳ ${toBnDigits(p.sack_price)} · প্রতি কেজি ৳ ${toBnDigits(p.price)}` : p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p></div></div><div className="row" style={{ marginTop: 10 }}><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', price_mode: p.price_mode === 'sack' && Number(p.sack_kg) > 0 && Number(p.sack_price) > 0 ? 'sack' : 'kg', sack_kg: p.sack_kg != null ? String(p.sack_kg) : '', sack_price: p.sack_price != null ? String(p.sack_price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#e8eff6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
+      {filteredProducts.map((p) => {
+        const letter = (p.name || 'প').trim().charAt(0)
+        const priceLine = p.price_mode === 'sack' && p.sack_kg && p.sack_price
+          ? `কেজি দরে · বস্তা ${toBnDigits(p.sack_kg)} কেজি · ৳${toBnDigits(p.sack_price)} · প্রতি কেজি ৳${toBnDigits(p.price)}`
+          : (p.sell_mode === 'kg' ? `কেজি দরে${p.price != null ? ' · ৳' + toBnDigits(p.price) : ''}` : `${p.unit || ''}${p.price != null ? ' · ৳' + toBnDigits(p.price) : ''}`)
+        return (
+          <div className="da-prod-row" key={p.id}>
+            <div className="da-prod-avatar" style={p.image_url ? undefined : { background: p.color || '#e8eff6' }}>
+              {p.image_url ? <img src={p.image_url} alt="" loading="lazy" /> : letter}
+            </div>
+            <div className="da-prod-body">
+              <div className="da-prod-name">{p.name}{(p.is_popular || p.popular) ? ' ★' : ''}</div>
+              <div className="da-prod-sub">{p.category}</div>
+              <div className="da-prod-sub">{priceLine}{p.brand ? ' · ' + p.brand : ''}</div>
+            </div>
+            <button type="button" className="da-icon-btn" aria-label="এডিট" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', price_mode: p.price_mode === 'sack' && Number(p.sack_kg) > 0 && Number(p.sack_price) > 0 ? 'sack' : 'kg', sack_kg: p.sack_kg != null ? String(p.sack_kg) : '', sack_price: p.sack_price != null ? String(p.sack_price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#e8eff6', image_url: p.image_url || '', search_keywords: p.search_keywords || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>✏️</button>
+            <button type="button" className="da-icon-btn" aria-label="ডিলিট" onClick={() => deleteProduct(p)}>🗑️</button>
+          </div>
+        )
+      })}
     </>}
 
     {tab === 'settings' && <>
       <div className="admin-card"><h3>ক্যাটাগরি</h3>
-        {categories.map((c, idx) => <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid #e8eff6' }}>
-          <span style={{ width: 48, height: 48, borderRadius: '50%', background: c.bg || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{c.image_url ? <img src={c.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : (CAT_EMOJI[c.label] || '🛒')}</span>
-          <span style={{ flex: '1 1 100px', minWidth: 0 }}>{c.label} ({c.short}){!c.image_url && <><br /><small className="note">আইকন নেই, ইমোজি দেখাচ্ছে</small></>}</span>
-          <button className="btn btn-ghost" onClick={() => deleteCategory(c)}>ডিলিট</button>
-          <div className="row" style={{ width: '100%' }}>
-            <button type="button" className="btn btn-ghost" disabled={catIconBusy === c.id} onClick={() => document.getElementById(`cat-icon-${idx}`)?.click()}>{c.image_url ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
-            {c.image_url && <button type="button" className="btn btn-ghost" disabled={catIconBusy === c.id} onClick={() => removeCategoryIcon(c)}>আইকন মুছুন</button>}
-          </div>
-          <input id={`cat-icon-${idx}`} data-cat-icon="1" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0] || null; e.target.value = ''; changeCategoryIcon(c, f) }} />
-        </div>)}
+        {categories.map((c, idx) => {
+          const letter = (c.short || c.label || 'ক').trim().charAt(0)
+          const count = products.filter((p) => p.category === c.label).length
+          return (
+            <div className="da-cat-card" key={c.id}>
+              <div className="da-cat-top">
+                <div className="da-prod-avatar" style={{ background: c.bg || '#e8eff6' }}>
+                  {c.image_url ? <img src={c.image_url} alt="" /> : (CAT_EMOJI[c.label] || letter)}
+                </div>
+                <div className="da-prod-body">
+                  <div className="da-prod-name">{c.label}{c.short ? ` (${c.short})` : ''}</div>
+                  <div className="da-prod-sub">{toBnDigits(count)}টা পণ্য{!c.image_url ? ' · আইকন নেই, ইমোজি দেখাচ্ছে' : ''}</div>
+                </div>
+                <button type="button" className="da-icon-btn" aria-label="ডিলিট" onClick={() => deleteCategory(c)}>🗑️</button>
+              </div>
+              <div className="da-cat-actions">
+                <button type="button" className="btn btn-ghost" disabled={catIconBusy === c.id} onClick={() => document.getElementById(`cat-icon-${idx}`)?.click()}>{c.image_url ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
+                {c.image_url && <button type="button" className="btn btn-ghost" disabled={catIconBusy === c.id} onClick={() => removeCategoryIcon(c)}>আইকন মুছুন</button>}
+              </div>
+              <input id={`cat-icon-${idx}`} data-cat-icon="1" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0] || null; e.target.value = ''; changeCategoryIcon(c, f) }} />
+            </div>
+          )
+        })}
         <div className="field"><label>নতুন ক্যাটাগরি</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
         <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
         <div className="field"><label>নতুন ক্যাটাগরির আইকন (ঐচ্ছিক)</label>
@@ -391,16 +435,25 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <div className="tabs"><button className={`tab ${orderFilter === 'all' ? 'active' : ''}`} onClick={() => changeOrderFilter('all')}>সব</button>{STATUS_KEYS.map((k) => <button key={k} className={`tab ${orderFilter === k ? 'active' : ''}`} onClick={() => changeOrderFilter(k)}>{STATUS[k]}</button>)}</div>
       <label className="toggle"><span>🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</span><input type="checkbox" checked={soundOn} onChange={async (e) => { const on = e.target.checked; setSoundOn(on); try { localStorage.setItem('duare-sound', on ? '1' : '0') } catch {} if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission() } catch {} } }} /></label><p className="note">Admin পাতা খোলা বা background-এ থাকলে আওয়াজ ও নোটিফিকেশন আসবে। ফোনে সব বন্ধ থাকলেও পেতে ntfy সেটআপ লাগবে।</p>
       {filteredOrders.length === 0 && <div className="empty" style={{ marginTop: 12 }}>এই ফিল্টারে কোনো অর্ডার নেই।</div>}
-      {visibleOrders.map((o) => <div className="order-card" key={o.id}>
-        <h4>অর্ডার #{o.order_no} · <span className="status">{STATUS[o.status] || o.status}</span></h4>
-        <p className="note">{new Date(o.created_at).toLocaleString('bn-BD')} · {o.name}</p>
-        <p>📞 <a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · 📍 {o.address}</p>
-        {o.note && <p className="note">মন্তব্য: {o.note}</p>}
-        <div>{(o.items || []).map((i, idx) => <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>)}</div>
-        <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
-<div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a></div>
-      </div>)}
-        {filteredOrders.length > visibleOrders.length && (<button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={showMoreOrders}>আরও দেখান</button>)}
+      {visibleOrders.map((o) => (
+        <div className={`order-card da-order-card status-${o.status || 'new'}`} key={o.id}>
+          <div className="da-order-head">
+            <span className="da-order-id">#{o.order_no}</span>
+            <span className={`da-status-pill st-${o.status || 'new'}`}>{STATUS[o.status] || o.status}</span>
+          </div>
+          <div className="da-order-meta">{o.name} · {o.address}</div>
+          <div className="da-order-meta"><a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · {new Date(o.created_at).toLocaleString('bn-BD')}</div>
+          {o.note && <div className="da-order-note">মন্তব্য: {o.note}</div>}
+          <div className="da-order-items">
+            {(o.items || []).map((i, idx) => (
+              <div className="da-order-item" key={idx}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>
+            ))}
+          </div>
+          <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
+          <div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a></div>
+        </div>
+      ))}
+      {filteredOrders.length > visibleOrders.length && (<button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={showMoreOrders}>আরও দেখান</button>)}
     </>}
 
     {tab === 'password' && <div className="admin-card"><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><h3>পাসওয়ার্ড বদলান</h3>
