@@ -1590,3 +1590,236 @@ body.duare-admin-page .tabs .tab.active {
   background: #102a4a !important;
   color: #fff !important;
 }
+
+
+/* =========================================================
+   DUARE Admin v33 — full cleanup (admin only)
+   ========================================================= */
+
+/* Hide React chrome & original tabs completely */
+body.duare-admin-page .da-react-chrome,
+body.duare-admin-page .da-react-tabs,
+body.duare-admin-page .tabs.da-react-tabs,
+body.duare-admin-page > .admin > .tabs,
+body.duare-admin-page .admin > h1,
+body.duare-admin-page .da-original-hidden {
+  display: none !important;
+}
+
+/* Content area spacing under fixed header + above tabbar */
+body.duare-admin-page .admin {
+  padding: 72px 14px 96px !important;
+  max-width: 430px !important;
+  margin: 0 auto !important;
+  background: transparent !important;
+}
+
+/* Block titles */
+body.duare-admin-page .da-block-title {
+  margin: 0 0 8px !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #102a4a !important;
+}
+body.duare-admin-page .da-block {
+  margin-top: 16px !important;
+}
+
+/* Notify row on orders */
+body.duare-admin-page .da-notify-row {
+  background: #fff !important;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+  margin-bottom: 14px !important;
+}
+body.duare-admin-page .da-notify-toggle {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  font-weight: 700 !important;
+  font-size: 14px !important;
+  color: #102a4a !important;
+  margin: 0 !important;
+}
+body.duare-admin-page .da-notify-hint {
+  margin: 8px 0 0 !important;
+  font-size: 12px !important;
+  color: #5b6b7c !important;
+  line-height: 1.45 !important;
+}
+
+/* Order filter chips wrap nicely */
+body.duare-admin-page .da-order-filters {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  margin-bottom: 12px !important;
+}
+
+/* admin-card global polish */
+body.duare-admin-page .admin-card {
+  background: #fff !important;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 16px !important;
+  padding: 16px !important;
+  margin-bottom: 14px !important;
+  box-shadow: 0 1px 3px rgba(16,42,74,.05) !important;
+}
+
+/* Fields */
+body.duare-admin-page .field {
+  margin-bottom: 12px !important;
+}
+body.duare-admin-page .field label {
+  display: block !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #102a4a !important;
+  margin-bottom: 6px !important;
+}
+body.duare-admin-page .field input,
+body.duare-admin-page .field textarea,
+body.duare-admin-page .field select {
+  width: 100% !important;
+  min-height: 44px !important;
+  border: 1.5px solid #d0dce8 !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+  font-size: 15px !important;
+  background: #fff !important;
+  color: #102a4a !important;
+  box-sizing: border-box !important;
+}
+body.duare-admin-page .field textarea {
+  min-height: 80px !important;
+  resize: vertical !important;
+}
+
+/* Toggle rows */
+body.duare-admin-page label.toggle {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 10px 0 !important;
+  border-bottom: 1px solid #eef2f6 !important;
+  font-size: 14px !important;
+  color: #102a4a !important;
+}
+
+/* Empty state */
+body.duare-admin-page .empty {
+  text-align: center !important;
+  padding: 28px 16px !important;
+  color: #5b6b7c !important;
+  font-size: 14px !important;
+  background: #fff !important;
+  border: 1px dashed #d0dce8 !important;
+  border-radius: 14px !important;
+}
+
+/* New category card */
+body.duare-admin-page .da-new-cat {
+  margin-top: 8px !important;
+}
+
+/* Settings rows polish */
+body.duare-admin-page .da-settings-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  width: 100% !important;
+  padding: 14px 16px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #eef2f6 !important;
+  background: #fff !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  font: inherit !important;
+}
+body.duare-admin-page .da-settings-row:last-child {
+  border-bottom: 0 !important;
+}
+body.duare-admin-page .da-settings-ico {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  background: #e8eff6 !important;
+  display: grid !important;
+  place-items: center !important;
+  font-size: 18px !important;
+  flex-shrink: 0 !important;
+}
+body.duare-admin-page .da-settings-text {
+  flex: 1 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+body.duare-admin-page .da-settings-text strong {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  color: #102a4a !important;
+}
+body.duare-admin-page .da-settings-text small {
+  font-size: 12.5px !important;
+  color: #5b6b7c !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+body.duare-admin-page .da-settings-chev {
+  font-size: 20px !important;
+  color: #9aabbc !important;
+  font-weight: 300 !important;
+}
+
+/* Header title */
+body.duare-admin-page #da-header {
+  background: #102a4a !important;
+}
+body.duare-admin-page #da-header .da-header-title {
+  color: #fff !important;
+  font-weight: 800 !important;
+  font-size: 17px !important;
+}
+
+/* Tabbar */
+body.duare-admin-page #da-tabbar {
+  background: #fff !important;
+  border-top: 1px solid #d7e1ec !important;
+  box-shadow: 0 -4px 16px rgba(16,42,74,.06) !important;
+}
+body.duare-admin-page #da-tabbar button.da-tab-on {
+  color: #102a4a !important;
+  font-weight: 800 !important;
+}
+
+/* Hide floating leftover pills that aren't design-layer */
+body.duare-admin-page .admin > button.tab,
+body.duare-admin-page button.tab:not(.da-chip) {
+  /* only if somehow escaped */
+}
+
+body.duare-admin-page #da-header .da-header-sub {
+  display: block !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: rgba(255,255,255,.7) !important;
+  margin-top: 1px !important;
+  letter-spacing: 0.04em !important;
+}
+body.duare-admin-page #da-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 10px 14px !important;
+  min-height: 56px !important;
+}
+body.duare-admin-page #da-header .da-header-title {
+  display: flex !important;
+  flex-direction: column !important;
+  line-height: 1.15 !important;
+}
