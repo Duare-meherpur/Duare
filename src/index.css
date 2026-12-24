@@ -337,3 +337,16 @@ body .vendor-grid .vendor-card img{position:absolute !important;inset:0 !importa
 }
 .v29-meta,.v29-meta span{max-width:100%!important;min-width:0!important;white-space:nowrap!important}
 .v29-item button{white-space:nowrap!important;padding-left:14px!important;padding-right:14px!important}
+
+
+/* DUARE-V29-6 box একটু বড়, সব সমান */
+.v29-item{
+  flex:0 0 44%!important;
+  width:44%!important;
+  min-width:0!important;
+  max-width:168px!important;
+}
+.v29-box{width:100%!important;aspect-ratio:4/3!important}
+.v29-arrow{display:none!important}
+.v29-box img{padding:4px}
+.v29-box img.v29-img-custom{padding:0}
