@@ -319,7 +319,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'report' && <><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><ReportPanel /></>}
-      {tab === 'sections' && <AdminSections products={products} />}
+      {tab === 'sections' && <AdminSections products={products} />
+        <AdminCustomBoxes />}
       {tab === 'products' && <>
       <div className="field"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
       <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
@@ -394,3 +395,141 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   </div>
 }
 
+
+
+// DUARE-V29 admin: existing product / custom upload boxes
+function AdminCustomBoxes() {
+  const [sections, setSections] = useState([])
+  const [items, setItems] = useState([])
+  const [products, setProducts] = useState([])
+  const [sectionId, setSectionId] = useState('')
+  const [mode, setMode] = useState('existing')
+  const [q, setQ] = useState('')
+  const [form, setForm] = useState({ name: '', price: '', unit: '', link: '' })
+  const [file, setFile] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const load = async () => {
+    const [s, i, p] = await Promise.all([
+      supabase.from('home_sections').select('*').order('sort_order', { ascending: true }),
+      supabase.from('home_section_products').select('*').order('sort_order', { ascending: true }),
+      supabase.from('products').select('*'),
+    ])
+    if (s.data) { setSections(s.data); if (!sectionId && s.data.length) setSectionId(String(s.data[0].id)) }
+    if (i.data) setItems(i.data)
+    if (p.data) setProducts(p.data)
+  }
+  useEffect(() => { load() }, [])
+  const byId = {}
+  products.forEach((p) => { byId[String(p.id)] = p })
+  const imgOf = (p) => (p && (p.image_url || p.image || p.photo || p.img || p.picture)) || ''
+  const rows = items.filter((it) => String(it.section_id) === String(sectionId))
+  const addExisting = async (p) => {
+    if (!sectionId) return
+    if (rows.some((it) => String(it.product_id) === String(p.id))) { alert('এই পণ্য আগেই এই সেকশনে আছে'); return }
+    setBusy(true)
+    const { error } = await supabase.from('home_section_products').insert({ section_id: sectionId, product_id: p.id, sort_order: Date.now() })
+    setBusy(false)
+    if (error) alert('যোগ হয়নি: ' + error.message); else load()
+  }
+  const saveCustom = async () => {
+    if (!sectionId) return
+    if (!form.name.trim()) { alert('নাম লিখুন'); return }
+    setBusy(true)
+    try {
+      let url = ''
+      if (file) {
+        const path = 'home-boxes/' + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+        const up = await supabase.storage.from('product-images').upload(path, file, { upsert: true })
+        if (up.error) throw up.error
+        url = supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl
+      }
+      const { error } = await supabase.from('home_section_products').insert({
+        section_id: sectionId,
+        product_id: null,
+        custom_name: form.name.trim(),
+        custom_image: url,
+        custom_price: form.price ? Number(form.price) : null,
+        custom_unit: form.unit || null,
+        link_product_id: form.link || null,
+        sort_order: Date.now(),
+      })
+      if (error) throw error
+      setForm({ name: '', price: '', unit: '', link: '' }); setFile(null); load()
+      alert('Custom box যোগ হয়েছে')
+    } catch (e) { alert('হয়নি: ' + (e.message || e)) }
+    setBusy(false)
+  }
+  const removeItem = async (it) => {
+    if (!confirm('এই box-টা বাদ দেবেন?')) return
+    let query = supabase.from('home_section_products').delete()
+    query = it.id ? query.eq('id', it.id) : query.eq('section_id', it.section_id).eq('product_id', it.product_id)
+    const { error } = await query
+    if (error) alert('বাদ হয়নি: ' + error.message); else load()
+  }
+  const move = async (idx, dir) => {
+    const a = rows[idx]; const b = rows[idx + dir]
+    if (!a || !b || !a.id || !b.id) return
+    await supabase.from('home_section_products').update({ sort_order: b.sort_order }).eq('id', a.id)
+    await supabase.from('home_section_products').update({ sort_order: a.sort_order }).eq('id', b.id)
+    load()
+  }
+  const found = products.filter((p) => !q || ((p.name || '') + ' ' + (p.brand || '') + ' ' + (p.search_keywords || '')).toLowerCase().includes(q.toLowerCase())).slice(0, 30)
+  const inputStyle = { width: '100%', padding: 12, border: '1.5px solid #d8e0ec', borderRadius: 12, fontSize: 16, marginBottom: 10 }
+  return (
+    <div style={{ marginTop: 24, background: '#fff', border: '1px solid #f0e2cf', borderRadius: 16, padding: 16 }}>
+      <h3 style={{ marginTop: 0 }}>হোমের বড় box (custom / existing)</h3>
+      <label>কোন সেকশনে বসবে</label>
+      <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} style={inputStyle}>
+        {sections.map((s) => <option key={s.id} value={s.id}>{s.title || s.name}</option>)}
+      </select>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button type="button" onClick={() => setMode('existing')} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, fontWeight: 800, background: mode === 'existing' ? '#102A4A' : '#f3ead9', color: mode === 'existing' ? '#fff' : '#102A4A' }}>Existing product</button>
+        <button type="button" onClick={() => setMode('custom')} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, fontWeight: 800, background: mode === 'custom' ? '#f97316' : '#f3ead9', color: mode === 'custom' ? '#fff' : '#102A4A' }}>Custom upload</button>
+      </div>
+      {mode === 'existing' ? (
+        <div>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="পণ্য খুঁজুন: তেল, tel, চাল…" style={inputStyle} />
+          {found.map((p) => (
+            <button key={p.id} type="button" disabled={busy} onClick={() => addExisting(p)}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: 10, marginBottom: 8, border: '1px solid #f0e2cf', borderRadius: 12, background: '#fff' }}>
+              {imgOf(p) && <img src={imgOf(p)} alt="" style={{ width: 44, height: 44, objectFit: 'contain' }} />}
+              <span style={{ flex: 1 }}>{p.name}</span><strong>+ যোগ</strong>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div>
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Box-এর নিচে যে নাম দেখাবে" style={inputStyle} />
+          <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files && e.target.files[0])} style={inputStyle} />
+          {file && <p style={{ margin: '0 0 10px' }}>ছবি বাছাই হয়েছে: {file.name}</p>}
+          <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="দাম (না দিলেও চলবে)" inputMode="decimal" style={inputStyle} />
+          <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="একক: ১ কেজি / ৫ লিটার (না দিলেও চলবে)" style={inputStyle} />
+          <label>Box-এ click করলে কোন product খুলবে (না দিলেও চলবে)</label>
+          <select value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} style={inputStyle}>
+            <option value="">কোনোটা না</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button type="button" disabled={busy} onClick={saveCustom}
+            style={{ width: '100%', padding: 14, border: 0, borderRadius: 999, background: '#f97316', color: '#fff', fontWeight: 800, fontSize: 16 }}>
+            {busy ? 'Upload হচ্ছে…' : 'Custom box যোগ করুন'}
+          </button>
+        </div>
+      )}
+      <h4>এই সেকশনের box গুলো ({rows.length})</h4>
+      {rows.map((it, idx) => {
+        const p = it.product_id ? byId[String(it.product_id)] : null
+        const name = p ? p.name : (it.custom_name || 'Custom')
+        const image = p ? imgOf(p) : it.custom_image
+        return (
+          <div key={it.id || idx} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, marginBottom: 8, border: '1px solid #f0e2cf', borderRadius: 12 }}>
+            {image && <img src={image} alt="" style={{ width: 52, height: 40, objectFit: 'cover', borderRadius: 8 }} />}
+            <span style={{ flex: 1 }}>{name}<br /><small>{p ? 'Existing product' : 'Custom upload'}</small></span>
+            <button type="button" onClick={() => move(idx, -1)}>↑</button>
+            <button type="button" onClick={() => move(idx, 1)}>↓</button>
+            <button type="button" onClick={() => removeItem(it)}>বাদ</button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
