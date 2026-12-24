@@ -107,7 +107,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   function buildChrome() {
     document.body.classList.add("duare-admin-page");
 
-    header = make("div", "da-header", "", '<span class="da-header-title">Admin</span>');
+    header = make("div", "da-header", "", '<span class="da-header-title">Admin</span><span class="da-header-sub">DUARE</span>');
     menuButton = make("button", "da-menu-btn", "", "☰");
     menuButton.type = "button";
     menuButton.setAttribute("aria-label", "মেনু");
@@ -210,6 +210,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var foundCount = TAB_DEFS.filter(function (d) { return originalTabs[d.key]; }).length;
     var hasTabs = foundCount >= 3;
     document.body.classList.toggle("da-has-tabs", hasTabs);
+    /* v33: always hide original React tab strip */
+    all('.tabs, .da-react-tabs, .da-react-chrome').forEach(function (el) {
+      if (!isOwn(el)) el.classList.add('da-original-hidden');
+    });
     tabbar.classList.toggle("da-show", hasTabs);
     if (hasTabs) {
       tabbar.style.gridTemplateColumns = "repeat(" + foundCount + ", 1fr)";
