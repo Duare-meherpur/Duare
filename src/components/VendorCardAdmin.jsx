@@ -56,12 +56,12 @@ export default function VendorCardAdmin() {
   }
 
   return (
-    <details style={{ background: '#fff', border: '2px solid #d7e3f5', borderRadius: 18, padding: '14px 16px', margin: '12px 0' }}>
+    <details style={{ background: '#fff', border: '2px solid #d7e1ec', borderRadius: 18, padding: '14px 16px', margin: '12px 0' }}>
       <summary style={{ fontSize: 18, fontWeight: 800, cursor: 'pointer' }}>🏠 হোম কার্ডের ছবি</summary>
       <p style={{ fontSize: 15, lineHeight: 1.55 }}>
         এখান থেকে হোম পেজের ৪টা বড় card-এর ছবি বদলানো যাবে। ছবি পুরো card জুড়ে দেখাবে।
       </p>
-      <p style={{ fontSize: 15, lineHeight: 1.6, background: '#FFF3DF', borderRadius: 12, padding: '10px 12px', fontWeight: 700 }}>
+      <p style={{ fontSize: 15, lineHeight: 1.6, background: '#e8eff6', borderRadius: 12, padding: '10px 12px', fontWeight: 700 }}>
         📐 ছবির size: 1200 × 900 pixel (চওড়া 1200, লম্বা 900)
         <br />
         এর চেয়ে বড় ছবি দিলেও সমস্যা নেই, upload-এর সময় নিজে নিজে ছোট হয়ে যাবে।
@@ -73,7 +73,7 @@ export default function VendorCardAdmin() {
         <p style={{ fontWeight: 800, color: msg.type === 'ok' ? '#137333' : '#b3261e' }}>{msg.text}</p>
       )}
       {CARDS.map((card) => (
-        <div key={card.id} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '12px 0', borderTop: '1px solid #eef2f8' }}>
+        <div key={card.id} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '12px 0', borderTop: '1px solid #e8eff6' }}>
           <img
             key={version}
             src={cardUrl(card.id)}
@@ -84,7 +84,7 @@ export default function VendorCardAdmin() {
                 e.currentTarget.src = card.fallback
               }
             }}
-            style={{ width: 104, height: 76, objectFit: 'cover', borderRadius: 14, background: '#FFF8EF', flexShrink: 0 }}
+            style={{ width: 104, height: 76, objectFit: 'cover', borderRadius: 14, background: '#ffffff', flexShrink: 0 }}
           />
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 8 }}>{card.name}</div>
@@ -105,7 +105,7 @@ export default function VendorCardAdmin() {
               type="button"
               disabled={busy === card.id}
               onClick={() => removeImage(card)}
-              style={{ background: '#eef2f8', color: '#102A4A', fontWeight: 800, border: 0, padding: '10px 14px', borderRadius: 12, cursor: 'pointer' }}
+              style={{ background: '#e8eff6', color: '#102A4A', fontWeight: 800, border: 0, padding: '10px 14px', borderRadius: 12, cursor: 'pointer' }}
             >
               আগের ছবি
             </button>
