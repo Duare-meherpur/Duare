@@ -1823,7 +1823,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 })();
 
 /* DUARE V30 TIMER FOLLOWUP START */
-/* DUARE V30.1 glitch + ntfy fix */
+/* DUARE V30.2 alert menu loading fix */
 ;(function () {
   'use strict';
   var STEPS = [
@@ -1975,7 +1975,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     sqlReady: true, message: DEFAULT_MESSAGE, messageDirty: false,
     alertOn: false, audioCtx: null, alerts: [], shown: {}, ackLocal: {},
     editingNote: {}, editingTime: {}, lastStatus: {}, fetching: false,
-    testSent: false, notice: '', fetchQueued: false, lastTopic: '', busy: {}, fetchTimer: null
+    testSent: false, notice: '', fetchQueued: false, lastTopic: '', busy: {}, fetchTimer: null, loaded: false, authChecked: false
   };
   try {
     state.alertOn = localStorage.getItem('da-v30-alert-on') === '1';
@@ -2018,6 +2018,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-step.done{background:#dcfce7;color:#166534}.da-v30-step.now{background:#102A4A;color:#fff;font-weight:700}',
     '.da-v30-note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px;margin:8px 0;font-size:13px;line-height:1.5}',
     '.da-v30-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
+    '.da-v30-btns button{flex:1 1 135px}',
+    '.da-v30-btns a{flex:1 1 135px;display:flex}.da-v30-btns a button{width:100%}',
     '#da-v30-timer button,#da-v30-follow button,.da-v30-alert button{min-height:44px;border:0;border-radius:12px;padding:10px 14px;background:#eef2f7;color:#102A4A;font-weight:700;font-size:14px;cursor:pointer}',
     '#da-v30-timer button.primary,#da-v30-follow button.primary,.da-v30-alert button.primary{background:#E86A17;color:#fff}',
     '#da-v30-timer button.navy,#da-v30-follow button.navy{background:#102A4A;color:#fff}',
@@ -2026,8 +2028,9 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-follow-row{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:10px 0}',
     '.da-v30-follow-row.done{opacity:.72;background:#f0fdf4}',
     '.da-v30-small{font-size:13px;color:#5b6b7f;line-height:1.55}',
-    '#da-v30-alerts{position:fixed;top:10px;left:10px;right:10px;z-index:99999;font-family:system-ui,sans-serif}',
-    '.da-v30-alert{background:#102A4A;color:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}',
+    '#da-v30-alerts{position:fixed;top:78px;left:10px;right:10px;z-index:99999;font-family:system-ui,sans-serif;pointer-events:none}',
+    '#da-v30-alerts:empty{display:none}',
+    '.da-v30-alert{pointer-events:auto;background:#102A4A;color:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}',
     '.da-v30-alert.red{background:#991b1b}.da-v30-alert.yellow{background:#854d0e}',
     '.da-v30-alert b{font-size:16px}.da-v30-alert p{margin:5px 0;line-height:1.5}',
     '@media(max-width:520px){.da-v30-timers{grid-template-columns:1fr 1fr}.da-v30-timerbox b{font-size:17px}}'
@@ -2101,7 +2104,15 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var now = Date.now();
     var orders = timerOrders();
     var html = '<h3>⏱ Order Delivery Timer</h3>';
+    if (!state.loaded) {
+      html += '<p class="da-v30-sub">Timer load হচ্ছে...</p>';
+      setPanel(timerPanel, html);
+      return;
+    }
     html += '<p class="da-v30-sub">চলমান timer: <b>' + bn(orders.length) + 'টা</b>। ধাপ শেষ হলে সম্পন্ন চাপো।</p>';
+    if (state.settings && !state.settings.ntfy_enabled) {
+      html += '<div class="da-v30-warn"><b>Server alert বন্ধ আছে।</b> Admin app বন্ধ থাকলে phone এ alert আসবে না। নিচে ntfy test করে server alert চালু করো।</div>';
+    }
     if (!state.sqlReady) html += '<div class="da-v30-warn">আগে v30 SQL Run করো। SQL ছাড়া timer, note আর tick save হবে না।</div>';
     if (state.notice) html += '<div class="da-v30-ok">' + esc(state.notice) + '</div>';
     if (state.failures.length) {
@@ -2154,7 +2165,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         '<span data-t2="' + o.id + '">বাকি --:--</span>' +
         '<small>' + esc(step >= 0 && step < 5 ? STEPS[step].detail : '') + ' · শেষ: ' + esc(fmtTime(dl)) + '</small></div></div>';
       if (waiting) html += '<div class="da-v30-small">অপেক্ষা। কাজ শুরু হবে ' + esc(fmtDateTime(start)) + '।</div>';
-      if (!waiting && now > dl) html += '<div class="da-v30-warn">' + bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি</div>';
+      if (!waiting && now > dl) html += '<div class="da-v30-warn">' + (now - dl < 60000 ? '১ মিনিটের কম দেরি' : bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি') + '</div>';
       html += '<div class="da-v30-steps">' + STEPS.map(function (s, i) {
         var cls = i < step ? 'done' : i === step ? 'now' : '';
         var mark = i < step ? '✓ ' : '';
@@ -2230,6 +2241,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   function renderFollow() {
     var lists = followLists(Date.now());
     var html = '<h3>আজকের খোঁজ নেওয়া</h3>';
+    if (!state.loaded) {
+      html += '<p class="da-v30-sub">Load হচ্ছে...</p>';
+      setPanel(followPanel, html);
+      return;
+    }
     html += '<p class="da-v30-sub">মোট <b>' + bn(lists.today.length) + ' জন</b>, বাকি <b>' + bn(lists.remaining) + ' জন</b>' +
       (lists.prev.length ? ', আগের বাকি <b>' + bn(lists.prev.length) + ' জন</b>' : '') + '। আগের রাত ৮টা থেকে আজ রাত ৮টা পর্যন্ত delivered order।</p>';
     if (!state.sqlReady) html += '<div class="da-v30-warn">আগে v30 SQL Run করো। SQL ছাড়া tick আর message save হবে না।</div>';
@@ -2331,7 +2347,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         if (!state.shown[lateKey]) {
           state.shown[lateKey] = now; saveShown();
           pushAlert({ key: ackBase + ':late', orderId: o.id, step: step, ackBase: ackBase, type: 'red', repeat: true,
-            title: label + ' ' + stepLabel + ' দেরি', body: bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি। শেষ সময় ছিল ' + fmtTime(dl) });
+            title: label + ' ' + stepLabel + ' দেরি', body: (now - dl < 60000 ? '১ মিনিটের কম দেরি' : bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি') + '। শেষ সময় ছিল ' + fmtTime(dl) });
         }
         return;
       }
@@ -2415,6 +2431,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     try {
       var sess = await client.auth.getSession();
       var session = sess && sess.data ? sess.data.session : null;
+      state.authChecked = true;
       if (!session) {
         if (state.session) {
           state.session = null;
@@ -2480,6 +2497,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         if (!state.messageDirty && settingsRes.data.followup_message) state.message = settingsRes.data.followup_message;
       }
       if (!failRes.error) state.failures = failRes.data || [];
+      state.loaded = true;
       renderTimer(); renderFollow(); checkAlerts();
     } catch (e) {
       state.notice = (state.active.length || state.finished.length)
@@ -2518,7 +2536,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return null;
   }
   function ensurePlacement() {
-    if (!state.session) return;
+    if (state.authChecked && !state.session) {
+      if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
+      if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+      return;
+    }
     var tabEl = document.querySelector('.da-tab-on');
     var tabText = tabEl ? (tabEl.textContent || '') : '';
     var ordersVisible = tabText.indexOf('অর্ডার') !== -1;
@@ -2754,7 +2776,16 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     if (state.fetchTimer) clearTimeout(state.fetchTimer);
     state.fetchTimer = setTimeout(function () { fetchAll(false); }, 800);
   }
+  ensurePlacement();
   fetchAll(true);
+  try {
+    var placeTimer = null;
+    var observer = new MutationObserver(function () {
+      if (placeTimer) return;
+      placeTimer = setTimeout(function () { placeTimer = null; ensurePlacement(); }, 120);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  } catch (e) {}
   setInterval(function () {
     ensurePlacement();
     updateCountdowns();
