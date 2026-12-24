@@ -149,7 +149,7 @@ export function SectionPage({ page, onBack, onAdd, qtyOf, onOpenProduct }) {
 export function V28Description({ text }) {
   const [open, setOpen] = useState(false)
   if (!text) return null
-  const long = String(text).length > 110
+  const long = String(text).length > 55
   return (
     <div>
       <p className={open ? '' : 'v28-desc-clamp'} style={{ lineHeight: 1.6 }}>{text}</p>
@@ -272,7 +272,7 @@ export function AdminSections({ products }) {
 export function V28StickySearch({ query, setQuery, hidden }) {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 240)
+    const onScroll = () => setScrolled(window.scrollY > 120)
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
