@@ -38,6 +38,7 @@ function TrackingStyles() {
       .dv29-pan-road{animation:dv29-panRoad .55s linear infinite}
       @keyframes dv29-panRoad{from{transform:translateX(0)}to{transform:translateX(-60px)}}
       .dv29-drift{animation:dv29-drift 7s ease-in-out infinite alternate}
+      .dv29-drift-once{animation:dv29-drift 6s ease-in-out 1 forwards}
       @keyframes dv29-drift{from{transform:translateX(-6px)}to{transform:translateX(10px)}}
       .dv29-awning{animation:dv29-awning 2.6s ease-in-out infinite alternate;transform-origin:50% 0%}
       @keyframes dv29-awning{from{transform:translateY(0) rotate(-.4deg)}to{transform:translateY(2px) rotate(.4deg)}}
@@ -90,23 +91,23 @@ function TrackingStyles() {
       @keyframes dv29-routeFlow{from{stroke-dashoffset:26}to{stroke-dashoffset:0}}
       .dv29-rider-bob{animation:dv29-riderBob .4s ease-in-out infinite alternate}
       @keyframes dv29-riderBob{from{transform:translateY(0)}to{transform:translateY(-1.6px)}}
-      .dv29-door-open{animation:dv29-doorOpen 6s ease-in-out infinite;transform-origin:0% 50%}
-      @keyframes dv29-doorOpen{0%,12%{transform:scaleX(1)}26%,88%{transform:scaleX(.22) skewY(-3deg)}100%{transform:scaleX(1)}}
-      .dv29-door-light{animation:dv29-doorLight 6s ease-in-out infinite}
-      @keyframes dv29-doorLight{0%,14%{opacity:0}28%,88%{opacity:1}100%{opacity:0}}
-      .dv29-customer-in{animation:dv29-customerIn 6s ease-in-out infinite}
-      @keyframes dv29-customerIn{0%,16%{opacity:0;transform:translateX(16px)}30%,88%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(16px)}}
-      .dv29-rider-walk{animation:dv29-riderWalk 6s ease-in-out infinite}
+      .dv29-door-open{animation:dv29-doorOpen 6s ease-in-out 1 forwards;transform-origin:0% 50%}
+      @keyframes dv29-doorOpen{0%,12%{transform:scaleX(1)}26%,100%{transform:scaleX(.22) skewY(-3deg)}}
+      .dv29-door-light{animation:dv29-doorLight 6s ease-in-out 1 forwards}
+      @keyframes dv29-doorLight{0%,14%{opacity:0}28%,100%{opacity:1}}
+      .dv29-customer-in{animation:dv29-customerIn 6s ease-in-out 1 forwards}
+      @keyframes dv29-customerIn{0%,16%{opacity:0;transform:translateX(16px)}30%,100%{opacity:1;transform:translateX(0)}}
+      .dv29-rider-walk{animation:dv29-riderWalk 6s ease-in-out 1 forwards}
       @keyframes dv29-riderWalk{0%,18%{transform:translate(0,0)}24%{transform:translate(15px,-3px)}30%{transform:translate(29px,0)}36%{transform:translate(43px,-3px)}45%,62%{transform:translate(58px,0)}68%{transform:translate(44px,-3px)}74%{transform:translate(30px,0)}80%{transform:translate(16px,-3px)}88%,100%{transform:translate(0,0)}}
-      .dv29-box-move{animation:dv29-boxMove 6s ease-in-out infinite}
-      @keyframes dv29-boxMove{0%{transform:translate(0,0);opacity:0}6%,18%{transform:translate(0,0);opacity:1}24%{transform:translate(15px,-3px);opacity:1}30%{transform:translate(29px,0);opacity:1}36%{transform:translate(43px,-3px);opacity:1}45%,55%{transform:translate(58px,0);opacity:1}65%,90%{transform:translate(74px,-2px);opacity:1}96%,100%{transform:translate(74px,-2px);opacity:0}}
-      .dv29-arm-down{animation:dv29-armDown 6s ease-in-out infinite}
-      @keyframes dv29-armDown{0%,55%{transform:rotate(0deg)}66%,88%{transform:rotate(42deg)}97%,100%{transform:rotate(0deg)}}
-      .dv29-leg-l{animation:dv29-legL 6s ease-in-out infinite}
-      .dv29-leg-r{animation:dv29-legR 6s ease-in-out infinite}
+      .dv29-box-move{animation:dv29-boxMove 6s ease-in-out 1 forwards}
+      @keyframes dv29-boxMove{0%,18%{transform:translate(0,0);opacity:1}24%{transform:translate(15px,-3px);opacity:1}30%{transform:translate(29px,0);opacity:1}36%{transform:translate(43px,-3px);opacity:1}45%,55%{transform:translate(58px,0);opacity:1}65%,100%{transform:translate(74px,-2px);opacity:1}}
+      .dv29-arm-down{animation:dv29-armDown 6s ease-in-out 1 forwards}
+      @keyframes dv29-armDown{0%,55%{transform:rotate(0deg)}66%,100%{transform:rotate(42deg)}}
+      .dv29-leg-l{animation:dv29-legL 6s ease-in-out 1 forwards}
+      .dv29-leg-r{animation:dv29-legR 6s ease-in-out 1 forwards}
       @keyframes dv29-legL{0%,18%{transform:rotate(0deg)}24%{transform:rotate(17deg)}30%{transform:rotate(-15deg)}36%{transform:rotate(17deg)}45%,62%{transform:rotate(0deg)}68%{transform:rotate(-15deg)}74%{transform:rotate(17deg)}80%{transform:rotate(-15deg)}88%,100%{transform:rotate(0deg)}}
       @keyframes dv29-legR{0%,18%{transform:rotate(0deg)}24%{transform:rotate(-15deg)}30%{transform:rotate(17deg)}36%{transform:rotate(-15deg)}45%,62%{transform:rotate(0deg)}68%{transform:rotate(17deg)}74%{transform:rotate(-15deg)}80%{transform:rotate(17deg)}88%,100%{transform:rotate(0deg)}}
-      .dv29-confetti{animation:dv29-confettiFall linear infinite}
+      .dv29-confetti{animation:dv29-confettiFall linear 1 both}
       @keyframes dv29-confettiFall{0%{opacity:0;transform:translateY(-24px) rotate(0deg)}8%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(215px) rotate(540deg)}}
       @media (prefers-reduced-motion: reduce){
         .dv29-track *, .dv29-track *::before, .dv29-track *::after{animation-play-state:paused !important}
@@ -624,8 +625,8 @@ function SceneWay() {
 const CONFETTI = Array.from({ length: 26 }).map((_, n) => ({
   x: 14 + ((n * 53) % 392),
   c: [NAVY, ORANGE, GREEN, '#F28BB4', '#FFC53D'][n % 5],
-  d: 2.6 + (n % 5) * 0.45,
-  delay: -((n * 0.37) % 3.4),
+  d: 1.35 + (n % 4) * 0.18,
+  delay: 3.45 + ((n * 37) % 8) * 0.1,
   w: 5 + (n % 3) * 2,
 }))
 
@@ -633,7 +634,7 @@ function SceneDelivered() {
   return (
     <svg viewBox="0 0 420 200" role="img" aria-label="বাড়িতে পণ্য পৌঁছে দেওয়া হচ্ছে">
       <rect width="420" height="200" fill="#DFF0FF" />
-      <g className="dv29-drift">
+      <g className="dv29-drift-once">
         <Cloud x={70} y={34} s={0.85} />
         <Cloud x={330} y={26} s={0.65} />
       </g>
