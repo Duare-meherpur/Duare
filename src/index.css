@@ -221,3 +221,12 @@ body .vendor-grid .vendor-card img{position:absolute !important;inset:0 !importa
 .sheet:has(.v28-sheet-actions){padding-bottom:104px}
 .v28-sheet-actions{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(560px,100%);z-index:90;background:#fff;border-top:1px solid #f0e2cf;padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;box-shadow:0 -8px 24px rgba(16,42,74,.12)}
 .v28-sheet-actions .btn{flex:1;margin:0}
+
+
+/* DUARE-V28-1 */
+.section:has(> [data-duare-search-wrap]){position:static}
+[data-duare-search-wrap]{position:static}
+.v28-sticky-search{position:fixed;top:0;left:0;right:0;z-index:34;background:rgba(255,248,239,.97);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;box-shadow:0 6px 18px rgba(16,42,74,.10)}
+.v28-sticky-inner{display:flex;align-items:center;gap:9px;background:#fff;border:1.5px solid #f0dcc0;border-radius:999px;padding:11px 15px;max-width:560px;margin:0 auto}
+.v28-sticky-inner input{flex:1;border:0;outline:0;font-size:16px;background:none;color:#102A4A;min-width:0}
+.v28-sticky-inner button{border:0;background:#f3ead9;color:#102A4A;width:28px;height:28px;border-radius:50%;cursor:pointer;flex:0 0 auto}
