@@ -541,7 +541,7 @@ return (
           <div className="card-img" style={{ background: selected.color, borderRadius: 16, marginTop: 12 }}><ProductImage p={selected} eager /></div>
           <h2 style={{ marginTop: 12 }}>{selected.name}</h2>
           <p className="note">{sellModeOf(selected) === 'kg' && selected.sell_mode === 'kg' ? 'কেজি দরে বিক্রি' : `পরিমাণ / প্যাকেট: ${selected.unit}`}{selected.brand ? ` · ব্র্যান্ড: ${selected.brand}` : ''}</p>
-          <div className="v28-price-row">{selected.price != null && selected.price !== '' ? <p className="price" style={{ margin: 0 }}>{priceLabel(selected)}</p> : <span></span>}<a className="v28-wa-small" href={waLink(`এই পণ্যটি সম্পর্কে জানতে চাই: ${selected.name} (${selected.unit})`)}>💬 জিজ্ঞাসা করুন</a></div>
+          <div className="v28-price-row">{selected.price != null && selected.price !== '' ? <p className="price" style={{ margin: 0 }}>{priceLabel(selected)}</p> : <span></span>}<a className="v28-wa-small" href={waLink(`এই পণ্যটি সম্পর্কে জানতে চাই: ${selected.name} (${selected.unit})`)}><span className="v28-wa-icon">☎</span> জিজ্ঞাসা করুন</a></div>
           <V28Description text={selected.description} />
           {!selected.description && <p className="note">এই পণ্য সম্পর্কে আরও জানতে বা অর্ডারের জন্য WhatsApp-এ যোগাযোগ করুন।</p>}
           {sellModeOf(selected) === 'kg' && (
