@@ -461,11 +461,8 @@ return (
       <>{/*home-popular-off*/}</>
 
       <section className="section" id="all-products">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>{query ? 'খোঁজার ফলাফল' : activeCat === 'সব' ? 'সব পণ্য' : activeCat}</h2><span style={{ color: '#7A6F5E', fontSize: 13 }}>{toBnDigits(filtered.length)}টি পণ্য</span></div>
-        <div className="chips" style={{ marginBottom: 10 }}>
-          <button className={`chip ${activeCat === 'সব' ? 'active' : ''}`} onClick={() => setActiveCat('সব')}>সব</button>
-          <>{/*home-category-chips-off*/}</>
-        </div>
+        <>{/*home-all-heading-off*/}</>
+        <>{/*home-chips-row-off*/}</>
         {filtered.length === 0 ? <div className="empty">কোনো পণ্য পাওয়া যায়নি<br /><button className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => { setQuery(''); setActiveCat('সব') }}>সব পণ্য দেখুন</button></div> : (
           <>{/*home-all-products-off*/}</>
         )}
@@ -485,7 +482,7 @@ return (
       )}
 
       {settings.showDelivery && (
-        <section className="section"><div className="delivery-bar"><span style={{ fontSize: 22 }}>🚚</span><span><b>দ্রুত ডেলিভারি</b><br />ডেলিভারি চার্জ {settings.delivery} · ফোন {settings.phone}</span></div></section>
+        <>{/*home-delivery-card-off*/}</>
       )}
 
       {settings.showFooter && (
