@@ -1823,7 +1823,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 })();
 
 /* DUARE V30 TIMER FOLLOWUP START */
-/* DUARE V30.3 timer card visible fix */
+/* DUARE V30.4 telegram timer alert */
 ;(function () {
   'use strict';
   var STEPS = [
@@ -2113,37 +2113,29 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     html += '<p class="da-v30-sub">চলমান timer: <b>' + bn(orders.length) + 'টা</b>। ধাপ শেষ হলে সম্পন্ন চাপো।</p>';
     if (state.settings && !state.settings.ntfy_enabled) {
-      html += '<div class="da-v30-warn"><b>Server alert বন্ধ আছে।</b> Admin app বন্ধ থাকলে phone এ alert আসবে না। নিচে ntfy test করে server alert চালু করো।</div>';
+      html += '<div class="da-v30-warn"><b>Server alert বন্ধ আছে।</b> Admin app বন্ধ থাকলে phone এ alert আসবে না। নিচে Telegram test করে server alert চালু করো।</div>';
     }
     if (!state.sqlReady) html += '<div class="da-v30-warn">আগে v30 SQL Run করো। SQL ছাড়া timer, note আর tick save হবে না।</div>';
     if (state.notice) html += '<div class="da-v30-ok">' + esc(state.notice) + '</div>';
     if (state.failures.length) {
-      html += '<div class="da-v30-warn">ntfy alert পাঠানো ব্যর্থ হয়েছে: ' + state.failures.map(function (f) {
+      html += '<div class="da-v30-warn">Telegram alert পাঠানো ব্যর্থ হয়েছে: ' + state.failures.map(function (f) {
         return esc(f.alert_type || 'alert') + ' (' + esc(fmtDateTime(parseTime(f.created_at))) + ')';
       }).join(', ') + '</div>';
     }
     html += '<div class="da-v30-btns"><button type="button" class="navy" data-v30-action="enable-alert">' +
       (state.alertOn ? '🔔 Alert চালু আছে, আবার test করো' : '🔔 Alert চালু করুন') + '</button></div>';
 
-    var topic = state.settings && state.settings.ntfy_topic ? state.settings.ntfy_topic : '';
     var serverOn = !!(state.settings && state.settings.ntfy_enabled);
-    html += '<div class="da-v30-box"><b>Phone alert (ntfy)</b>' +
-      '<p class="da-v30-small">Server alert: <b>' + (serverOn ? 'চালু' : 'বন্ধ') + '</b>। Phone lock বা browser বন্ধ থাকলেও server থেকে যাবে। Topic গোপন রাখো, কাউকে দিও না।</p>';
-    if (topic) {
-      html += '<input class="da-v30-input" readonly value="' + esc(topic) + '" data-preserve="ntfy-topic">' +
-        '<p class="da-v30-small">ntfy app এ subscribe করা topic এর শেষে <b>' + esc(topic.slice(-6)) + '</b> থাকতে হবে। না মিললে notification আসবে না।</p>' +
-        '<div class="da-v30-btns"><button type="button" data-v30-action="copy-topic">Topic copy করো</button>' +
-        '<button type="button" data-v30-action="ntfy-test">Test notification পাঠাও</button>';
-      if (!serverOn) {
-        html += '<button type="button" class="primary" data-v30-action="ntfy-enable"' + (state.testSent ? '' : ' disabled style="opacity:.45"') + '>Test পেয়েছি, server alert চালু করো</button>';
-      } else {
-        html += '<button type="button" class="danger" data-v30-action="ntfy-disable">Server alert বন্ধ করো</button>';
-      }
-      html += '</div>';
-      if (!state.testSent && !serverOn) html += '<p class="da-v30-small">আগে ntfy app এ এই topic subscribe করো, তারপর test পাঠাও। Test পেলে তবেই server alert চালু করার button খুলবে।</p>';
+    html += '<div class="da-v30-box"><b>Phone alert (Telegram)</b>' +
+      '<p class="da-v30-small">Server alert: <b>' + (serverOn ? 'চালু' : 'বন্ধ') + '</b>। Timer এর warn আর late alert Telegram bot এ যাবে। Phone lock বা browser বন্ধ থাকলেও যাবে।</p>' +
+      '<div class="da-v30-btns"><button type="button" data-v30-action="ntfy-test">Test notification পাঠাও</button>';
+    if (!serverOn) {
+      html += '<button type="button" class="primary" data-v30-action="ntfy-enable"' + (state.testSent ? '' : ' disabled style="opacity:.45"') + '>Test পেয়েছি, server alert চালু করো</button>';
     } else {
-      html += '<p class="da-v30-small">SQL Run হলে এখানে topic দেখাবে।</p>';
+      html += '<button type="button" class="danger" data-v30-action="ntfy-disable">Server alert বন্ধ করো</button>';
     }
+    html += '</div>';
+    if (!state.testSent && !serverOn) html += '<p class="da-v30-small">আগে test পাঠাও। Telegram এ test পেলে তবেই server alert চালু করার button খুলবে।</p>';
     html += '</div>';
 
     if (!orders.length) html += '<p class="da-v30-sub">এখন timer চলা কোনো order নেই। Update এর আগের চলমান order এ timer চলবে না।</p>';
@@ -2490,7 +2482,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         if (topic) {
           if (state.lastTopic && state.lastTopic !== topic) {
             state.testSent = false;
-            state.notice = 'ntfy topic বদলেছে। নতুন topic subscribe করে আবার test করো।';
+            state.notice = 'Server alert setting বদলেছে। আবার test করো।';
           }
           state.lastTopic = topic;
           if (!state.testSent) state.testSent = loadTestSent(topic);
@@ -2662,10 +2654,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
           var r = await client.rpc('duare_timer_alert_status', { p_alert_key: alertKey });
           if (r.error || !r.data) return;
           if (r.data.status === 'failed') {
-            state.notice = 'ntfy server test ব্যর্থ: ' + (r.data.error || ('HTTP ' + (r.data.http_status || '')));
+            state.notice = 'Telegram server test ব্যর্থ: ' + (r.data.error || ('HTTP ' + (r.data.http_status || '')));
             timerPanel._lastHtml = ''; renderTimer();
           } else if (r.data.http_status >= 200 && r.data.http_status < 300) {
-            state.notice = 'ntfy server test পৌঁছেছে ✓ Phone এ না এলে app এর subscription, notification permission আর battery setting দেখো।';
+            state.notice = 'Telegram server test পৌঁছেছে ✓ Phone এ না এলে Telegram notification setting দেখো।';
             timerPanel._lastHtml = ''; renderTimer();
           }
         } catch (e) {}
@@ -2755,30 +2747,12 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         state.notice = copied ? 'Topic copy হয়েছে। ntfy app এ subscribe করো।' : 'Copy হয়নি। Topic টা চেপে ধরে copy করো।';
         renderTimer();
       } else if (action === 'ntfy-test') {
-        var topic2 = state.settings && state.settings.ntfy_topic;
-        if (!topic2) return;
-        var sentVia = 'server';
-        var alertKey = '';
-        try {
-          var rpc = await client.rpc('duare_timer_test_ntfy');
-          if (rpc.error) throw rpc.error;
-          alertKey = rpc.data && rpc.data.alert_key ? rpc.data.alert_key : '';
-        } catch (rpcErr) {
-          var rpcText = String((rpcErr && (rpcErr.message || rpcErr.code)) || '');
-          if (!/function|schema cache|PGRST202|not find|could not find/i.test(rpcText)) throw rpcErr;
-          sentVia = 'browser';
-          var resp = await fetch('https://ntfy.sh/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ topic: topic2, title: 'DUARE test', message: 'ntfy test notification। পেলে admin panel এ confirm করো।', priority: 4, tags: ['bell'] })
-          });
-          if (!resp.ok) throw new Error('ntfy test failed');
-        }
+        var rpc = await client.rpc('duare_timer_test_ntfy');
+        if (rpc.error) throw rpc.error;
+        var alertKey = rpc.data && rpc.data.alert_key ? rpc.data.alert_key : '';
         state.testSent = true;
-        saveTestSent(topic2);
-        state.notice = sentVia === 'server'
-          ? 'Server থেকে test পাঠানো হয়েছে। Phone এ পেলে নিচের button চাপো। না পেলে ntfy app এ topic এর শেষের অংশ মিলাও।'
-          : 'Browser থেকে test পাঠানো হয়েছে। Server test এর জন্য v30.1 SQL Run করো। Phone এ পেলে নিচের button চাপো।';
+        saveTestSent(state.settings && state.settings.ntfy_topic ? state.settings.ntfy_topic : 'telegram');
+        state.notice = 'Server থেকে Telegram এ test পাঠানো হয়েছে। পেলে নিচের button চাপো। না পেলে v30.4 SQL Run হয়েছে কিনা দেখো।';
         timerPanel._lastHtml = ''; renderTimer();
         if (alertKey) pollTestStatus(alertKey);
       } else if (action === 'ntfy-enable') {
@@ -2791,7 +2765,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
           .eq('id', 1);
         if (res2.error) throw res2.error;
         if (state.settings) state.settings.ntfy_enabled = true;
-        state.notice = 'Server alert চালু হয়েছে। এখন browser বন্ধ থাকলেও ntfy alert যাবে।';
+        state.notice = 'Server alert চালু হয়েছে। এখন browser বন্ধ থাকলেও Telegram alert যাবে।';
         timerPanel._lastHtml = ''; renderTimer();
       } else if (action === 'ntfy-disable') {
         var res3 = await client.from('duare_timer_settings')
