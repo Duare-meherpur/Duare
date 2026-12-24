@@ -117,40 +117,7 @@ export default function OrderTrack({ orderNo, token, phone, onHome }) {
         {kind === 'ok' && data && data.status !== 'cancelled' && (
           <>
             <TrackingAnimation status={data.status} />
-          <ol style={{ listStyle: 'none', padding: 0, margin: '18px 0 0' }}>
-              {TRACK_STEPS.map(([key, label], i) => {
-                const done = i < stepIndex || data.status === 'delivered'
-                const current = i === stepIndex && data.status !== 'delivered'
-                return (
-                  <li
-                    key={key}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '10px 0',
-                      borderBottom: i < TRACK_STEPS.length - 1 ? '1px solid #F1E4CC' : 'none',
-                      color: '#102A4A',
-                      opacity: done || current || data.status === 'delivered' ? 1 : 0.45,
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      style={{
-                        width: 34, height: 34, borderRadius: '50%', flex: '0 0 34px',
-                        display: 'grid', placeItems: 'center', fontWeight: 900,
-                        color: '#fff',
-                        background: current ? '#FF7A1A' : done || data.status === 'delivered' ? '#102A4A' : '#D8D2C4',
-                      }}
-                    >
-                      {done || data.status === 'delivered' ? '✓' : i + 1}
-                    </span>
-                    <span>
-                      <b>{label}</b>
-                      {current && <small style={{ display: 'block' }}>এখন এখানে</small>}
-                    </span>
-                  </li>
-                )
-              })}
-            </ol>
+          <>{/*tracking-list-off*/}</>
 
             {(data.rider_name || data.rider_phone) && (
               <div style={{ marginTop: 16, padding: 14, border: '1px solid #F1E4CC', borderRadius: 16, background: '#FFF8EF' }}>
@@ -169,9 +136,7 @@ export default function OrderTrack({ orderNo, token, phone, onHome }) {
             )}
 
             {data.status_updated_at && (
-              <p className="note" style={{ marginTop: 14 }}>
-                শেষ হালনাগাদ: {new Date(data.status_updated_at).toLocaleString('bn-BD')}
-              </p>
+              <></>
             )}
           </>
         )}
