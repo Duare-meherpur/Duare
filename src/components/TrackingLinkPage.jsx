@@ -176,7 +176,7 @@ export default function TrackingLinkPage({ token }) {
   const cancelled = order.status === 'cancelled'
   const currentIndex = STEPS.findIndex((step) => step.key === order.status)
   const total = pickTotal(order)
-  const orderId = order.id && String(order.id).length <= 10 ? String(order.id) : ''
+  const orderId = order.order_no ? String(order.order_no) : (order.id && String(order.id).length <= 10 ? String(order.id) : '')
   const updatedAt = formatTime(order.status_updated_at || order.created_at)
   const showRider =
     order.status === 'out_for_delivery' && (order.rider_name || order.rider_phone)
@@ -242,7 +242,7 @@ export default function TrackingLinkPage({ token }) {
           </div>
         ) : (
           <div>
-            <TrackingAnimation status={data.status} />
+            <TrackingAnimation status={order.status} />
           {STEPS.map((step, index) => {
               const done = currentIndex > index || order.status === 'delivered'
               const current = currentIndex === index && order.status !== 'delivered'
@@ -366,3 +366,4 @@ export default function TrackingLinkPage({ token }) {
     </Shell>
   )
 }
+
