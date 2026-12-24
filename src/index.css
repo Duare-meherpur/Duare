@@ -259,3 +259,28 @@ body .vendor-grid .vendor-card img{position:absolute !important;inset:0 !importa
 .v28-home [class*="name"]{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important;word-break:break-word;line-height:1.25!important;min-height:2.5em;font-size:15px!important}
 .v28-home [class*="unit"],.v28-home [class*="brand"]{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
 .v28-home [class*="card"] button{padding:9px 6px!important;font-size:14px!important}
+
+
+/* DUARE-V29 */
+.v29-home{padding:0 14px}
+.v29-track{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;cursor:pointer;background:linear-gradient(135deg,#102A4A,#1d4e79);color:#fff;border-radius:20px;padding:16px;margin:12px 0 6px}
+.v29-track-icon{background:#f97316;border-radius:14px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-size:24px;flex:0 0 auto}
+.v29-track-text{flex:1;display:flex;flex-direction:column;gap:2px}
+.v29-track-text strong{font-size:18px}
+.v29-track-text small{opacity:.85;font-size:13px}
+.v29-track-arrow{font-size:28px;opacity:.9}
+.v29-section{margin-top:22px}
+.v29-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.v29-head h2{margin:0;font-size:24px;color:#102A4A}
+.v29-head button{border:0;background:none;color:#f97316;font-weight:800;font-size:16px;cursor:pointer;white-space:nowrap}
+.v29-row{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 6px;margin:0 -14px;padding-left:14px;padding-right:14px;scrollbar-width:none}
+.v29-row::-webkit-scrollbar{display:none}
+.v29-item{flex:0 0 86%;max-width:430px;scroll-snap-align:start}
+.v29-box{position:relative;display:block;width:100%;aspect-ratio:16/10;border:0;border-radius:28px;overflow:hidden;cursor:pointer;padding:0}
+.v29-box img{position:absolute;left:0;top:0;height:100%;width:64%;object-fit:contain;object-position:left center}
+.v29-box img.v29-img-custom{width:72%;object-fit:cover}
+.v29-noimg{position:absolute;left:24px;top:50%;transform:translateY(-50%);font-size:56px}
+.v29-arrow{position:absolute;right:22px;top:50%;transform:translateY(-50%);width:58px;height:58px;border-radius:50%;background:rgba(210,210,210,.85);color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800}
+.v29-name{margin-top:10px;font-size:18px;font-weight:800;color:#102A4A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v29-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;color:#43536b;min-height:38px}
+.v29-add{border:0;background:#f97316;color:#fff;font-weight:800;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
