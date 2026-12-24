@@ -319,8 +319,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'report' && <><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><ReportPanel /></>}
-      {tab === 'sections' && <AdminSections products={products} />
-        <AdminCustomBoxes />}
+      {tab === 'sections' && <><AdminSections products={products} />
+        <AdminCustomBoxes /></>}
       {tab === 'products' && <>
       <div className="field"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
       <p className="note">মোট পণ্য: {toBnDigits(products.length)}</p>
