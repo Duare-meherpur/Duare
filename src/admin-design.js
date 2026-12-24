@@ -880,14 +880,18 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     if (d !== 0) return d;
     return String(a.id) < String(b.id) ? -1 : 1;
   }
+  function daCatName(c) { return c ? (c.label || c.name || c.short || "ক্যাটাগরি") : "ক্যাটাগরি"; }
+
+  function daProductInCategory(p, cat) { if (!p || !cat) return false; var catText = String(p.category || ""); return catText === String(cat.label || "") || catText === String(cat.short || "") || String(p.category_id || "") === String(cat.id || ""); }
+
   function panelCategories() {
     return panelData ? panelData.categories.slice().sort(bySortThenId) : [];
   }
   function panelProductsInCategory(categoryId) {
     if (!panelData) return [];
-    return panelData.products
-      .filter(function (p) { return String(p.category_id) === String(categoryId); })
-      .sort(bySortThenId);
+    var cat = null;
+    panelData.categories.forEach(function (c) { if (String(c.id) === String(categoryId)) cat = c; });
+    return panelData.products.filter(function (p) { return cat ? daProductInCategory(p, cat) : String(p.category || "") === String(categoryId || ""); }).sort(bySortThenId);
   }
   function selectedProduct() {
     if (!panelData) return null;
@@ -1028,7 +1032,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
     var cats = panelCategories();
     var catSig = cats.map(function (c) {
-      return c.id + ":" + c.name + ":" + panelProductsInCategory(c.id).length;
+      return c.id + ":" + daCatName(c) + ":" + panelProductsInCategory(c.id).length;
     }).join("|");
     if (catSig !== panelCatSignature) {
       panelCatSignature = catSig;
@@ -1036,7 +1040,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       cats.forEach(function (c) {
         var opt = document.createElement("option");
         opt.value = String(c.id);
-        opt.textContent = c.name + " (" + bnDigits(panelProductsInCategory(c.id).length) + "টা পণ্য)";
+        opt.textContent = daCatName(c) + " (" + bnDigits(panelProductsInCategory(c.id).length) + "টা পণ্য)";
         catSelect.appendChild(opt);
       });
     }
@@ -1044,7 +1048,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
     var list = panelProductsInCategory(selectedCategoryId);
     var prodSig = selectedCategoryId + "|" + list.map(function (p) {
-      return p.id + ":" + p.name + ":" + (p.unit || p.unit_label || "") + ":" + p.is_active;
+      return p.id + ":" + p.name + ":" + (p.unit || p.unit_label || "") + ":" + p.active;
     }).join("|");
     if (prodSig !== panelProductSignature) {
       panelProductSignature = prodSig;
@@ -1055,7 +1059,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         var unit = p.unit || p.unit_label || "";
         opt.textContent = bnDigits(i + 1) + ". " + p.name +
           (unit ? " (" + unit + ")" : "") +
-          (p.is_active === false ? " (নিষ্ক্রিয়)" : "");
+          (p.active === false ? " (নিষ্ক্রিয়)" : "");
         prodSelect.appendChild(opt);
       });
       if (!list.length) {
@@ -1073,7 +1077,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     if (p && index >= 0) {
       setText(posEl, "এখন এই ক্যাটাগরিতে " + bnDigits(index + 1) + " নম্বরে আছে, মোট " +
         bnDigits(list.length) + "টা পণ্য।" +
-        (p.is_active === false ? " পণ্যটা নিষ্ক্রিয়, কাস্টমার এখন দেখবে না।" : ""));
+        (p.active === false ? " পণ্যটা নিষ্ক্রিয়, কাস্টমার এখন দেখবে না।" : ""));
     } else {
       setText(posEl, list.length ? "" : "এই ক্যাটাগরিতে এখনো পণ্য নেই।");
     }
@@ -1267,23 +1271,19 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     };
   }
   function categoryFromValues(values, categories) {
-    var list = categories || (panelData ? panelData.categories : []);
-    var value = String((values && values.categoryValue) || "").trim();
-    var text = String((values && values.categoryText) || "").trim();
-    var exact = list.filter(function (c) {
-      return String(c.id) === value ||
-        (c.slug && String(c.slug) === value) ||
-        String(c.name || "") === value ||
-        String(c.name || "") === text;
+    var cats = categories || (panelData ? panelData.categories : []);
+    var raw = values ? (values.categoryId || values.category_id || values.category || values.categoryText || values.categoryLabel || "") : "";
+    var text = normalizeText(raw);
+    if (!text) return null;
+    var exact = null;
+    cats.forEach(function (c) { if (String(c.id) === String(raw) || normalizeText(c.label) === text || normalizeText(c.short) === text || normalizeText(c.name) === text) exact = c; });
+    if (exact) return exact;
+    var prefix = null;
+    cats.forEach(function (c) {
+      var label = normalizeText(c.label), short = normalizeText(c.short);
+      if ((label && (label.indexOf(text) === 0 || text.indexOf(label) === 0)) || (short && (short.indexOf(text) === 0 || text.indexOf(short) === 0))) prefix = c;
     });
-    if (exact.length) return exact[0];
-    var byLongestName = list.slice().sort(function (a, b) {
-      return String(b.name || "").length - String(a.name || "").length;
-    });
-    var prefix = byLongestName.filter(function (c) {
-      return c.name && text.indexOf(c.name) === 0;
-    });
-    return prefix.length ? prefix[0] : null;
+    return prefix;
   }
   function productById(id, products) {
     var found = null;
@@ -1305,7 +1305,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var cat = categoryFromValues(values, categories);
     var candidates = (products || []).filter(function (p) {
       return normalizeText(p.name) === normalizeText(values.name) &&
-        (!cat || String(p.category_id) === String(cat.id));
+        (!cat || daProductInCategory($1, $2));
     });
     if (!candidates.length) return null;
     candidates.sort(function (a, b) {
@@ -1344,7 +1344,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var values = readProductForm(form);
     var mode = isEditMode(form) ? "edit" : "new";
     var cat = categoryFromValues(values);
-    var catName = cat ? cat.name : values.categoryText;
+    var catName = cat ? daCatName($1) : values.categoryText;
     var note = "";
     if (mode === "edit") {
       if (!formPositionProductId && panelData) {
@@ -1353,11 +1353,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
       var current = formPositionProductId && panelData
         ? productById(formPositionProductId, panelData.products) : null;
-      if (current && cat && String(current.category_id) !== String(cat.id)) {
+      if (current && cat && !daProductInCategory($1, $2)) {
         note = "ক্যাটাগরি বদলেছো। না বাছলে " + catName +
           " ক্যাটাগরির একদম নিচে যাবে।";
       } else if (current && panelData) {
-        var list = panelProductsInCategory(current.category_id);
+        var list = panelProductsInCategory($1.category);
         var index = -1;
         list.forEach(function (item, i) {
           if (String(item.id) === String(current.id)) index = i;
@@ -1366,7 +1366,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         panelData.categories.forEach(function (c) {
           if (String(c.id) === String(current.category_id)) currentCat = c;
         });
-        note = "এখন " + (currentCat ? currentCat.name : catName) + " ক্যাটাগরিতে " +
+        note = "এখন " + (currentCat ? daCatName($1) : catName) + " ক্যাটাগরিতে " +
           bnDigits(index + 1) + " নম্বরে আছে। বদলাতে চাইলে বাছুন, " +
           "না বাছলে আগের জায়গায় থাকবে।";
       } else {
@@ -1430,7 +1430,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var categoryChanged = false;
     if (mode === "edit" && productId && panelData && cat) {
       var before = productById(productId, panelData.products);
-      if (before && String(before.category_id) !== String(cat.id)) categoryChanged = true;
+      if (before && !daProductInCategory($1, $2)) categoryChanged = true;
     }
     var choice = formPositionChoice || (categoryChanged ? "bottom" : "");
     if (!choice) return;
@@ -1439,7 +1439,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       choice: choice,
       values: values,
       categoryId: cat ? String(cat.id) : "",
-      categoryName: cat ? cat.name : values.categoryText,
+      categoryName: cat ? daCatName($1) : values.categoryText,
       productId: productId,
       beforeIds: panelData
         ? panelData.products.map(function (p) { return String(p.id); }) : []
@@ -1470,7 +1470,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       : categoryFromValues(pending.values, categories);
     var candidates = (products || []).filter(function (p) {
       return normalizeText(p.name) === normalizeText(pending.values.name) &&
-        (!cat || String(p.category_id) === String(cat.id));
+        (!cat || daProductInCategory($1, $2));
     });
     if (pending.mode === "new" && pending.beforeIds.length) {
       var fresh = candidates.filter(function (p) {
@@ -1539,7 +1539,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         return false;
       }
       var ordered = reorderCategoryList(
-        panelProductsInCategory(target.category_id), target, pending.choice);
+        panelProductsInCategory($1.category), target, pending.choice);
       var chain = Promise.resolve();
       ordered.forEach(function (item, i) {
         var newSort = (i + 1) * 10;
@@ -1821,4 +1821,833 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     start();
   }
 })();
+
+/* DUARE V30 TIMER FOLLOWUP START */
+;(function () {
+  'use strict';
+  var STEPS = [
+    { label: 'Order confirm', detail: 'মোট টাকা ও পৌঁছানোর সময় জানানো', status: 'packing' },
+    { label: 'পাইকারিকে list পাঠানো', detail: 'list ঠিকমতো গেছে কিনা দেখা', status: 'packing' },
+    { label: 'মাল তোলা', detail: 'ওজন, expiry date, list মিলিয়ে দেখা', status: 'out_for_delivery' },
+    { label: 'রাস্তায় পৌঁছানো', detail: 'বের হওয়ার সময় customer কে জানানো', status: 'out_for_delivery' },
+    { label: 'দরজায় পৌঁছে দেওয়া', detail: 'টাকা নেওয়া, ধন্যবাদ জানানো', status: 'delivered' }
+  ];
+  var OFFSETS = [3, 4, 13, 25, 30];
+  var STARTS = [0, 3, 4, 13, 25];
+  var STATUS_LABEL = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' };
+  var DEFAULT_MESSAGE = 'প্রিয় গ্রাহক, আজকের order-এ সব ঠিক ছিল তো? কোনো সমস্যা হলে জানাবেন। ধন্যবাদ।';
+
+  function parseTime(v) { var t = v ? Date.parse(v) : NaN; return isFinite(t) ? t : null; }
+  function bn(v) { return String(v).replace(/[0-9]/g, function (d) { return '০১২৩৪৫৬৭৮৯'[Number(d)]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function targetTime(order) {
+    var t = parseTime(order.timer_target_at);
+    if (t) return t;
+    var c = parseTime(order.created_at) || Date.now();
+    return c + 30 * 60000;
+  }
+  function deadlines(order) {
+    var created = parseTime(order.created_at) || Date.now();
+    var target = targetTime(order);
+    var d = (target - created) / 60000;
+    var out;
+    if (d > 30) {
+      out = [created + 3 * 60000, target - 26 * 60000, target - 17 * 60000, target - 5 * 60000, target];
+    } else if (d > 0) {
+      out = OFFSETS.map(function (off) { return created + off * (d / 30) * 60000; });
+    } else {
+      out = OFFSETS.map(function () { return target; });
+    }
+    for (var i = 1; i < out.length; i++) if (out[i] < out[i - 1]) out[i] = out[i - 1];
+    return out;
+  }
+  function windowStarts(order) {
+    var created = parseTime(order.created_at) || Date.now();
+    var target = targetTime(order);
+    var d = (target - created) / 60000;
+    if (d > 30) return [created, target - 30 * 60000, target - 26 * 60000, target - 17 * 60000, target - 5 * 60000];
+    if (d > 0) return STARTS.map(function (off) { return created + off * (d / 30) * 60000; });
+    return STARTS.map(function () { return target; });
+  }
+  function impliedStep(status) {
+    if (status === 'delivered') return 5;
+    if (status === 'cancelled') return -1;
+    if (status === 'confirmed' || status === 'packing') return 1;
+    if (status === 'out_for_delivery') return 3;
+    return 0;
+  }
+  function currentStep(order) {
+    if (order.status === 'delivered') return 5;
+    if (order.status === 'cancelled') return -1;
+    if (order.timer_step !== null && order.timer_step !== undefined && order.timer_step !== '') {
+      var s = Number(order.timer_step);
+      if (isFinite(s)) return Math.max(0, Math.min(5, s));
+    }
+    return impliedStep(order.status);
+  }
+  function stepDoneAt(order, step) {
+    var m = order.timer_step_done_at || {};
+    return parseTime(m[String(step)] || m[step]);
+  }
+  function effectiveStart(order, step) {
+    var ws = windowStarts(order)[step];
+    if (step === 0) return ws;
+    var prev = stepDoneAt(order, step - 1);
+    return prev ? Math.max(ws, prev) : ws;
+  }
+  function colorState(deadline, now, yellowMinutes) {
+    if (now >= deadline) return 'red';
+    if (deadline - now <= yellowMinutes * 60000) return 'yellow';
+    return 'green';
+  }
+  function dhakaParts(ts) {
+    var d = new Date(ts + 6 * 3600000);
+    return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, da: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds() };
+  }
+  function dhakaWallToTs(str) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(str || '');
+    if (!m) return null;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 6, +m[5]);
+  }
+  function tsToDhakaWall(ts) {
+    var p = dhakaParts(ts);
+    return p.y + '-' + pad(p.mo) + '-' + pad(p.da) + 'T' + pad(p.h) + ':' + pad(p.mi);
+  }
+  function fmtTime(ts) {
+    if (!ts) return '';
+    var p = dhakaParts(ts);
+    var suffix = p.h < 6 ? 'রাত' : p.h < 12 ? 'সকাল' : p.h < 16 ? 'দুপুর' : p.h < 19 ? 'বিকাল' : 'রাত';
+    var h12 = p.h % 12; if (h12 === 0) h12 = 12;
+    return suffix + ' ' + bn(h12) + ':' + bn(pad(p.mi));
+  }
+  function fmtDateTime(ts) {
+    if (!ts) return '';
+    var p = dhakaParts(ts);
+    return bn(p.da) + '/' + bn(p.mo) + ' ' + fmtTime(ts);
+  }
+  function fmtDuration(ms) {
+    var neg = ms < 0;
+    var total = Math.floor(Math.abs(ms) / 1000);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    var text = h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+    return (neg ? '-' : '') + bn(text);
+  }
+  function followupPeriod(now) {
+    var p = dhakaParts(now);
+    var end = Date.UTC(p.y, p.mo - 1, p.da, 20 - 6, 0);
+    var start = end - 24 * 3600000;
+    return { start: start, end: end, prevStart: start - 7 * 24 * 3600000, dateKey: p.y + '-' + pad(p.mo) + '-' + pad(p.da) };
+  }
+  function isNight(ts) { var h = dhakaParts(ts).h; return h >= 20 || h < 6; }
+  function phoneIntl(phone) {
+    var d = String(phone || '').replace(/\D/g, '');
+    if (d.indexOf('880') === 0) return d;
+    if (d.indexOf('01') === 0) return '88' + d;
+    if (d.indexOf('1') === 0 && d.length === 10) return '880' + d;
+    return d;
+  }
+  function completedAt(order) {
+    return parseTime(order.timer_completed_at) || (order.status === 'delivered' ? parseTime(order.status_updated_at) : null);
+  }
+  function endedAt(order) {
+    if (order.status === 'delivered') return completedAt(order);
+    if (order.status === 'cancelled') return parseTime(order.cancelled_at) || parseTime(order.status_updated_at);
+    return null;
+  }
+  function orderLabel(order) {
+    var v = order.order_no || order.serial_no || order.id;
+    v = String(v);
+    return v.charAt(0) === '#' ? v : '#' + v;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { deadlines: deadlines, windowStarts: windowStarts, currentStep: currentStep, impliedStep: impliedStep, colorState: colorState, followupPeriod: followupPeriod, isNight: isNight, phoneIntl: phoneIntl, dhakaWallToTs: dhakaWallToTs, tsToDhakaWall: tsToDhakaWall, targetTime: targetTime };
+  }
+  if (typeof document === 'undefined') return;
+  var client = (typeof daSupabaseClient !== 'undefined') ? daSupabaseClient : null;
+  if (!client) return;
+
+  var state = {
+    session: null, active: [], finished: [], settings: null, failures: [],
+    sqlReady: true, message: DEFAULT_MESSAGE, messageDirty: false,
+    alertOn: false, audioCtx: null, alerts: [], shown: {}, ackLocal: {},
+    editingNote: {}, editingTime: {}, lastStatus: {}, fetching: false,
+    testSent: false, notice: ''
+  };
+  try {
+    state.alertOn = localStorage.getItem('da-v30-alert-on') === '1';
+    state.shown = JSON.parse(localStorage.getItem('da-v30-shown') || '{}');
+  } catch (e) {}
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function saveShown() {
+    try {
+      var cutoff = Date.now() - 2 * 24 * 3600000;
+      Object.keys(state.shown).forEach(function (k) { if (state.shown[k] < cutoff) delete state.shown[k]; });
+      localStorage.setItem('da-v30-shown', JSON.stringify(state.shown));
+    } catch (e) {}
+  }
+
+  var style = document.createElement('style');
+  style.textContent = [
+    '#da-v30-timer,#da-v30-follow{grid-column:1/-1;width:100%;box-sizing:border-box;background:#fff;border:1px solid #ead9c2;border-radius:18px;padding:14px;margin:12px 0;color:#102A4A;font-family:system-ui,sans-serif}',
+    '#da-v30-timer h3,#da-v30-follow h3{margin:0 0 6px;font-size:18px}',
+    '.da-v30-sub{margin:0 0 10px;color:#5b6b7f;font-size:13px;line-height:1.5}',
+    '.da-v30-warn{background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
+    '.da-v30-ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:10px;margin:8px 0;font-size:13px;line-height:1.5}',
+    '.da-v30-box{background:#FFF8EF;border:1px solid #ead9c2;border-radius:14px;padding:10px;margin:8px 0}',
+    '.da-v30-order{border:1px solid #e5e7eb;border-left:6px solid #22c55e;border-radius:14px;padding:10px;margin:10px 0;background:#fff}',
+    '.da-v30-order.yellow{border-left-color:#eab308}.da-v30-order.red{border-left-color:#ef4444}',
+    '.da-v30-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}',
+    '.da-v30-badge{background:#102A4A;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
+    '.da-v30-night{background:#312e81;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
+    '.da-v30-timers{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin:10px 0}',
+    '.da-v30-timerbox{border-radius:12px;padding:9px;background:#f0fdf4;border:1px solid #bbf7d0}',
+    '.da-v30-timerbox.yellow{background:#fefce8;border-color:#fde68a}.da-v30-timerbox.red{background:#fef2f2;border-color:#fecaca}',
+    '.da-v30-timerbox small{display:block;color:#5b6b7f;font-size:12px;line-height:1.4}',
+    '.da-v30-timerbox b{display:block;font-size:20px;margin:2px 0}',
+    '.da-v30-steps{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}',
+    '.da-v30-step{font-size:11px;border-radius:999px;padding:4px 8px;background:#f1f5f9;color:#64748b}',
+    '.da-v30-step.done{background:#dcfce7;color:#166534}.da-v30-step.now{background:#102A4A;color:#fff;font-weight:700}',
+    '.da-v30-note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px;margin:8px 0;font-size:13px;line-height:1.5}',
+    '.da-v30-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
+    '#da-v30-timer button,#da-v30-follow button,.da-v30-alert button{min-height:44px;border:0;border-radius:12px;padding:10px 14px;background:#eef2f7;color:#102A4A;font-weight:700;font-size:14px;cursor:pointer}',
+    '#da-v30-timer button.primary,#da-v30-follow button.primary,.da-v30-alert button.primary{background:#E86A17;color:#fff}',
+    '#da-v30-timer button.navy,#da-v30-follow button.navy{background:#102A4A;color:#fff}',
+    '#da-v30-timer button.danger{background:#fee2e2;color:#991b1b}',
+    '.da-v30-input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:11px;font-size:15px;margin:6px 0;background:#fff;color:#102A4A}',
+    '.da-v30-follow-row{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:10px 0}',
+    '.da-v30-follow-row.done{opacity:.72;background:#f0fdf4}',
+    '.da-v30-small{font-size:13px;color:#5b6b7f;line-height:1.55}',
+    '#da-v30-alerts{position:fixed;top:10px;left:10px;right:10px;z-index:99999;font-family:system-ui,sans-serif}',
+    '.da-v30-alert{background:#102A4A;color:#fff;border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 10px 30px rgba(0,0,0,.25)}',
+    '.da-v30-alert.red{background:#991b1b}.da-v30-alert.yellow{background:#854d0e}',
+    '.da-v30-alert b{font-size:16px}.da-v30-alert p{margin:5px 0;line-height:1.5}',
+    '@media(max-width:520px){.da-v30-timers{grid-template-columns:1fr 1fr}.da-v30-timerbox b{font-size:17px}}'
+  ].join('\n');
+  document.head.appendChild(style);
+
+  var alertBox = document.createElement('div'); alertBox.id = 'da-v30-alerts';
+  var timerPanel = document.createElement('section'); timerPanel.id = 'da-v30-timer';
+  var followPanel = document.createElement('section'); followPanel.id = 'da-v30-follow';
+  document.body.appendChild(alertBox);
+
+  function captureInputs(panel) {
+    var values = {}, focusKey = null;
+    panel.querySelectorAll('[data-preserve]').forEach(function (el) {
+      values[el.getAttribute('data-preserve')] = el.value;
+      if (document.activeElement === el) focusKey = el.getAttribute('data-preserve');
+    });
+    return { values: values, focusKey: focusKey };
+  }
+  function restoreInputs(panel, saved) {
+    panel.querySelectorAll('[data-preserve]').forEach(function (el) {
+      var k = el.getAttribute('data-preserve');
+      if (Object.prototype.hasOwnProperty.call(saved.values, k)) el.value = saved.values[k];
+      if (saved.focusKey === k) { try { el.focus(); } catch (e) {} }
+    });
+  }
+  function setPanel(panel, html) {
+    var saved = captureInputs(panel);
+    if (panel._lastHtml === html) return;
+    panel._lastHtml = html;
+    panel.innerHTML = html;
+    restoreInputs(panel, saved);
+  }
+
+  function timerOrders() {
+    return state.active.filter(function (o) { return o.timer_enabled === true; });
+  }
+  function followLists(now) {
+    var period = followupPeriod(now || Date.now());
+    var delivered = state.finished.filter(function (o) { return o.status === 'delivered'; });
+    var today = [], prev = [], missing = [];
+    delivered.forEach(function (o) {
+      var done = completedAt(o);
+      if (!done) { missing.push(o); return; }
+      if (done >= period.start && done < period.end) today.push(o);
+      else if (done < period.start && done >= period.prevStart && !o.followup_done_at) prev.push(o);
+    });
+    today.sort(function (a, b) { return completedAt(a) - completedAt(b); });
+    prev.sort(function (a, b) { return completedAt(a) - completedAt(b); });
+    return { period: period, today: today, prev: prev, missing: missing,
+      remaining: today.filter(function (o) { return !o.followup_done_at; }).length };
+  }
+
+  function renderTimer() {
+    var now = Date.now();
+    var orders = timerOrders();
+    var html = '<h3>⏱ Order Delivery Timer</h3>';
+    html += '<p class="da-v30-sub">চলমান timer: <b>' + bn(orders.length) + 'টা</b>। ধাপ শেষ হলে সম্পন্ন চাপো।</p>';
+    if (!state.sqlReady) html += '<div class="da-v30-warn">আগে v30 SQL Run করো। SQL ছাড়া timer, note আর tick save হবে না।</div>';
+    if (state.notice) html += '<div class="da-v30-ok">' + esc(state.notice) + '</div>';
+    if (state.failures.length) {
+      html += '<div class="da-v30-warn">ntfy alert পাঠানো ব্যর্থ হয়েছে: ' + state.failures.map(function (f) {
+        return esc(f.alert_type || 'alert') + ' (' + esc(fmtDateTime(parseTime(f.created_at))) + ')';
+      }).join(', ') + '</div>';
+    }
+    html += '<div class="da-v30-btns"><button type="button" class="navy" data-v30-action="enable-alert">' +
+      (state.alertOn ? '🔔 Alert চালু আছে, আবার test করো' : '🔔 Alert চালু করুন') + '</button></div>';
+
+    var topic = state.settings && state.settings.ntfy_topic ? state.settings.ntfy_topic : '';
+    var serverOn = !!(state.settings && state.settings.ntfy_enabled);
+    html += '<div class="da-v30-box"><b>Phone alert (ntfy)</b>' +
+      '<p class="da-v30-small">Server alert: <b>' + (serverOn ? 'চালু' : 'বন্ধ') + '</b>। Phone lock বা browser বন্ধ থাকলেও server থেকে যাবে। Topic গোপন রাখো, কাউকে দিও না।</p>';
+    if (topic) {
+      html += '<input class="da-v30-input" readonly value="' + esc(topic) + '" data-preserve="ntfy-topic">' +
+        '<div class="da-v30-btns"><button type="button" data-v30-action="copy-topic">Topic copy করো</button>' +
+        '<button type="button" data-v30-action="ntfy-test">Test notification পাঠাও</button>';
+      if (!serverOn) {
+        html += '<button type="button" class="primary" data-v30-action="ntfy-enable"' + (state.testSent ? '' : ' disabled style="opacity:.45"') + '>Test পেয়েছি, server alert চালু করো</button>';
+      } else {
+        html += '<button type="button" class="danger" data-v30-action="ntfy-disable">Server alert বন্ধ করো</button>';
+      }
+      html += '</div>';
+      if (!state.testSent && !serverOn) html += '<p class="da-v30-small">আগে ntfy app এ এই topic subscribe করো, তারপর test পাঠাও। Test পেলে তবেই server alert চালু করার button খুলবে।</p>';
+    } else {
+      html += '<p class="da-v30-small">SQL Run হলে এখানে topic দেখাবে।</p>';
+    }
+    html += '</div>';
+
+    if (!orders.length) html += '<p class="da-v30-sub">এখন timer চলা কোনো order নেই। Update এর আগের চলমান order এ timer চলবে না।</p>';
+    orders.forEach(function (o) {
+      var step = currentStep(o);
+      var target = targetTime(o);
+      var dls = deadlines(o);
+      var dl = step >= 0 && step < 5 ? dls[step] : target;
+      var start = step >= 0 && step < 5 ? effectiveStart(o, step) : now;
+      var waiting = step > 0 && step < 5 && now < start;
+      var c1 = colorState(target, now, 5);
+      var c2 = waiting ? 'green' : colorState(dl, now, 1);
+      var rowColor = c2 === 'red' || c1 === 'red' ? 'red' : (c2 === 'yellow' || c1 === 'yellow' ? 'yellow' : 'green');
+      html += '<div class="da-v30-order ' + rowColor + '">';
+      html += '<div class="da-v30-head"><b>' + esc(orderLabel(o)) + '</b><span>' + esc(o.name || '') + ' · ' + esc(o.phone || '') + '</span>' +
+        '<span class="da-v30-badge">' + esc(STATUS_LABEL[o.status] || o.status) + '</span></div>';
+      if (o.address) html += '<div class="da-v30-small">' + esc(o.address) + '</div>';
+      html += '<div class="da-v30-timers">' +
+        '<div class="da-v30-timerbox ' + c1 + '"><small>Timer 1, মোট বাকি</small><b data-t1="' + o.id + '">' + fmtDuration(target - now) + '</b><small>দরজায়: ' + esc(fmtDateTime(target)) + '</small></div>' +
+        '<div class="da-v30-timerbox ' + c2 + '"><small>Timer 2, এখনকার ধাপ</small><b>' + esc(step >= 0 && step < 5 ? STEPS[step].label : '') + '</b>' +
+        '<span data-t2="' + o.id + '">' + (waiting ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now)) + '</span>' +
+        '<small>' + esc(step >= 0 && step < 5 ? STEPS[step].detail : '') + ' · শেষ: ' + esc(fmtTime(dl)) + '</small></div></div>';
+      if (waiting) html += '<div class="da-v30-small">অপেক্ষা। কাজ শুরু হবে ' + esc(fmtDateTime(start)) + '।</div>';
+      if (!waiting && now > dl) html += '<div class="da-v30-warn">' + bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি</div>';
+      html += '<div class="da-v30-steps">' + STEPS.map(function (s, i) {
+        var cls = i < step ? 'done' : i === step ? 'now' : '';
+        var mark = i < step ? '✓ ' : '';
+        return '<span class="da-v30-step ' + cls + '">' + mark + bn(i + 1) + '. ' + esc(s.label) + ' ' + esc(fmtTime(dls[i])) + '</span>';
+      }).join('') + '</div>';
+      if (o.note) html += '<div class="da-v30-note"><b>গ্রাহকের note:</b> ' + esc(o.note) + '</div>';
+      if (o.admin_note) html += '<div class="da-v30-note"><b>আমার note:</b> ' + esc(o.admin_note) + '</div>';
+      html += '<div class="da-v30-btns">' +
+        '<button type="button" class="primary" data-v30-action="complete" data-id="' + o.id + '">✓ ' + esc(step >= 0 && step < 5 ? STEPS[step].label : '') + ' সম্পন্ন</button>' +
+        '<button type="button" data-v30-action="toggle-time" data-id="' + o.id + '">সময় বদলান</button>' +
+        '<button type="button" data-v30-action="toggle-note" data-id="' + o.id + '">' + (o.admin_note ? 'Note বদলান' : 'Note যোগ করো') + '</button></div>';
+      if (state.editingTime[o.id]) {
+        html += '<div class="da-v30-box"><b>Delivery সময় বদলান</b>' +
+          '<input type="datetime-local" class="da-v30-input" data-preserve="time-' + o.id + '" value="' + tsToDhakaWall(target) + '">' +
+          '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-time" data-id="' + o.id + '">সময় save করো</button>' +
+          '<button type="button" data-v30-action="clear-time" data-id="' + o.id + '">আগের ৩০ মিনিটে ফেরত</button></div></div>';
+      }
+      if (state.editingNote[o.id]) {
+        html += '<div class="da-v30-box"><b>আমার note</b>' +
+          '<textarea class="da-v30-input" rows="2" data-preserve="note-' + o.id + '" placeholder="যেমন: রাত ৯টায় দিতে হবে">' + esc(o.admin_note || '') + '</textarea>' +
+          '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-note" data-id="' + o.id + '">Note save করো</button>' +
+          (o.admin_note ? '<button type="button" class="danger" data-v30-action="delete-note" data-id="' + o.id + '">Note delete করো</button>' : '') + '</div></div>';
+      }
+      html += '</div>';
+    });
+
+    var period = followupPeriod(now);
+    var doneRows = state.finished.filter(function (o) {
+      var end = endedAt(o);
+      return end && end >= period.start && end < period.end + 12 * 3600000;
+    }).slice(-10).reverse();
+    if (doneRows.length) {
+      html += '<div class="da-v30-box"><b>শেষ হওয়া order</b>';
+      doneRows.forEach(function (o) {
+        var end = endedAt(o);
+        var created = parseTime(o.created_at);
+        var target = targetTime(o);
+        var scheduled = target - created > 30 * 60000 + 1000;
+        var text;
+        if (o.status === 'cancelled') text = 'বাতিল, মোট ' + bn(Math.max(0, Math.round((end - created) / 60000))) + ' মিনিট';
+        else if (scheduled) text = end <= target ? 'সময়মতো' : bn(Math.ceil((end - target) / 60000)) + ' মিনিট দেরি';
+        else text = 'মোট ' + bn(Math.max(0, Math.round((end - created) / 60000))) + ' মিনিট' + (end > target ? ', ' + bn(Math.ceil((end - target) / 60000)) + ' মিনিট দেরি' : ', সময়মতো');
+        html += '<div class="da-v30-small">' + esc(orderLabel(o)) + ' ' + esc(o.name || '') + ' · ' + esc(STATUS_LABEL[o.status] || o.status) + ' · ' + esc(text) + ' · ' + esc(fmtTime(end)) + '</div>';
+      });
+      html += '</div>';
+    }
+    setPanel(timerPanel, html);
+  }
+
+  function followRow(o, isPrev) {
+    var done = completedAt(o);
+    var intl = phoneIntl(o.phone);
+    var msg = encodeURIComponent(state.message || DEFAULT_MESSAGE);
+    var ticked = !!o.followup_done_at;
+    var html = '<div class="da-v30-follow-row' + (ticked ? ' done' : '') + '">';
+    html += '<div class="da-v30-head"><b>' + esc(orderLabel(o)) + '</b><span>' + esc(o.name || '') + ' · ' + esc(o.phone || '') + '</span>';
+    if (done && isNight(done)) html += '<span class="da-v30-night">রাতের order</span>';
+    if (isPrev) html += '<span class="da-v30-badge">আগের বাকি</span>';
+    html += '</div>';
+    html += '<div class="da-v30-small">Delivery শেষ: ' + (done ? esc(fmtDateTime(done)) : '<b>সময় save নেই</b>') + '</div>';
+    if (o.admin_note) html += '<div class="da-v30-note"><b>আমার note:</b> ' + esc(o.admin_note) + '</div>';
+    if (o.note) html += '<div class="da-v30-note"><b>গ্রাহকের note:</b> ' + esc(o.note) + '</div>';
+    html += '<div class="da-v30-btns">' +
+      '<a href="https://wa.me/' + intl + '?text=' + msg + '" target="_blank" rel="noopener"><button type="button" class="primary">WhatsApp</button></a>' +
+      '<a href="sms:+' + intl + '?&body=' + msg + '"><button type="button">SMS</button></a>' +
+      '<a href="tel:+' + intl + '"><button type="button">Call</button></a>' +
+      '<button type="button" class="' + (ticked ? '' : 'navy') + '" data-v30-action="toggle-tick" data-id="' + o.id + '">' + (ticked ? '✓ খোঁজ নেওয়া হয়েছে, ফেরত নাও' : 'খোঁজ নেওয়া হয়েছে ✓') + '</button></div>';
+    html += '</div>';
+    return html;
+  }
+
+  function renderFollow() {
+    var lists = followLists(Date.now());
+    var html = '<h3>আজকের খোঁজ নেওয়া</h3>';
+    html += '<p class="da-v30-sub">মোট <b>' + bn(lists.today.length) + ' জন</b>, বাকি <b>' + bn(lists.remaining) + ' জন</b>' +
+      (lists.prev.length ? ', আগের বাকি <b>' + bn(lists.prev.length) + ' জন</b>' : '') + '। আগের রাত ৮টা থেকে আজ রাত ৮টা পর্যন্ত delivered order।</p>';
+    if (!state.sqlReady) html += '<div class="da-v30-warn">আগে v30 SQL Run করো। SQL ছাড়া tick আর message save হবে না।</div>';
+    if (lists.missing.length) {
+      html += '<div class="da-v30-warn">Delivery সময় save নেই: ' + lists.missing.map(function (o) { return esc(orderLabel(o)); }).join(', ') + '। এই order গুলো নিচে আলাদা দেখানো হয়েছে।</div>';
+    }
+    html += '<div class="da-v30-box"><b>খোঁজ নেওয়ার message</b>' +
+      '<textarea class="da-v30-input" rows="3" data-preserve="follow-message">' + esc(state.message) + '</textarea>' +
+      '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-message">Message save করো</button></div></div>';
+    if (!lists.today.length) html += '<p class="da-v30-sub">আজকের list এ এখনো কোনো delivered order নেই।</p>';
+    lists.today.forEach(function (o) { html += followRow(o, false); });
+    if (lists.prev.length) {
+      html += '<h3 style="margin-top:16px">আগের বাকি</h3>';
+      lists.prev.forEach(function (o) { html += followRow(o, true); });
+    }
+    if (lists.missing.length) {
+      html += '<h3 style="margin-top:16px">সময় save নেই</h3>';
+      lists.missing.forEach(function (o) { html += followRow(o, false); });
+    }
+    setPanel(followPanel, html);
+  }
+
+  function renderAlerts() {
+    alertBox.innerHTML = state.alerts.slice(0, 3).map(function (a) {
+      return '<div class="da-v30-alert ' + esc(a.type || '') + '"><b>' + esc(a.title) + '</b><p>' + esc(a.body) + '</p>' +
+        '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="ack" data-key="' + esc(a.key) + '">দেখেছি</button>' +
+        (a.orderId ? '<button type="button" data-v30-action="complete" data-id="' + a.orderId + '">ধাপ সম্পন্ন</button>' : '') + '</div></div>';
+    }).join('');
+  }
+  function beep() {
+    if (!state.alertOn) return;
+    try {
+      if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+      [880, 660, 880].forEach(function (freq, i) {
+        var osc = state.audioCtx.createOscillator();
+        var gain = state.audioCtx.createGain();
+        osc.frequency.value = freq; osc.type = 'sine';
+        gain.gain.value = 0.12;
+        osc.connect(gain); gain.connect(state.audioCtx.destination);
+        var t = state.audioCtx.currentTime + i * 0.22;
+        osc.start(t); osc.stop(t + 0.18);
+      });
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+  }
+  function notify(title, body, tag) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg.showNotification) reg.showNotification(title, { body: body, tag: tag });
+          else new Notification(title, { body: body, tag: tag });
+        }).catch(function () { try { new Notification(title, { body: body, tag: tag }); } catch (e) {} });
+      } else {
+        new Notification(title, { body: body, tag: tag });
+      }
+    } catch (e) {}
+  }
+  function pushAlert(alert) {
+    var existing = state.alerts.filter(function (a) { return a.key === alert.key; })[0];
+    if (existing) { existing.title = alert.title; existing.body = alert.body; existing.type = alert.type; renderAlerts(); return; }
+    state.alerts.unshift(alert);
+    renderAlerts(); beep(); notify(alert.title, alert.body, alert.key);
+  }
+
+  function checkAlerts() {
+    if (!state.session) return;
+    var now = Date.now();
+    timerOrders().forEach(function (o) {
+      var step = currentStep(o);
+      if (step < 0 || step >= 5) return;
+      var target = targetTime(o);
+      var created = parseTime(o.created_at);
+      var dl = deadlines(o)[step];
+      var start = effectiveStart(o, step);
+      var label = orderLabel(o);
+      var stepLabel = STEPS[step].label;
+      if (target - created > 30 * 60000) {
+        var workAt = target - 30 * 60000;
+        var workKey = o.id + ':work:' + workAt;
+        if (now >= workAt && now < workAt + 5 * 60000 && !state.shown[workKey]) {
+          state.shown[workKey] = now; saveShown();
+          pushAlert({ key: workKey, orderId: o.id, type: 'yellow', title: label + ' এখন কাজ শুরু করুন', body: stepLabel + ', delivery ' + fmtTime(target) });
+        }
+      }
+      var ackBase = o.id + ':' + step + ':' + Math.floor(dl / 1000);
+      if (now >= dl) {
+        if (o.timer_alert_ack_key === ackBase || state.ackLocal[ackBase]) return;
+        var bucket = Math.floor((now - dl) / 60000);
+        var lateKey = ackBase + ':late:' + bucket;
+        if (!state.shown[lateKey]) {
+          state.shown[lateKey] = now; saveShown();
+          pushAlert({ key: ackBase + ':late', orderId: o.id, step: step, ackBase: ackBase, type: 'red',
+            title: label + ' ' + stepLabel + ' দেরি', body: bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি। শেষ সময় ছিল ' + fmtTime(dl) });
+        }
+        return;
+      }
+      var warnAt = dl - 60000;
+      if (step === 1) {
+        var mergedKey = o.id + ':1:warn:' + dl;
+        if (now >= start && now >= warnAt - 5000 && !state.shown[mergedKey]) {
+          state.shown[mergedKey] = now; saveShown();
+          pushAlert({ key: mergedKey, orderId: o.id, type: 'yellow', title: label + ' ' + stepLabel, body: 'ধাপ শুরু, ১ মিনিট বাকি। শেষ ' + fmtTime(dl) });
+        }
+        return;
+      }
+      var startKey = o.id + ':' + step + ':start:' + start;
+      if (now >= start && now < warnAt && now - start < 2 * 60000 && !state.shown[startKey]) {
+        state.shown[startKey] = now; saveShown();
+        pushAlert({ key: startKey, orderId: o.id, type: '', title: label + ' ' + stepLabel + ' শুরু', body: STEPS[step].detail + '। শেষ ' + fmtTime(dl) });
+      }
+      var warnKey = o.id + ':' + step + ':warn:' + dl;
+      if (now >= warnAt && now < dl && !state.shown[warnKey]) {
+        state.shown[warnKey] = now; saveShown();
+        pushAlert({ key: warnKey, orderId: o.id, type: 'yellow', title: label + ' ' + stepLabel, body: '১ মিনিট বাকি। শেষ ' + fmtTime(dl) });
+      }
+    });
+    var p = dhakaParts(now);
+    if (p.h === 19) {
+      var lists = followLists(now);
+      var key = 'follow-reminder:' + lists.period.dateKey;
+      if ((lists.remaining > 0 || lists.prev.length > 0) && !state.shown[key]) {
+        state.shown[key] = now; saveShown();
+        pushAlert({ key: key, type: 'yellow', title: 'খোঁজ নেওয়া বাকি',
+          body: 'আজকের ' + bn(lists.remaining) + ' জন, আগের বাকি ' + bn(lists.prev.length) + ' জন' });
+      }
+    }
+  }
+
+  function findOrder(id) {
+    return state.active.concat(state.finished).filter(function (o) { return String(o.id) === String(id); })[0] || null;
+  }
+  function mergeLocal(updated) {
+    ['active', 'finished'].forEach(function (list) {
+      state[list] = state[list].map(function (o) { return String(o.id) === String(updated.id) ? Object.assign({}, o, updated) : o; });
+    });
+    if (updated.status) state.lastStatus[updated.id] = updated.status;
+  }
+  async function updateOrder(id, payload) {
+    var res = await client.from('shop_orders').update(payload).eq('id', id).select('*').single();
+    if (res.error) throw res.error;
+    mergeLocal(res.data);
+    return res.data;
+  }
+  async function completeStep(id) {
+    var o = findOrder(id);
+    if (!o) return;
+    var step = currentStep(o);
+    if (step < 0 || step >= 5) return;
+    var done = Object.assign({}, o.timer_step_done_at || {});
+    done[String(step)] = new Date().toISOString();
+    var payload = {
+      timer_step: step + 1,
+      timer_step_done_at: done,
+      status: STEPS[step].status,
+      status_updated_at: new Date().toISOString(),
+      timer_alert_ack_key: null
+    };
+    if (step === 4) payload.timer_completed_at = new Date().toISOString();
+    state.alerts = state.alerts.filter(function (a) { return String(a.orderId) !== String(id); });
+    renderAlerts();
+    await updateOrder(id, payload);
+    state.notice = orderLabel(o) + ' ' + STEPS[step].label + ' সম্পন্ন হয়েছে।';
+    renderTimer(); renderFollow();
+    fetchAll(false);
+  }
+
+  async function fetchAll(force) {
+    if (state.fetching) return;
+    state.fetching = true;
+    try {
+      var sess = await client.auth.getSession();
+      state.session = sess && sess.data ? sess.data.session : null;
+      if (!state.session) {
+        if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
+        if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+        return;
+      }
+      var fullCols = 'id,order_no,serial_no,name,phone,address,note,admin_note,total_items,status,created_at,status_updated_at,cancelled_at,timer_enabled,timer_target_at,timer_step,timer_step_done_at,timer_completed_at,timer_alert_ack_key,followup_done_at';
+      var basicCols = 'id,order_no,serial_no,name,phone,address,note,total_items,status,created_at,status_updated_at,cancelled_at';
+      var since = new Date(Date.now() - 8 * 24 * 3600000).toISOString();
+      var activeRes = await client.from('shop_orders').select(fullCols)
+        .in('status', ['new', 'confirmed', 'packing', 'out_for_delivery'])
+        .order('created_at', { ascending: true }).limit(100);
+      var finishedRes = await client.from('shop_orders').select(fullCols)
+        .in('status', ['delivered', 'cancelled']).gte('created_at', since)
+        .order('created_at', { ascending: true }).limit(300);
+      if (activeRes.error || finishedRes.error) {
+        state.sqlReady = false;
+        activeRes = await client.from('shop_orders').select(basicCols)
+          .in('status', ['new', 'confirmed', 'packing', 'out_for_delivery'])
+          .order('created_at', { ascending: true }).limit(100);
+        finishedRes = await client.from('shop_orders').select(basicCols)
+          .in('status', ['delivered', 'cancelled']).gte('created_at', since)
+          .order('created_at', { ascending: true }).limit(300);
+      } else {
+        state.sqlReady = true;
+      }
+      if (!activeRes.error) state.active = activeRes.data || [];
+      if (!finishedRes.error) state.finished = finishedRes.data || [];
+      state.active.forEach(function (o) { state.lastStatus[o.id] = o.status; });
+
+      var settingsRes = await client.from('duare_timer_settings').select('*').eq('id', 1).maybeSingle();
+      if (!settingsRes.error && settingsRes.data) {
+        state.settings = settingsRes.data;
+        if (!state.messageDirty && settingsRes.data.followup_message) state.message = settingsRes.data.followup_message;
+      } else if (settingsRes.error) {
+        state.sqlReady = false;
+      }
+      var failRes = await client.from('duare_timer_alert_log').select('*')
+        .eq('status', 'failed').gte('created_at', new Date(Date.now() - 24 * 3600000).toISOString())
+        .order('created_at', { ascending: false }).limit(5);
+      if (!failRes.error) state.failures = failRes.data || [];
+      renderTimer(); renderFollow(); checkAlerts();
+    } catch (e) {
+      state.notice = 'তথ্য আনতে সমস্যা হয়েছে। Internet দেখে আবার চেষ্টা করো।';
+      renderTimer();
+    } finally {
+      state.fetching = false;
+    }
+  }
+
+  function visible(el) {
+    return !!(el && el.getClientRects && el.getClientRects().length);
+  }
+  function findText(text, exact) {
+    var nodes = document.querySelectorAll('h1,h2,h3,button,div,span,p,a');
+    var best = null;
+    nodes.forEach(function (el) {
+      if (timerPanel.contains(el) || followPanel.contains(el) || alertBox.contains(el)) return;
+      var t = (el.textContent || '').trim();
+      var match = exact ? t === text : t.indexOf(text) !== -1;
+      if (match && visible(el)) {
+        if (!best || t.length < (best.textContent || '').trim().length) best = el;
+      }
+    });
+    return best;
+  }
+  function ensurePlacement() {
+    if (!state.session) return;
+    var tabEl = document.querySelector('.da-tab-on');
+    var tabText = tabEl ? (tabEl.textContent || '') : '';
+    var ordersVisible = tabText.indexOf('অর্ডার') !== -1;
+    var moreVisible = tabText.indexOf('আরও') !== -1;
+    if (!tabText) {
+      ordersVisible = !!document.querySelector('.da-order-card') || !!findText('নতুন অর্ডারে আওয়াজ', false);
+      moreVisible = !!findText('রিপোর্ট', true) && !!findText('পাসওয়ার্ড', false);
+    }
+    if (ordersVisible && !moreVisible) {
+      if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+      if (!timerPanel.parentNode) {
+        var card = document.querySelector('.da-order-card');
+        if (card && card.parentNode) card.parentNode.insertBefore(timerPanel, card);
+        else {
+          var sound = findText('নতুন অর্ডারে আওয়াজ', false);
+          if (sound) {
+            var box = sound;
+            for (var i = 0; i < 3 && box.parentNode; i++) box = box.parentNode;
+            if (box.parentNode) box.parentNode.insertBefore(timerPanel, box.nextSibling);
+          }
+        }
+      }
+      renderTimer();
+    } else if (moreVisible) {
+      if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
+      if (!followPanel.parentNode) {
+        var report = findText('রিপোর্ট', true);
+        if (report) {
+          var cardEl = report;
+          for (var j = 0; j < 5 && cardEl.parentNode; j++) {
+            var parentText = cardEl.parentNode.textContent || '';
+            if (parentText.indexOf('পাসওয়ার্ড') !== -1) break;
+            cardEl = cardEl.parentNode;
+          }
+          if (cardEl.parentNode) cardEl.parentNode.insertBefore(followPanel, cardEl);
+        }
+      }
+      renderFollow();
+    } else {
+      if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
+      if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+    }
+  }
+
+  function updateCountdowns() {
+    var now = Date.now();
+    timerOrders().forEach(function (o) {
+      var step = currentStep(o);
+      if (step < 0 || step >= 5) return;
+      var target = targetTime(o);
+      var dl = deadlines(o)[step];
+      var start = effectiveStart(o, step);
+      var t1 = timerPanel.querySelector('[data-t1="' + o.id + '"]');
+      var t2 = timerPanel.querySelector('[data-t2="' + o.id + '"]');
+      if (t1) t1.textContent = fmtDuration(target - now);
+      if (t2) t2.textContent = now < start && step > 0 ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now);
+    });
+  }
+
+  async function handleAction(action, el) {
+    var id = el.getAttribute('data-id');
+    try {
+      if (action === 'enable-alert') {
+        state.alertOn = true;
+        try { localStorage.setItem('da-v30-alert-on', '1'); } catch (e) {}
+        if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+        beep();
+        state.notice = 'Alert চালু হয়েছে। Sound আর popup আসবে।';
+        renderTimer();
+      } else if (action === 'complete') {
+        await completeStep(id);
+      } else if (action === 'ack') {
+        var key = el.getAttribute('data-key');
+        var alert = state.alerts.filter(function (a) { return a.key === key; })[0];
+        state.alerts = state.alerts.filter(function (a) { return a.key !== key; });
+        renderAlerts();
+        if (alert && alert.ackBase && alert.orderId) {
+          state.ackLocal[alert.ackBase] = true;
+          await updateOrder(alert.orderId, { timer_alert_ack_key: alert.ackBase });
+        }
+      } else if (action === 'toggle-time') {
+        state.editingTime[id] = !state.editingTime[id]; timerPanel._lastHtml = ''; renderTimer();
+      } else if (action === 'toggle-note') {
+        state.editingNote[id] = !state.editingNote[id]; timerPanel._lastHtml = ''; renderTimer();
+      } else if (action === 'save-time') {
+        var input = timerPanel.querySelector('[data-preserve="time-' + id + '"]');
+        var ts = input ? dhakaWallToTs(input.value) : null;
+        if (!ts) { state.notice = 'সময় ঠিকমতো বাছো।'; renderTimer(); return; }
+        await updateOrder(id, { timer_target_at: new Date(ts).toISOString(), timer_alert_ack_key: null });
+        state.editingTime[id] = false;
+        state.notice = 'Delivery সময় বদলানো হয়েছে: ' + fmtDateTime(ts);
+        timerPanel._lastHtml = ''; renderTimer(); fetchAll(false);
+      } else if (action === 'clear-time') {
+        await updateOrder(id, { timer_target_at: null, timer_alert_ack_key: null });
+        state.editingTime[id] = false;
+        state.notice = 'আগের ৩০ মিনিটের হিসাবে ফেরত গেছে।';
+        timerPanel._lastHtml = ''; renderTimer(); fetchAll(false);
+      } else if (action === 'save-note') {
+        var noteEl = timerPanel.querySelector('[data-preserve="note-' + id + '"]');
+        await updateOrder(id, { admin_note: noteEl ? noteEl.value.trim() : '' });
+        state.editingNote[id] = false;
+        state.notice = 'Note save হয়েছে।';
+        timerPanel._lastHtml = ''; renderTimer(); renderFollow();
+      } else if (action === 'delete-note') {
+        await updateOrder(id, { admin_note: null });
+        state.editingNote[id] = false;
+        state.notice = 'Note delete হয়েছে।';
+        timerPanel._lastHtml = ''; renderTimer(); renderFollow();
+      } else if (action === 'toggle-tick') {
+        var o = findOrder(id);
+        await updateOrder(id, { followup_done_at: o && o.followup_done_at ? null : new Date().toISOString() });
+        followPanel._lastHtml = ''; renderFollow();
+      } else if (action === 'save-message') {
+        var msgEl = followPanel.querySelector('[data-preserve="follow-message"]');
+        var text = msgEl ? msgEl.value.trim() : '';
+        if (!text) return;
+        var res = await client.from('duare_timer_settings')
+          .upsert({ id: 1, followup_message: text, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        if (res.error) throw res.error;
+        state.message = text; state.messageDirty = false;
+        state.notice = 'Message save হয়েছে।';
+        followPanel._lastHtml = ''; renderFollow(); renderTimer();
+      } else if (action === 'copy-topic') {
+        var topic = state.settings && state.settings.ntfy_topic;
+        if (topic && navigator.clipboard) await navigator.clipboard.writeText(topic);
+        state.notice = 'Topic copy হয়েছে। ntfy app এ subscribe করো।';
+        renderTimer();
+      } else if (action === 'ntfy-test') {
+        var topic2 = state.settings && state.settings.ntfy_topic;
+        if (!topic2) return;
+        var resp = await fetch('https://ntfy.sh/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic: topic2, title: 'DUARE test', message: 'ntfy test notification। পেলে admin panel এ confirm করো।', priority: 4, tags: ['bell'] })
+        });
+        if (!resp.ok) throw new Error('ntfy test failed');
+        state.testSent = true;
+        state.notice = 'Test notification পাঠানো হয়েছে। Phone এ পেলে নিচের button চাপো।';
+        timerPanel._lastHtml = ''; renderTimer();
+      } else if (action === 'ntfy-enable') {
+        var url = client.supabaseUrl || '';
+        var key = client.supabaseKey || '';
+        if (!url && client.rest && client.rest.url) url = String(client.rest.url).replace(/\/rest\/v1\/?$/, '');
+        if (!key && client.headers && client.headers.apikey) key = client.headers.apikey;
+        var res2 = await client.from('duare_timer_settings')
+          .update({ ntfy_enabled: true, supabase_url: url || null, anon_key: key || null, updated_at: new Date().toISOString() })
+          .eq('id', 1);
+        if (res2.error) throw res2.error;
+        if (state.settings) state.settings.ntfy_enabled = true;
+        state.notice = 'Server alert চালু হয়েছে। এখন browser বন্ধ থাকলেও ntfy alert যাবে।';
+        timerPanel._lastHtml = ''; renderTimer();
+      } else if (action === 'ntfy-disable') {
+        var res3 = await client.from('duare_timer_settings')
+          .update({ ntfy_enabled: false, updated_at: new Date().toISOString() }).eq('id', 1);
+        if (res3.error) throw res3.error;
+        if (state.settings) state.settings.ntfy_enabled = false;
+        state.testSent = false;
+        state.notice = 'Server alert বন্ধ করা হয়েছে।';
+        timerPanel._lastHtml = ''; renderTimer();
+      }
+    } catch (e) {
+      state.notice = 'কাজটা হয়নি। Internet আর SQL Run হয়েছে কিনা দেখো।';
+      timerPanel._lastHtml = ''; followPanel._lastHtml = '';
+      renderTimer(); renderFollow();
+    }
+  }
+
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest ? event.target.closest('[data-v30-action]') : null;
+    if (!el || el.disabled) return;
+    handleAction(el.getAttribute('data-v30-action'), el);
+  });
+  document.addEventListener('input', function (event) {
+    if (event.target && event.target.getAttribute && event.target.getAttribute('data-preserve') === 'follow-message') {
+      state.messageDirty = true;
+      state.message = event.target.value;
+    }
+  });
+
+  fetchAll(true);
+  setInterval(function () {
+    ensurePlacement();
+    updateCountdowns();
+    checkAlerts();
+  }, 1000);
+  setInterval(function () {
+    if (!document.hidden) fetchAll(false);
+  }, 20000);
+  try {
+    client.channel('duare-v30-timer')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_orders' }, function () { fetchAll(false); })
+      .subscribe();
+  } catch (e) {}
+  try {
+    client.auth.onAuthStateChange(function () { fetchAll(true); });
+  } catch (e) {}
+})();
+/* DUARE V30 TIMER FOLLOWUP END */
 
