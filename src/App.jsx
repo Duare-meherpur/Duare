@@ -458,12 +458,7 @@ return (
 
       {/* DUARE-CATEGORY-REMOVED-V26: হোম পেজের ক্যাটাগরি গ্রিড বাদ দেওয়া হয়েছে */}
 
-      {settings.showPopular && !query && activeCat === 'সব' && (
-        <section className="section">
-          <h2>জনপ্রিয় পণ্য</h2>
-          <div className="grid">{popular.map((p) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => settings.detailPage && setSelected(p)} />)}</div>
-        </section>
-      )}
+      <>{/*home-popular-off*/}</>
 
       <section className="section" id="all-products">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>{query ? 'খোঁজার ফলাফল' : activeCat === 'সব' ? 'সব পণ্য' : activeCat}</h2><span style={{ color: '#7A6F5E', fontSize: 13 }}>{toBnDigits(filtered.length)}টি পণ্য</span></div>
@@ -472,7 +467,7 @@ return (
           {categories.map((c) => <button key={c.id} className={`chip ${activeCat === c.label ? 'active' : ''}`} onClick={() => setActiveCat(c.label)}>{c.label}</button>)}
         </div>
         {filtered.length === 0 ? <div className="empty">কোনো পণ্য পাওয়া যায়নি<br /><button className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => { setQuery(''); setActiveCat('সব') }}>সব পণ্য দেখুন</button></div> : (
-          <div className="grid">{filtered.map((p, i) => <ProductCard key={p.id} p={p} settings={settings} qty={qtyOf(p.id)} eager={i < 4} onAdd={() => addOne(p)} onSetQty={(q) => setQty(p, q)} onOpen={() => settings.detailPage && setSelected(p)} />)}</div>
+          <>{/*home-all-products-off*/}</>
         )}
       </section>
 
