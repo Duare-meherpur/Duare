@@ -675,8 +675,11 @@ function SceneDelivered() {
         <Head x={207} y={76} r={15} />
       </g>
       <g className="dv29-handover-fade">
+        <line x1="216" y1="108" x2="240" y2="126" stroke={NAVY} strokeWidth="10" strokeLinecap="round">
+          <animate attributeName="x2" values="240;240;292;292;336;336;240" keyTimes="0;0.3;0.48;0.6;0.72;0.88;1" dur="5s" repeatCount="indefinite" />
+          <animate attributeName="y2" values="126;126;120;120;124;124;126" keyTimes="0;0.3;0.48;0.6;0.72;0.88;1" dur="5s" repeatCount="indefinite" />
+        </line>
         <g className="dv29-hand-over">
-          <path d="M 216 108 L 238 124" stroke={NAVY} strokeWidth="10" strokeLinecap="round" />
           <ParcelBox x={214} y={112} w={46} h={34} />
           <circle cx="240" cy="126" r="6" fill={SKIN} />
         </g>
