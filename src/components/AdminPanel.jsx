@@ -19,7 +19,7 @@ const CUSTOM_UNITS = ['গ্রাম', 'কেজি', 'মিলি', 'লি
 // আইকন ছবি না থাকলে কাস্টমার সাইটে যে ইমোজি দেখায় (App.jsx-এর মতোই), প্রিভিউর জন্য
 const CAT_EMOJI = { 'চাল': '🍚', 'চাল, আটা ও মুদি': '🍚', 'ডাল ও মুদি': '🥣', 'মসলা': '🌶️', 'মসলা ও রান্না': '🌶️', 'দুধ, ডিম ও ফ্রেশ': '🥛', 'বেকারি ও নাস্তা': '🍰', 'মিষ্টি ও দই': '🍮', 'স্ন্যাকস ও চকলেট': '🍿', 'পানীয়': '🧃', 'রেস্টুরেন্ট ও তৈরি খাবার': '🍛', 'এলপিজি গ্যাস': '🛢️', 'এলপিজি ও গ্যাস': '🛢️', 'হাউসহোল্ড ও ক্লিনিং': '🧹', 'পার্সোনাল কেয়ার ও বেবি': '🧼', 'স্টেশনারি ও অন্যান্য': '📓' }
 const parseCustomUnit = (unit) => { const m = String(unit || '').trim().match(/^([0-9০-৯]+(?:\.[0-9০-৯]+)?)\s*(গ্রাম|কেজি|মিলি|লিটার|পিস|ডজন|প্যাকেট|টি)$/); return m ? { amount: m[1], unit: m[2] === 'টি' ? 'পিস' : m[2] } : { amount: '', unit: 'গ্রাম' } }
-const EMPTY_PRODUCT_FORM = { name: '', search_keywords: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', price_mode: 'kg', sack_kg: '', sack_price: '', description: '', icon: 'rice', color: '#FFF0D6', image_url: '' }
+const EMPTY_PRODUCT_FORM = { name: '', search_keywords: '', brand: '', category: '', unit: '১ কেজি', sell_mode: 'unit', unit_choice: '১ কেজি', custom_amount: '', custom_unit: 'গ্রাম', price: '', price_mode: 'kg', sack_kg: '', sack_price: '', description: '', icon: 'rice', color: '#e8eff6', image_url: '' }
 const parseNumber = (value) => { const text = toEnDigits(String(value ?? '').trim()); return text === '' ? NaN : Number(text) }
 const cleanNumberInput = (value) => { const cleaned = String(value).replace(/[^0-9০-৯.]/g, ''); const parts = cleaned.split('.'); return parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : cleaned }
 const sackPerKg = (sackKg, sackPrice) => { const kg = parseNumber(sackKg); const price = parseNumber(sackPrice); return kg > 0 && price > 0 ? Math.round((price / kg) * 100) / 100 : null }
@@ -57,7 +57,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [imageBusy, setImageBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [settingsForm, setSettingsForm] = useState(settings)
-  const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#FFF0D6' })
+  const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#e8eff6' })
   const [catIconBusy, setCatIconBusy] = useState('') // যে ক্যাটাগরির আইকন আপলোড হচ্ছে তার id, নতুন ক্যাটাগরিতে 'new'
   const [newCatIconFile, setNewCatIconFile] = useState(null)
   const [newCatIconPreview, setNewCatIconPreview] = useState('')
@@ -235,7 +235,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       const { error } = await supabase.from('categories').insert(payload)
       if (error) throw error
       setMsg({ type: 'ok', text: 'ক্যাটাগরি যোগ হয়েছে' })
-      setNewCat({ label: '', short: '', bg: '#FFF0D6' }); pickNewCatIcon(null)
+      setNewCat({ label: '', short: '', bg: '#e8eff6' }); pickNewCatIcon(null)
       await loadAll(); onSaved?.()
     } catch (e) {
       if (uploadedUrl) await deleteCategoryIcon(uploadedUrl)
@@ -343,13 +343,13 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         </div>
         <div className="row"><button className="btn btn-orange" disabled={saving || imageBusy} onClick={saveProduct}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>{editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ ...EMPTY_PRODUCT_FORM }); setImageFile(null) }}>বাতিল</button>}</div>
       </div>
-      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{p.image_url ? <img src={p.image_url} alt="" loading="lazy" style={{ width: 58, height: 58, borderRadius: 14, objectFit: 'cover', background: '#FFF0D6', flexShrink: 0 }} /> : <span style={{ width: 58, height: 58, borderRadius: 14, background: p.color || '#FFF0D6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, flexShrink: 0 }}>🛒</span>}<div style={{ minWidth: 0 }}><h3 style={{ margin: 0 }}>{p.name}</h3><p className="note" style={{ margin: '4px 0 0' }}>{p.category} · {p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price_mode === 'sack' && p.sack_kg && p.sack_price ? ` · বস্তা ${toBnDigits(p.sack_kg)} কেজি ৳ ${toBnDigits(p.sack_price)} · প্রতি কেজি ৳ ${toBnDigits(p.price)}` : p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p></div></div><div className="row" style={{ marginTop: 10 }}><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', price_mode: p.price_mode === 'sack' && Number(p.sack_kg) > 0 && Number(p.sack_price) > 0 ? 'sack' : 'kg', sack_kg: p.sack_kg != null ? String(p.sack_kg) : '', sack_price: p.sack_price != null ? String(p.sack_price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#FFF0D6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
+      {filteredProducts.map((p) => <div className="admin-card" key={p.id}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>{p.image_url ? <img src={p.image_url} alt="" loading="lazy" style={{ width: 58, height: 58, borderRadius: 14, objectFit: 'cover', background: '#e8eff6', flexShrink: 0 }} /> : <span style={{ width: 58, height: 58, borderRadius: 14, background: p.color || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, flexShrink: 0 }}>🛒</span>}<div style={{ minWidth: 0 }}><h3 style={{ margin: 0 }}>{p.name}</h3><p className="note" style={{ margin: '4px 0 0' }}>{p.category} · {p.sell_mode === 'kg' ? 'কেজি দরে' : p.unit}{p.brand ? ' · ' + p.brand : ''}{p.price_mode === 'sack' && p.sack_kg && p.sack_price ? ` · বস্তা ${toBnDigits(p.sack_kg)} কেজি ৳ ${toBnDigits(p.sack_price)} · প্রতি কেজি ৳ ${toBnDigits(p.price)}` : p.price ? ' · ৳ ' + toBnDigits(p.price) : ''}</p></div></div><div className="row" style={{ marginTop: 10 }}><button className="btn btn-ghost" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', price_mode: p.price_mode === 'sack' && Number(p.sack_kg) > 0 && Number(p.sack_price) > 0 ? 'sack' : 'kg', sack_kg: p.sack_kg != null ? String(p.sack_kg) : '', sack_price: p.sack_price != null ? String(p.sack_price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#e8eff6', image_url: p.image_url || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>এডিট</button><button className="btn btn-ghost" onClick={() => deleteProduct(p)}>ডিলিট</button></div></div>)}
     </>}
 
     {tab === 'settings' && <>
       <div className="admin-card"><h3>ক্যাটাগরি</h3>
-        {categories.map((c, idx) => <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid #F5E8C8' }}>
-          <span style={{ width: 48, height: 48, borderRadius: '50%', background: c.bg || '#FFF0D6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{c.image_url ? <img src={c.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : (CAT_EMOJI[c.label] || '🛒')}</span>
+        {categories.map((c, idx) => <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 0', borderBottom: '1px solid #e8eff6' }}>
+          <span style={{ width: 48, height: 48, borderRadius: '50%', background: c.bg || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{c.image_url ? <img src={c.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : (CAT_EMOJI[c.label] || '🛒')}</span>
           <span style={{ flex: '1 1 100px', minWidth: 0 }}>{c.label} ({c.short}){!c.image_url && <><br /><small className="note">আইকন নেই, ইমোজি দেখাচ্ছে</small></>}</span>
           <button className="btn btn-ghost" onClick={() => deleteCategory(c)}>ডিলিট</button>
           <div className="row" style={{ width: '100%' }}>
@@ -362,7 +362,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
         <div className="field"><label>নতুন ক্যাটাগরির আইকন (ঐচ্ছিক)</label>
           <div className="row" style={{ alignItems: 'center' }}>
-            <span style={{ width: 48, height: 48, borderRadius: '50%', background: newCat.bg || '#FFF0D6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{newCatIconPreview ? <img src={newCatIconPreview} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : '🛒'}</span>
+            <span style={{ width: 48, height: 48, borderRadius: '50%', background: newCat.bg || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{newCatIconPreview ? <img src={newCatIconPreview} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : '🛒'}</span>
             <button type="button" className="btn btn-ghost" onClick={() => document.getElementById('new-cat-icon')?.click()}>{newCatIconFile ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
             {newCatIconFile && <button type="button" className="btn btn-ghost" onClick={() => pickNewCatIcon(null)}>আইকন মুছুন</button>}
           </div>
@@ -477,22 +477,22 @@ function AdminCustomBoxes() {
   const found = products.filter((p) => !q || ((p.name || '') + ' ' + (p.brand || '') + ' ' + (p.search_keywords || '')).toLowerCase().includes(q.toLowerCase())).slice(0, 30)
   const inputStyle = { width: '100%', padding: 12, border: '1.5px solid #d8e0ec', borderRadius: 12, fontSize: 16, marginBottom: 10 }
   return (
-    <div style={{ marginTop: 24, background: '#fff', border: '1px solid #f0e2cf', borderRadius: 16, padding: 16 }}>
+    <div style={{ marginTop: 24, background: '#fff', border: '1px solid #e8eff6', borderRadius: 16, padding: 16 }}>
       <h3 style={{ marginTop: 0 }}>হোমের বড় box (custom / existing)</h3>
       <label>কোন সেকশনে বসবে</label>
       <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} style={inputStyle}>
         {sections.map((s) => <option key={s.id} value={s.id}>{s.title || s.name}</option>)}
       </select>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        <button type="button" onClick={() => setMode('existing')} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, fontWeight: 800, background: mode === 'existing' ? '#102A4A' : '#f3ead9', color: mode === 'existing' ? '#fff' : '#102A4A' }}>Existing product</button>
-        <button type="button" onClick={() => setMode('custom')} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, fontWeight: 800, background: mode === 'custom' ? '#f97316' : '#f3ead9', color: mode === 'custom' ? '#fff' : '#102A4A' }}>Custom upload</button>
+        <button type="button" onClick={() => setMode('existing')} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, fontWeight: 800, background: mode === 'existing' ? '#102A4A' : '#e8eff6', color: mode === 'existing' ? '#fff' : '#102A4A' }}>Existing product</button>
+        <button type="button" onClick={() => setMode('custom')} style={{ flex: 1, padding: 12, borderRadius: 999, border: 0, fontWeight: 800, background: mode === 'custom' ? '#3d6184' : '#e8eff6', color: mode === 'custom' ? '#fff' : '#102A4A' }}>Custom upload</button>
       </div>
       {mode === 'existing' ? (
         <div>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="পণ্য খুঁজুন: তেল, tel, চাল…" style={inputStyle} />
           {found.map((p) => (
             <button key={p.id} type="button" disabled={busy} onClick={() => addExisting(p)}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: 10, marginBottom: 8, border: '1px solid #f0e2cf', borderRadius: 12, background: '#fff' }}>
+              style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: 10, marginBottom: 8, border: '1px solid #e8eff6', borderRadius: 12, background: '#fff' }}>
               {imgOf(p) && <img src={imgOf(p)} alt="" style={{ width: 44, height: 44, objectFit: 'contain' }} />}
               <span style={{ flex: 1 }}>{p.name}</span><strong>+ যোগ</strong>
             </button>
@@ -501,7 +501,7 @@ function AdminCustomBoxes() {
       ) : (
         <div>
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Box-এর নিচে যে নাম দেখাবে" style={inputStyle} />
-          <div style={{ background: '#fff7ea', border: '1px solid #f3ddba', borderRadius: 12, padding: 12, marginBottom: 10, lineHeight: 1.6 }}>
+          <div style={{ background: '#e8eff6', border: '1px solid #c9d8e8', borderRadius: 12, padding: 12, marginBottom: 10, lineHeight: 1.6 }}>
             <strong>📐 ছবির মাপ: ৮০০ × ৬০০ pixel</strong> (পাশে লম্বা, 4:3)<br />
             মূল জিনিসটা ছবির মাঝখানে রাখুন, একদম ধার ঘেঁষে রাখবেন না, কেটে যেতে পারে।<br />
             JPG বা PNG, ৩০০KB-এর নিচে হলে ভালো।
@@ -517,7 +517,7 @@ function AdminCustomBoxes() {
             {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <button type="button" disabled={busy} onClick={saveCustom}
-            style={{ width: '100%', padding: 14, border: 0, borderRadius: 999, background: '#f97316', color: '#fff', fontWeight: 800, fontSize: 16 }}>
+            style={{ width: '100%', padding: 14, border: 0, borderRadius: 999, background: '#3d6184', color: '#fff', fontWeight: 800, fontSize: 16 }}>
             {busy ? 'Upload হচ্ছে…' : 'Custom box যোগ করুন'}
           </button>
         </div>
@@ -528,7 +528,7 @@ function AdminCustomBoxes() {
         const name = p ? p.name : (it.custom_name || 'Custom')
         const image = p ? imgOf(p) : it.custom_image
         return (
-          <div key={it.id || idx} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, marginBottom: 8, border: '1px solid #f0e2cf', borderRadius: 12 }}>
+          <div key={it.id || idx} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, marginBottom: 8, border: '1px solid #e8eff6', borderRadius: 12 }}>
             {image && <img src={image} alt="" style={{ width: 52, height: 40, objectFit: 'cover', borderRadius: 8 }} />}
             <span style={{ flex: 1 }}>{name}<br /><small>{p ? 'Existing product' : 'Custom upload'}</small></span>
             <button type="button" onClick={() => move(idx, -1)}>↑</button>
