@@ -71,7 +71,7 @@ const S = {
     background: on ? '#102A4A' : '#fff', color: on ? '#fff' : '#102A4A', fontWeight: 700, cursor: 'pointer',
   }),
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10 },
-  card: { background: '#fff', border: '1px solid #e5e0d5', borderRadius: 16, padding: 14 },
+  card: { background: '#fff', border: '1px solid #d7e1ec', borderRadius: 16, padding: 14 },
   big: { fontSize: 24, fontWeight: 800, color: '#102A4A' },
   small: { fontSize: 13, color: '#666' },
   input: { width: '100%', padding: '11px 12px', borderRadius: 12, border: '1px solid #ccc', fontSize: 16, minHeight: 44, boxSizing: 'border-box', background: '#fff' },
@@ -567,7 +567,7 @@ export default function ReportPanel() {
             <img src={mfa.qr} alt="QR" width="180" height="180" />
             <p style={S.small}>QR না হলে নিচের বোতামে চেপে গোপন কোড কপি করে Authenticator অ্যাপে পেস্ট করুন। হাতে লিখবেন না, একটা অক্ষর ভুল হলেই error আসবে।</p>
             <div style={{ ...S.row, marginTop: 8 }}>
-              <code style={{ flex: 1, wordBreak: 'break-all', fontSize: 15, background: '#f3f3f3', padding: 10, borderRadius: 10 }}>{mfa.secret}</code>
+              <code style={{ flex: 1, wordBreak: 'break-all', fontSize: 15, background: '#f2f6fa', padding: 10, borderRadius: 10 }}>{mfa.secret}</code>
               <button style={S.btn} onClick={async () => { try { await navigator.clipboard.writeText(mfa.secret.replace(/[^A-Za-z2-7]/g, '').toUpperCase()); setMfa((m) => ({ ...m, msg: 'গোপন কোড কপি হয়েছে। এবার Authenticator অ্যাপে পেস্ট করুন।' })) } catch { setMfa((m) => ({ ...m, msg: 'কপি হয়নি। কোডটায় লম্বা চাপ দিয়ে কপি করুন।' })) } }}>কপি করুন</button>
             </div>
           </div>
@@ -661,7 +661,7 @@ export default function ReportPanel() {
 
                     <span style={S.label}>পণ্য, পরিমাণ, দাম, কেনা দাম</span>
                     {d.items.map((i, idx) => (
-                      <div key={idx} style={{ background: '#FFF8EF', borderRadius: 12, padding: 10, marginBottom: 8 }}>
+                      <div key={idx} style={{ background: '#ffffff', borderRadius: 12, padding: 10, marginBottom: 8 }}>
                         <b>{i.name}</b> <span style={S.small}>{i.unit} · পরিমাণ {bn(i.qty)}</span>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
                           <label style={S.small}>একক দাম (টাকা)
