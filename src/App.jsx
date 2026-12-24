@@ -464,7 +464,7 @@ return (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>{query ? 'খোঁজার ফলাফল' : activeCat === 'সব' ? 'সব পণ্য' : activeCat}</h2><span style={{ color: '#7A6F5E', fontSize: 13 }}>{toBnDigits(filtered.length)}টি পণ্য</span></div>
         <div className="chips" style={{ marginBottom: 10 }}>
           <button className={`chip ${activeCat === 'সব' ? 'active' : ''}`} onClick={() => setActiveCat('সব')}>সব</button>
-          {categories.map((c) => <button key={c.id} className={`chip ${activeCat === c.label ? 'active' : ''}`} onClick={() => setActiveCat(c.label)}>{c.label}</button>)}
+          <>{/*home-category-chips-off*/}</>
         </div>
         {filtered.length === 0 ? <div className="empty">কোনো পণ্য পাওয়া যায়নি<br /><button className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => { setQuery(''); setActiveCat('সব') }}>সব পণ্য দেখুন</button></div> : (
           <>{/*home-all-products-off*/}</>
@@ -472,12 +472,7 @@ return (
       </section>
 
       {/* 6. WhatsApp ব্যানার */}
-      <section className="section">
-        <div className="wa-banner">
-          <div><strong>WhatsApp-এ অর্ডার করুন</strong><span>লিস্ট পাঠিয়ে দিন, মোট খরচ জানিয়ে দিবো</span></div>
-          <a className="btn btn-green" href={waLink('আসসালামু আলাইকুম, DUARE থেকে অর্ডার করতে চাই।')}>WhatsApp</a>
-        </div>
-      </section>
+      <>{/*home-whatsapp-banner-off*/}</>
 
       {pastOrders.length > 0 && (
         <section className="section">
@@ -494,7 +489,7 @@ return (
       )}
 
       {settings.showFooter && (
-        <footer className="footer"><h3>{settings.logoText}</h3><p>{settings.footerText}</p><p>WhatsApp: <a href={waLink('আসসালামু আলাইকুম')}>{settings.whatsapp}</a> · ফোন: <a href={`tel:${cleanPhone(settings.phone)}`}>{settings.phone}</a></p><p style={{ fontSize: 12, opacity: .7 }}>নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</p></footer>
+        <footer className="footer"><p>{settings.footerText}</p><p>WhatsApp: <a href={waLink('আসসালামু আলাইকুম')}>{settings.whatsapp}</a> · ফোন: <a href={`tel:${cleanPhone(settings.phone)}`}>{settings.phone}</a></p><p style={{ fontSize: 12, opacity: .7 }}>নিত্যপ্রয়োজনীয় সবকিছু, এক ফোনেই</p></footer>
       )}
 
       {/* floating bar আগের মতো: কার্ট ওখানেই */}
