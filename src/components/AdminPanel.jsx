@@ -291,7 +291,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <button className={`tab ${tab === 'sections' ? 'active' : ''}`} onClick={() => setTab('sections')}>হোম সেকশন</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
+      <button className={`tab ${['more', 'report', 'password', 'pageDesign'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
 
@@ -303,10 +303,32 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'more' && <>
-      <div className="admin-card"><h3>আরও</h3>
-        <button type="button" className="da-more-btn" onClick={() => setTab('report')}><span>রিপোর্ট</span><small>বিক্রি, লাভ আর কাস্টমারের হিসাব</small></button>
-        <button type="button" className="da-more-btn" onClick={() => setTab('password')}><span>পাসওয়ার্ড</span><small>Admin পাসওয়ার্ড বদলান</small></button>
+      <div className="da-settings-list">
+        <button type="button" className="da-settings-row" onClick={() => setTab('report')}>
+          <span className="da-settings-ico" aria-hidden="true">📊</span>
+          <span className="da-settings-text"><strong>রিপোর্ট</strong><small>বিক্রি, লাভ আর কাস্টমারের হিসাব</small></span>
+          <span className="da-settings-chev">›</span>
+        </button>
+        <button type="button" className="da-settings-row" onClick={() => setTab('password')}>
+          <span className="da-settings-ico" aria-hidden="true">🔒</span>
+          <span className="da-settings-text"><strong>পাসওয়ার্ড</strong><small>Admin পাসওয়ার্ড বদলান</small></span>
+          <span className="da-settings-chev">›</span>
+        </button>
+        <button type="button" className="da-settings-row" onClick={() => setTab('pageDesign')}>
+          <span className="da-settings-ico" aria-hidden="true">🎨</span>
+          <span className="da-settings-text"><strong>পেজ ডিজাইন</strong><small>হিরো, WhatsApp, ফোন, কোন অংশ দেখাবে</small></span>
+          <span className="da-settings-chev">›</span>
+        </button>
+        <button type="button" className="da-settings-row" onClick={logout}>
+          <span className="da-settings-ico" aria-hidden="true">⎋</span>
+          <span className="da-settings-text"><strong>লগআউট</strong><small>{session?.user?.email || 'সেশন শেষ করুন'}</small></span>
+          <span className="da-settings-chev">›</span>
+        </button>
       </div>
+    </>}
+
+    {tab === 'pageDesign' && <>
+      <button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button>
       <div className="admin-card"><h3>পেজ ডিজাইন</h3>
         <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
         <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
