@@ -1981,7 +1981,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     session: null, active: [], finished: [], settings: null, failures: [],
     sqlReady: true, message: DEFAULT_MESSAGE, messageDirty: false,
     alertOn: false, audioCtx: null, alerts: [], shown: {}, ackLocal: {},
-    editingNote: {}, editingTime: {}, lastStatus: {}, fetching: false,
+    editingNote: {}, editingTime: {}, expandedTimerOrders: {}, alertSettingsOpen: false, lastStatus: {}, fetching: false,
     testSent: false, notice: '', fetchQueued: false, lastTopic: '', busy: {}, fetchTimer: null, loaded: false, authChecked: false, sessionMissing: false
   };
   try {
@@ -2012,6 +2012,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-box{background:#e8eff6;border:1px solid #c9d8e8;border-radius:14px;padding:10px;margin:8px 0}',
     '.da-v30-order{border:1px solid #e5e7eb;border-left:6px solid #3d6184;border-radius:14px;padding:10px;margin:10px 0;background:#fff}',
     '.da-v30-order.yellow{border-left-color:#3d6184}.da-v30-order.red{border-left-color:#3d6184}',
+    '.da-v30-order-accordion{padding:0;overflow:hidden}.da-v30-order-summary{list-style:none;display:grid;grid-template-columns:1fr auto;gap:4px 9px;align-items:center;padding:11px;cursor:pointer}.da-v30-order-summary::-webkit-details-marker{display:none}.da-v30-summary-main{min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}.da-v30-summary-main b{font-size:14px}.da-v30-summary-name{min-width:0;font-size:13px;color:#5b6b7f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.da-v30-summary-timers{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px;font-size:12px;color:#334b64}.da-v30-summary-timers span{padding:3px 8px;border-radius:8px;background:#e8eff6}.da-v30-summary-arrow{color:#5b6b7f;font-size:17px}.da-v30-order-accordion[open] .da-v30-summary-arrow{transform:rotate(90deg)}.da-v30-order-body{padding:0 11px 11px;border-top:1px solid #e8edf3}.da-v30-alert-settings{margin:8px 0;border:1px solid #dce5ef;border-radius:13px;background:#fff;overflow:hidden}.da-v30-alert-settings>summary{padding:11px 12px;font-weight:800;cursor:pointer;list-style:none}.da-v30-alert-settings>summary::-webkit-details-marker{display:none}.da-v30-alert-settings>summary small{display:block;color:#5b6b7f;font-weight:500;margin-top:2px}.da-v30-alert-settings .da-v30-box{margin:0;border:0;border-radius:0;border-top:1px solid #e8edf3}',
     '.da-v30-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}',
     '.da-v30-badge{background:#102A4A;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
     '.da-v30-night{background:#16365e;color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}',
@@ -2049,6 +2050,14 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   var alertBox = document.createElement('div'); alertBox.id = 'da-v30-alerts';
   var timerPanel = document.createElement('section'); timerPanel.id = 'da-v30-timer';
   var followPanel = document.createElement('section'); followPanel.id = 'da-v30-follow';
+  timerPanel.addEventListener('toggle', function (event) {
+    var details = event.target;
+    if (details && details.matches && details.matches('details[data-v30-order-id]')) {
+      state.expandedTimerOrders[details.getAttribute('data-v30-order-id')] = !!details.open;
+    } else if (details && details.matches && details.matches('.da-v30-alert-settings')) {
+      state.alertSettingsOpen = !!details.open;
+    }
+  }, true);
   document.body.appendChild(alertBox);
 
   function captureInputs(panel) {
@@ -2133,7 +2142,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       (state.alertOn ? '🔔 Alert চালু আছে, আবার test করো' : '🔔 Alert চালু করুন') + '</button></div>';
 
     var serverOn = !!(state.settings && state.settings.ntfy_enabled);
-    html += '<div class="da-v30-box"><b>Phone alert (Telegram)</b>' +
+    html += '<details class="da-v30-alert-settings"' + (state.alertSettingsOpen ? ' open' : '') + '><summary>🔔 Alert ও Telegram সেটিংস <small>Server alert: ' + (serverOn ? 'চালু' : 'বন্ধ') + ' · বিস্তারিত খুলুন</small></summary><div class="da-v30-box"><b>Phone alert (Telegram)</b>' +
       '<p class="da-v30-small">Server alert: <b>' + (serverOn ? 'চালু' : 'বন্ধ') + '</b>। Timer এর warn আর late alert Telegram bot এ যাবে। Phone lock বা browser বন্ধ থাকলেও যাবে।</p>' +
       '<div class="da-v30-btns"><button type="button" data-v30-action="ntfy-test">Test notification পাঠাও</button>';
     if (!serverOn) {
@@ -2143,7 +2152,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     }
     html += '</div>';
     if (!state.testSent && !serverOn) html += '<p class="da-v30-small">আগে test পাঠাও। Telegram এ test পেলে তবেই server alert চালু করার button খুলবে।</p>';
-    html += '</div>';
+    html += '</div></details>';
 
     if (!orders.length) html += '<p class="da-v30-sub">এখন timer চলা কোনো order নেই। Update এর আগের চলমান order এ timer চলবে না।</p>';
     orders.forEach(function (o) {
@@ -2156,14 +2165,18 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var c1 = colorState(target, now, 5);
       var c2 = waiting ? 'green' : colorState(dl, now, 1);
       var rowColor = c2 === 'red' || c1 === 'red' ? 'red' : (c2 === 'yellow' || c1 === 'yellow' ? 'yellow' : 'green');
-      html += '<div class="da-v30-order ' + rowColor + '">';
-      html += '<div class="da-v30-head"><b>' + esc(orderLabel(o)) + '</b><span>' + esc(o.name || '') + ' · ' + esc(o.phone || '') + '</span>' +
-        '<span class="da-v30-badge">' + esc(STATUS_LABEL[o.status] || o.status) + '</span></div>';
+      var idKey = String(o.id);
+      var expanded = state.expandedTimerOrders[idKey] ? ' open' : '';
+      var stepName = step >= 0 && step < 5 ? STEPS[step].label : '';
+      html += '<details class="da-v30-order da-v30-order-accordion ' + rowColor + '" data-v30-order-id="' + esc(idKey) + '"' + expanded + '>';
+      html += '<summary class="da-v30-order-summary"><span class="da-v30-summary-main"><b>' + esc(orderLabel(o)) + '</b><span class="da-v30-summary-name">' + esc(o.name || '') + ' · ' + esc(o.phone || '') + '</span><span class="da-v30-badge">' + esc(STATUS_LABEL[o.status] || o.status) + '</span></span><span class="da-v30-summary-arrow">›</span>';
+      html += '<span class="da-v30-summary-timers"><span>মোট বাকি <b data-t1="' + esc(idKey) + '">--:--</b></span><span>' + esc(stepName) + ' · <b data-t2="' + esc(idKey) + '">বাকি --:--</b></span></span></summary>';
+      html += '<div class="da-v30-order-body">';
       if (o.address) html += '<div class="da-v30-small">' + esc(o.address) + '</div>';
       html += '<div class="da-v30-timers">' +
-        '<div class="da-v30-timerbox ' + c1 + '"><small>Timer 1, মোট বাকি</small><b data-t1="' + o.id + '">--:--</b><small>দরজায়: ' + esc(fmtDateTime(target)) + '</small></div>' +
-        '<div class="da-v30-timerbox ' + c2 + '"><small>Timer 2, এখনকার ধাপ</small><b>' + esc(step >= 0 && step < 5 ? STEPS[step].label : '') + '</b>' +
-        '<span data-t2="' + o.id + '">বাকি --:--</span>' +
+        '<div class="da-v30-timerbox ' + c1 + '"><small>Timer 1, মোট বাকি</small><b data-t1="' + esc(idKey) + '">--:--</b><small>দরজায়: ' + esc(fmtDateTime(target)) + '</small></div>' +
+        '<div class="da-v30-timerbox ' + c2 + '"><small>Timer 2, এখনকার ধাপ</small><b>' + esc(stepName) + '</b>' +
+        '<span data-t2="' + esc(idKey) + '">বাকি --:--</span>' +
         '<small>' + esc(step >= 0 && step < 5 ? STEPS[step].detail : '') + ' · শেষ: ' + esc(fmtTime(dl)) + '</small></div></div>';
       if (waiting) html += '<div class="da-v30-small">অপেক্ষা। কাজ শুরু হবে ' + esc(fmtDateTime(start)) + '।</div>';
       if (!waiting && now > dl) html += '<div class="da-v30-warn">' + (now - dl < 60000 ? '১ মিনিটের কম দেরি' : bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি') + '</div>';
@@ -2175,22 +2188,22 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       if (o.note) html += '<div class="da-v30-note"><b>গ্রাহকের note:</b> ' + esc(o.note) + '</div>';
       if (o.admin_note) html += '<div class="da-v30-note"><b>আমার note:</b> ' + esc(o.admin_note) + '</div>';
       html += '<div class="da-v30-btns">' +
-        '<button type="button" class="primary" data-v30-action="complete" data-id="' + o.id + '">✓ ' + esc(step >= 0 && step < 5 ? STEPS[step].label : '') + ' সম্পন্ন</button>' +
-        '<button type="button" data-v30-action="toggle-time" data-id="' + o.id + '">সময় বদলান</button>' +
-        '<button type="button" data-v30-action="toggle-note" data-id="' + o.id + '">' + (o.admin_note ? 'Note বদলান' : 'Note যোগ করো') + '</button></div>';
+        '<button type="button" class="primary" data-v30-action="complete" data-id="' + esc(idKey) + '">✓ ' + esc(stepName) + ' সম্পন্ন</button>' +
+        '<button type="button" data-v30-action="toggle-time" data-id="' + esc(idKey) + '">সময় বদলান</button>' +
+        '<button type="button" data-v30-action="toggle-note" data-id="' + esc(idKey) + '">' + (o.admin_note ? 'Note বদলান' : 'Note যোগ করো') + '</button></div>';
       if (state.editingTime[o.id]) {
         html += '<div class="da-v30-box"><b>Delivery সময় বদলান</b>' +
-          '<input type="datetime-local" class="da-v30-input" data-preserve="time-' + o.id + '" value="' + tsToDhakaWall(target) + '">' +
-          '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-time" data-id="' + o.id + '">সময় save করো</button>' +
-          '<button type="button" data-v30-action="clear-time" data-id="' + o.id + '">আগের ৩০ মিনিটে ফেরত</button></div></div>';
+          '<input type="datetime-local" class="da-v30-input" data-preserve="time-' + esc(idKey) + '" value="' + tsToDhakaWall(target) + '">' +
+          '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-time" data-id="' + esc(idKey) + '">সময় save করো</button>' +
+          '<button type="button" data-v30-action="clear-time" data-id="' + esc(idKey) + '">আগের ৩০ মিনিটে ফেরত</button></div></div>';
       }
       if (state.editingNote[o.id]) {
         html += '<div class="da-v30-box"><b>আমার note</b>' +
-          '<textarea class="da-v30-input" rows="2" data-preserve="note-' + o.id + '" placeholder="যেমন: রাত ৯টায় দিতে হবে">' + esc(o.admin_note || '') + '</textarea>' +
-          '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-note" data-id="' + o.id + '">Note save করো</button>' +
-          (o.admin_note ? '<button type="button" class="danger" data-v30-action="delete-note" data-id="' + o.id + '">Note delete করো</button>' : '') + '</div></div>';
+          '<textarea class="da-v30-input" rows="2" data-preserve="note-' + esc(idKey) + '" placeholder="যেমন: রাত ৯টায় দিতে হবে">' + esc(o.admin_note || '') + '</textarea>' +
+          '<div class="da-v30-btns"><button type="button" class="primary" data-v30-action="save-note" data-id="' + esc(idKey) + '">Note save করো</button>' +
+          (o.admin_note ? '<button type="button" class="danger" data-v30-action="delete-note" data-id="' + esc(idKey) + '">Note delete করো</button>' : '') + '</div></div>';
       }
-      html += '</div>';
+      html += '</div></details>';
     });
 
     var period = followupPeriod(now);
@@ -2646,10 +2659,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var target = targetTime(o);
       var dl = deadlines(o)[step];
       var start = effectiveStart(o, step);
-      var t1 = timerPanel.querySelector('[data-t1="' + o.id + '"]');
-      var t2 = timerPanel.querySelector('[data-t2="' + o.id + '"]');
-      if (t1) t1.textContent = fmtDuration(target - now);
-      if (t2) t2.textContent = now < start && step > 0 ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now);
+      var t1 = timerPanel.querySelectorAll('[data-t1="' + o.id + '"]');
+      var t2 = timerPanel.querySelectorAll('[data-t2="' + o.id + '"]');
+      Array.prototype.forEach.call(t1, function (el) { el.textContent = fmtDuration(target - now); });
+      Array.prototype.forEach.call(t2, function (el) { el.textContent = now < start && step > 0 ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now); });
     });
     syncMiniTimers();
   }
