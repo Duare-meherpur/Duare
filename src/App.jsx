@@ -47,6 +47,15 @@ const iconFor = (p) => ICONS[p.icon] || '🛒'
 const KG_OPTIONS = [0.25, 0.5, 1, 2, 3, 5, 10, 25]
 const sellModeOf = (p) => p?.sell_mode === 'kg' ? 'kg' : p?.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p?.unit || '') ? 'kg' : 'unit')
 const weightLabel = (kg) => kg < 1 ? `${toBnDigits(Math.round(kg * 1000))} গ্রাম` : `${toBnDigits(kg)} কেজি`
+// কেজির পণ্য: qty = কত কেজি, unit = '১ কেজি', price = প্রতি কেজির দাম। সার্ভারেও ঠিক এভাবেই যায়।
+const isWeightItem = (i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি'
+const qtyLabel = (i) => isWeightItem(i) ? weightLabel(i.qty) : `${toBnDigits(i.qty)} × ${i.unit}`
+// আগের ভার্সনে জমা থাকা অর্ডারে ওজনটা unit-এর লেখায় আছে ('২৫০ গ্রাম', '৫ কেজি')। সেটা থেকে কেজি বের করা।
+const kgFromLabel = (label) => {
+  const m = toEnDigits(label).trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*(কেজি|গ্রাম)$/)
+  if (!m) return null
+  return m[2] === 'গ্রাম' ? Number(m[1]) / 1000 : Number(m[1])
+}
 const priceLabel = (p) => sellModeOf(p) === 'kg' ? `${toBnPrice(p.price)} / কেজি` : toBnPrice(p.price)
 const IMO_NUMBER = '01340-848175' // imo নম্বর আলাদা হলে এখানে বদলান
 
@@ -275,9 +284,19 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   useEffect(() => { if (!selected) setSheetPick(null) }, [selected])
   const sheetQty = selected ? (sheetPick?.id === selected.id ? sheetPick.qty : (qtyOf(selected.id) || 1)) : 1
 
+  // পুরনো format-এর কেজির item-কে ঠিক format-এ আনা। অন্য সব item যেমন আছে তেমনই থাকে।
+  const fixWeightItem = (item) => {
+    if (item.unit === '১ কেজি') return item
+    const p = products.find((x) => x.id === item.id)
+    if (!p || sellModeOf(p) !== 'kg' || p.unit !== '১ কেজি') return item
+    const kg = kgFromLabel(item.unit)
+    if (!kg) return item
+    return { ...item, unit: '১ কেজি', sell_mode: 'kg', qty: Math.round(kg * item.qty * 1000) / 1000, price: p.price ?? null }
+  }
+
   const waLink = (text) => `https://wa.me/${waPhone(settings)}?text=${encodeURIComponent(text)}`
   const buildWaText = (orderNo, items, cust) => {
-    const lines = items.map((i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? `• ${i.name} — ${weightLabel(i.qty)}` : `• ${i.name} — ${toBnDigits(i.qty)} × ${i.unit}`).join('\n')
+    const lines = items.map((i) => `• ${i.name} — ${qtyLabel(i)}`).join('\n')
     return `DUARE অর্ডার${orderNo ? ' #' + orderNo : ''}\n\n${lines}\n\nমোট আইটেম: ${toBnDigits(items.length)}টি\nনাম: ${cust.name}\nফোন: ${cust.phone}\nঠিকানা: ${cust.address}${cust.note ? '\nমন্তব্য: ' + cust.note : ''}\n\nদয়া করে মোট খরচ জানাবেন।`
   }
 
@@ -297,9 +316,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
     if (!validateForm()) return
     setPlacing(true)
     const cust = { ...customer, phone: cleanPhone(customer.phone) }
-    const items = orderItems.map((i) => sellModeOf(i) === 'kg' && i.unit === '১ কেজি'
-      ? { id: i.id, name: i.name, unit: weightLabel(i.qty), qty: 1, price: i.price != null && i.price !== '' ? Math.round(Number(i.price) * i.qty) : null }
-      : { id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null })
+    const items = orderItems.map(fixWeightItem).map((i) => ({ id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null, sell_mode: sellModeOf(i) }))
     try {
       const { data, error } = await placeOrderRpc(supabase, {
         p_name: cust.name.trim(), p_phone: normalizePhone(cust.phone), p_address: cust.address.trim(),
@@ -321,7 +338,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   }
 
   const reorder = (past) => {
-    setCart(past.items.map((i) => ({ ...i, qty: i.qty })))
+    setCart(past.items.map(fixWeightItem))
     if (past.customer) setCustomer({ ...past.customer })
     { setBuyNow(null); setCartOpen(true) }; setShowPast(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -593,7 +610,7 @@ return (
           {orderResult.orderNo && <p style={{ marginTop: 12 }}><b>অর্ডার #{orderResult.orderNo}</b></p>}
           {orderResult.error && <div className="msg err" style={{ marginTop: 12 }}>{orderResult.error}</div>}
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {orderResult.items.map((i, idx) => <div key={idx} className="cart-item"><div className="ci"><h4>{i.name}</h4><small>{toBnDigits(i.qty)} × {i.unit}</small></div></div>)}
+            {orderResult.items.map((i, idx) => <div key={idx} className="cart-item"><div className="ci"><h4>{i.name}</h4><small>{qtyLabel(i)}</small></div></div>)}
           </div>
           <p className="note" style={{ marginTop: 12 }}>নাম: {orderResult.customer.name} · ফোন: {orderResult.customer.phone} · ঠিকানা: {orderResult.customer.address}</p>
           {orderResult.trackToken && <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={() => { const r = { orderNo: orderResult.orderNo, token: orderResult.trackToken }; setOrderResult(null); setCartOpen(false); setTrackRoute(r) }}>📍 অর্ডার ট্র্যাক করুন</button>}
