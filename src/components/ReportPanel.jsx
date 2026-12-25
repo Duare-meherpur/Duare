@@ -660,6 +660,36 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     setToast('কেনা দাম সেভ হয়েছে: ' + p.name); setTimeout(() => setToast(''), 4000)
   }
 
+  const saveAllCosts = async () => {
+    const rows = []
+    for (const [id, v] of Object.entries(costDraft)) {
+      if (v === undefined || v === '') continue
+      const value = Number(String(v).replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)))
+      const p = products.find((x) => String(x.id) === id)
+      if (!Number.isFinite(value) || value <= 0) {
+        alert((p?.name || 'পণ্য') + ': কেনা দাম ঠিক সংখ্যায় লিখুন।')
+        return
+      }
+      if (costs[id] !== undefined && Number(costs[id]) === value) continue
+      rows.push({ product_id: id, cost_price: value })
+    }
+    if (!rows.length) { alert('আগে কেনা দাম লিখুন।'); return }
+    const { data: userData } = await supabase.auth.getUser()
+    const now = new Date().toISOString()
+    const { error: e } = await supabase.from('product_costs').upsert(
+      rows.map((r) => ({ ...r, updated_by: userData?.user?.id, updated_at: now }))
+    )
+    if (e) { alert('সেভ হয়নি: ' + e.message); return }
+    setCosts((c) => {
+      const next = { ...c }
+      rows.forEach((r) => { next[r.product_id] = r.cost_price })
+      if (reportCache) reportCache = { ...reportCache, costs: next }
+      return next
+    })
+    setCostDraft({})
+    setToast(bn(rows.length) + 'টা পণ্যের কেনা দাম সেভ হয়েছে ✅'); setTimeout(() => setToast(''), 4000)
+  }
+
   const mfaEnroll = async () => {
     setMfa((m) => ({ ...m, msg: 'কোড তৈরি হচ্ছে…' }))
     try {
@@ -1083,10 +1113,19 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
 
           <h3>পণ্যের কেনা দাম বসান</h3>
           <p style={S.small}>এটা কাস্টমার দেখতে পাবে না। বসালে পরের অর্ডারে লাভ নিজে নিজে হিসাব হবে। পুরনো অর্ডারের দাম বদলাবে না।</p>
+          <p style={S.small}><b>একক মিলিয়ে লিখুন:</b> ১ কেজি লেখা থাকলে ১ কেজির কেনা দাম, ৫ লিটার লেখা থাকলে পুরো ৫ লিটার বোতলের কেনা দাম।</p>
+          <p style={S.small}>কেনা দাম বাকি আছে <b>{bn(products.filter((p) => p.active !== false && costs[String(p.id)] === undefined).length)}টা</b> · বসানো হয়েছে <b>{bn(products.filter((p) => p.active !== false && costs[String(p.id)] !== undefined).length)}টা</b></p>
           <input style={S.input} placeholder="পণ্য খুঁজুন" value={costSearch} onChange={(e) => setCostSearch(e.target.value)} />
+          <button style={{ ...S.btn, width: '100%', marginTop: 10, padding: '12px 14px' }} onClick={saveAllCosts}>লেখা সব কেনা দাম একসঙ্গে সেভ করুন</button>
           {products
+            .filter((p) => p.active !== false)
             .filter((p) => !costSearch || (p.name || '').toLowerCase().includes(costSearch.toLowerCase()))
-            .slice(0, 30)
+            .sort((a, b) => {
+              const am = costs[String(a.id)] === undefined ? 0 : 1
+              const bm = costs[String(b.id)] === undefined ? 0 : 1
+              return am - bm || String(a.name || '').localeCompare(String(b.name || ''), 'bn')
+            })
+            .slice(0, 100)
             .map((p) => (
               <div key={String(p.id)} style={{ ...S.row, marginTop: 8 }}>
                 <div style={{ flex: 1, minWidth: 140 }}>
@@ -1094,7 +1133,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                   <div style={S.small}>{p.unit} · বিক্রির দাম {money(p.price)} · কেনা দাম {costs[String(p.id)] !== undefined ? money(costs[String(p.id)]) : 'বসানো হয়নি'}</div>
                 </div>
                 <input style={{ ...S.input, width: 120 }} inputMode="decimal" placeholder="কেনা দাম"
-                  value={costDraft[String(p.id)] ?? ''}
+                  value={costDraft[String(p.id)] ?? costs[String(p.id)] ?? ''}
                   onChange={(e) => setCostDraft((d) => ({ ...d, [String(p.id)]: e.target.value }))} />
                 <button style={S.btn} onClick={() => saveCost(p)}>সেভ</button>
               </div>
