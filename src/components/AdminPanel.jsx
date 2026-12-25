@@ -11,6 +11,7 @@ import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCateg
 import AdminOrderControls from './AdminOrderControls.jsx'
 
 import ReportPanel from './ReportPanel.jsx'
+import CashflowPanel from './cashflow/CashflowPanel.jsx'
 
 const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
 const STATUS_KEYS = Object.keys(STATUS)
@@ -122,7 +123,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       const curIndex = window.history.state && window.history.state.duareAdminIndex
       if (typeof curIndex === 'number' && e.state && typeof e.state.duareAdminIndex === 'number' && curIndex !== e.state.duareAdminIndex) return
       const route = e.state && e.state.duareAdmin
-      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow'].includes(route.tab)) return
+      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow'].includes(route.tab)) return
       const next = { tab: route.tab, reportPage: ['orders', 'customers', 'hisab', 'security'].includes(route.reportPage) ? route.reportPage : 'orders' }
       if (typeof e.state.duareAdminIndex === 'number') {
         navIndexRef.current = e.state.duareAdminIndex
@@ -606,7 +607,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => goTo('products')}>পণ্য</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => goTo('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => goTo('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password', 'design', 'follow'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
+      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
     {loadError && <div className="msg err">ডাটা লোডে সমস্যা: {loadError} <button type="button" className="btn btn-ghost" onClick={loadAll}>আবার চেষ্টা</button></div>}
@@ -646,6 +647,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           </button>
           <button type="button" className="da-more-tile" onClick={() => openReport('hisab')}>
             <span className="da-more-tile-icon">📊</span><span className="da-more-tile-copy"><strong>বিক্রি ও লাভ</strong><small>দিন/মাস ও পণ্যের হিসাব</small></span><span className="da-more-arrow">›</span>
+          </button>
+          <button type="button" className="da-more-tile" onClick={() => goTo('cashflow')}>
+            <span className="da-more-tile-icon">🧮</span><span className="da-more-tile-copy"><strong>হিসাব খাতা</strong><small>দোকান, কেনা ও বাকি</small></span><span className="da-more-arrow">›</span>
           </button>
           <button type="button" className="da-more-tile" onClick={() => goTo('follow')}>
             <span className="da-more-tile-icon">📞</span><span className="da-more-tile-copy"><strong>আজকের খোঁজ নেওয়া</strong><small data-da-follow-count>Delivered order-এর খোঁজ নিন</small></span><span className="da-more-arrow">›</span>
@@ -691,6 +695,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'report' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><ReportPanel initialTab={reportStart.tab} initialSection={reportStart.section} onPageChange={(page) => goTo('report', page)} /></>}
+
+    {tab === 'cashflow' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><CashflowPanel products={products} orders={orders} /></>}
 
     {tab === 'follow' && <>
       <button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button>
