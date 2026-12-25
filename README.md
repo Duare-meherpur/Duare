@@ -34,6 +34,10 @@ node scripts/migrate.mjs --html ./old-index.html
 - স্ক্রিপ্ট idempotent (upsert) — আবার চালালে ডুপ্লিকেট হবে না।
 - `old-index.html` ফাইলটা রিপোতে কমিট করবেন না (এতে পুরনো key/ছবি আছে)।
 
+## Admin রিপোর্টের কেনা দামের টেবিল (একবার)
+
+রিপোর্টে লাভের হিসাব ও পূর্ণ ব্যাকআপ চালাতে `supabase-order-tracking.sql`-এর পরে Supabase SQL Editor-এ `supabase-product-costs.sql` একবার Run করুন। এতে `product_costs` টেবিল তৈরি হবে এবং শুধু `duare_admins`-এ থাকা অ্যাডমিন এই টেবিল পড়তে/লিখতে পারবে।
+
 ## ৩. লোকালে চালিয়ে পরীক্ষা
 
 ```bash
@@ -102,3 +106,11 @@ scripts/
 - `site_data` / `orders` টেবিলে হাত দেওয়া হয়নি — পুরনো ডেটা অক্ষত।
 - অ্যাডমিন খুলতে: লোগোতে ১০ বার ট্যাপ, বা URL-এর শেষে `#/admin`। সাইটে স্পষ্ট “Admin” বাটন নেই।
 - দাম: `showPrice` চালু + পণ্যে দাম থাকলেই দাম/আনুমানিক মোট দেখায়। দাম না থাকলে “মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে।”
+
+## ৫. পণ্য এডিট ও Admin UI compatibility
+
+- Admin-এর পণ্য তালিকা থেকে **এডিট** চাপলে নির্দিষ্ট পণ্যের form খুলবে; এডিট বন্ধ করলে নতুন পণ্য যোগের form আগের অবস্থায় ফিরবে।
+- `search_keywords`, `sell_mode`, `price_mode`, `sack_kg`, `sack_price` কলাম পুরোনো Supabase database-এ না থাকলেও সাধারণ পণ্য edit/save চলবে; ওই optional তথ্যও সংরক্ষণ করতে Supabase SQL Editor-এ `supabase-product-admin-compat.sql` একবার Run করুন। Script-টি `ADD COLUMN IF NOT EXISTS` ব্যবহার করে, তাই পুনরায় চালালেও কলাম duplicate হবে না।
+- পণ্য save হওয়ার পরে পুরোনো ছবি Storage থেকে মুছতে না পারলেও save-কে ব্যর্থ দেখাবে না; সতর্কবার্তা দেখাবে।
+- Admin-এর “আরও” ট্যাব থেকে অর্ডার/Export, কাস্টমার, বিক্রি-লাভ, 2-step/backup, পেজ ডিজাইন, পাসওয়ার্ড ও logout আলাদা বিভাগে পাওয়া যায়।
+- হোম সেকশনের পণ্য reorder-এ sort order অদলবদলের সময় অস্থায়ী মান ব্যবহার হয়; এতে একই sort value-এর collision এড়ানো হয়।
