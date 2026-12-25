@@ -307,6 +307,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   }
 
   function productForm() {
+    /* The React product editor has a stable class. Prefer it to a broad
+       file-input scan so a category/image picker can never select the
+       wrong card and block product editing. */
+    var editor = all('.da-product-editor').filter(function (el) { return !isOwn(el); })[0];
+    if (editor && (activeTab === "products" || sheetOpen)) return editor;
     /* Category icon inputs (data-cat-icon) are handled by AdminPanel
        itself. They must not make the category card look like the
        product form, or that card would be hidden as a closed sheet. */
@@ -1309,7 +1314,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var cat = categoryFromValues(values, categories);
     var candidates = (products || []).filter(function (p) {
       return normalizeText(p.name) === normalizeText(values.name) &&
-        (!cat || daProductInCategory($1, $2));
+        (!cat || daProductInCategory(p, cat));
     });
     if (!candidates.length) return null;
     candidates.sort(function (a, b) {
@@ -1348,7 +1353,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var values = readProductForm(form);
     var mode = isEditMode(form) ? "edit" : "new";
     var cat = categoryFromValues(values);
-    var catName = cat ? daCatName($1) : values.categoryText;
+    var catName = cat ? daCatName(cat) : values.categoryText;
     var note = "";
     if (mode === "edit") {
       if (!formPositionProductId && panelData) {
@@ -1357,11 +1362,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
       var current = formPositionProductId && panelData
         ? productById(formPositionProductId, panelData.products) : null;
-      if (current && cat && !daProductInCategory($1, $2)) {
+      if (current && cat && !daProductInCategory(current, cat)) {
         note = "ক্যাটাগরি বদলেছো। না বাছলে " + catName +
           " ক্যাটাগরির একদম নিচে যাবে।";
       } else if (current && panelData) {
-        var list = panelProductsInCategory($1.category);
+        var list = panelProductsInCategory(current.category_id || current.category);
         var index = -1;
         list.forEach(function (item, i) {
           if (String(item.id) === String(current.id)) index = i;
@@ -1370,7 +1375,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         panelData.categories.forEach(function (c) {
           if (String(c.id) === String(current.category_id)) currentCat = c;
         });
-        note = "এখন " + (currentCat ? daCatName($1) : catName) + " ক্যাটাগরিতে " +
+        note = "এখন " + (currentCat ? daCatName(currentCat) : catName) + " ক্যাটাগরিতে " +
           bnDigits(index + 1) + " নম্বরে আছে। বদলাতে চাইলে বাছুন, " +
           "না বাছলে আগের জায়গায় থাকবে।";
       } else {
@@ -1434,7 +1439,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var categoryChanged = false;
     if (mode === "edit" && productId && panelData && cat) {
       var before = productById(productId, panelData.products);
-      if (before && !daProductInCategory($1, $2)) categoryChanged = true;
+      if (before && !daProductInCategory(before, cat)) categoryChanged = true;
     }
     var choice = formPositionChoice || (categoryChanged ? "bottom" : "");
     if (!choice) return;
@@ -1443,7 +1448,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       choice: choice,
       values: values,
       categoryId: cat ? String(cat.id) : "",
-      categoryName: cat ? daCatName($1) : values.categoryText,
+      categoryName: cat ? daCatName(cat) : values.categoryText,
       productId: productId,
       beforeIds: panelData
         ? panelData.products.map(function (p) { return String(p.id); }) : []
@@ -1474,7 +1479,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       : categoryFromValues(pending.values, categories);
     var candidates = (products || []).filter(function (p) {
       return normalizeText(p.name) === normalizeText(pending.values.name) &&
-        (!cat || daProductInCategory($1, $2));
+        (!cat || daProductInCategory(p, cat));
     });
     if (pending.mode === "new" && pending.beforeIds.length) {
       var fresh = candidates.filter(function (p) {
@@ -1543,7 +1548,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
         return false;
       }
       var ordered = reorderCategoryList(
-        panelProductsInCategory($1.category), target, pending.choice);
+        panelProductsInCategory(target.category_id || target.category), target, pending.choice);
       var chain = Promise.resolve();
       ordered.forEach(function (item, i) {
         var newSort = (i + 1) * 10;
@@ -1559,7 +1564,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       return chain.then(function () {
         formPositionApplying = false;
         if (pendingFormPosition === pending) pendingFormPosition = null;
-        selectedCategoryId = String(target.category_id);
+        var savedCategory = categoryFromValues({ category: target.category || target.category_id }, panelData.categories);
+        selectedCategoryId = String(target.category_id || (savedCategory && savedCategory.id) || target.category || "");
         selectedProductId = String(target.id);
         panelCatSignature = "";
         panelProductSignature = "";
@@ -1570,10 +1576,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
           }));
         } catch (e) {}
         renderPositionPanel();
-        var catName = pending.categoryName;
-        panelData.categories.forEach(function (c) {
-          if (String(c.id) === String(target.category_id)) catName = c.name;
-        });
+        var catName = savedCategory ? daCatName(savedCategory) : pending.categoryName;
         showToast("সেভ হয়েছে। " + (catName ? catName + " ক্যাটাগরিতে " : "") +
           positionLabel(pending.choice) + " রাখা হয়েছে।");
         setTimeout(function () {
