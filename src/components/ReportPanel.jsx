@@ -249,7 +249,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       let cfAccounts = []
       let cfPayments = []
       let cfError = null
-      for (const table of ['cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses']) {
+      for (const table of ['cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses', 'cf_rider_day_closes']) {
         const rows = []
         for (let from = 0; ; from += 1000) {
           const { data, error: tableError } = await supabase.from(table).select('*').range(from, from + 999)
@@ -616,7 +616,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     setBackupLoading(true)
     try {
       const allOrders = await fetchOlder(true)
-      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses']
+      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses', 'cf_rider_day_closes']
       const tables = {}
       for (const table of tableNames) {
         let rows = []
