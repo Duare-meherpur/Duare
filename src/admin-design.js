@@ -2069,15 +2069,17 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-step{font-size:11px;border-radius:999px;padding:4px 8px;background:#f1f5f9;color:#64748b}',
     '.da-v30-step.done{background:#e8eff6;color:#102a4a}.da-v30-step.now{background:#102A4A;color:#fff;font-weight:700}',
     '.da-v30-note{background:#e8eff6;border:1px solid #c9d8e8;border-radius:10px;padding:8px;margin:8px 0;font-size:13px;line-height:1.5}',
-    '.da-v30-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
-    '.da-v30-btns button{flex:1 1 135px}',
-    '.da-v30-btns a{flex:1 1 135px;display:flex}.da-v30-btns a button{width:100%}',
-    '#da-v30-timer button,#da-v30-follow button,.da-v30-alert button{min-height:44px;border:0;border-radius:12px;padding:10px 14px;background:#eef2f7;color:#102A4A;font-weight:700;font-size:14px;cursor:pointer}',
-    '#da-v30-timer button.primary,#da-v30-follow button.primary,.da-v30-alert button.primary{background:#3d6184;color:#fff}',
-    '#da-v30-timer button.navy,#da-v30-follow button.navy{background:#102A4A;color:#fff}',
+    '.da-v30-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}',
+    '.da-v30-btns>a{display:flex;min-width:0;text-decoration:none}.da-v30-btns>a>button{width:100%}',
+    '.da-v30-btns>button:only-child,.da-v30-btns>a:only-child{grid-column:1/-1}',
+    '#da-v30-follow .da-v30-follow-btns{grid-template-columns:repeat(3,minmax(0,1fr))}',
+    '#da-v30-follow .da-v30-follow-btns .da-v30-tick{grid-column:1/-1}',
+    'body.duare-admin-page #da-v30-timer button,body.duare-admin-page #da-v30-follow button,.da-v30-alert button{margin:0!important;min-height:42px!important;border:1px solid #d7e1ec!important;border-radius:12px!important;padding:8px 10px!important;background:#eef2f7!important;color:#102A4A!important;font-weight:700!important;font-size:14px!important;line-height:1.3!important;box-shadow:none!important;cursor:pointer}',
+    'body.duare-admin-page #da-v30-timer button.primary,body.duare-admin-page #da-v30-follow button.primary,.da-v30-alert button.primary{background:#16365e!important;border-color:#16365e!important;color:#fff!important}',
+    'body.duare-admin-page #da-v30-timer button.navy,body.duare-admin-page #da-v30-follow button.navy{background:#102A4A!important;border-color:#102A4A!important;color:#fff!important}',
     '#da-v30-timer button.danger{background:#e8eff6;color:#16365e}',
     '.da-v30-input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:11px;font-size:15px;margin:6px 0;background:#fff;color:#102A4A}',
-    '.da-v30-follow-row{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:10px 0}',
+    '.da-v30-follow-row{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:8px 0}',
     '.da-v30-follow-row.done{opacity:.72;background:#e8eff6}',
     '.da-v30-small{font-size:13px;color:#5b6b7f;line-height:1.55}',
     '#da-v30-alerts{position:fixed;top:78px;left:10px;right:10px;z-index:99999;font-family:system-ui,sans-serif;pointer-events:none}',
@@ -2287,11 +2289,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     html += '<div class="da-v30-small">Delivery শেষ: ' + (done ? esc(fmtDateTime(done)) : '<b>সময় save নেই</b>') + '</div>';
     if (o.admin_note) html += '<div class="da-v30-note"><b>আমার note:</b> ' + esc(o.admin_note) + '</div>';
     if (o.note) html += '<div class="da-v30-note"><b>গ্রাহকের note:</b> ' + esc(o.note) + '</div>';
-    html += '<div class="da-v30-btns">' +
+    html += '<div class="da-v30-btns da-v30-follow-btns">' +
       '<a href="https://wa.me/' + intl + '?text=' + msg + '" target="_blank" rel="noopener"><button type="button" class="primary">WhatsApp</button></a>' +
       '<a href="sms:+' + intl + '?&body=' + msg + '"><button type="button">SMS</button></a>' +
       '<a href="tel:+' + intl + '"><button type="button">Call</button></a>' +
-      '<button type="button" class="' + (ticked ? '' : 'navy') + '" data-v30-action="toggle-tick" data-id="' + o.id + '">' + (ticked ? '✓ খোঁজ নেওয়া হয়েছে, ফেরত নাও' : 'খোঁজ নেওয়া হয়েছে ✓') + '</button></div>';
+      '<button type="button" class="da-v30-tick' + (ticked ? '' : ' navy') + '" data-v30-action="toggle-tick" data-id="' + o.id + '">' + (ticked ? '✓ খোঁজ নেওয়া হয়েছে, ফেরত নাও' : 'খোঁজ নেওয়া হয়েছে ✓') + '</button></div>';
     html += '</div>';
     return html;
   }
