@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits } from '../lib/format.js'
+import OrderAccount from './cashflow/OrderAccount.jsx'
 
 // DUARE আলাদা পেজ: রিপোর্ট / কাস্টমার / বিক্রি ও লাভ / 2-step ও ব্যাকআপ
 // ডাটা আসে RLS-এর ভেতর দিয়ে, শুধু অ্যাডমিনই সব অর্ডার পায়।
@@ -99,6 +100,8 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [orders, setOrders] = useState([])
   const [products, setProducts] = useState([])
   const [costs, setCosts] = useState({})
+  const [orderAccounts, setOrderAccounts] = useState([])
+  const [orderPayments, setOrderPayments] = useState([])
   const [loading, setLoading] = useState(true)
   const [backupLoading, setBackupLoading] = useState(false)
   const [error, setError] = useState('')
@@ -124,6 +127,8 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [custSearch, setCustSearch] = useState('')
   const [statusF, setStatusF] = useState('')
   const [paymentF, setPaymentF] = useState('')
+  const [accountF, setAccountF] = useState('')
+  const [openAccountUuid, setOpenAccountUuid] = useState(null)
   const [areaF, setAreaF] = useState('')
   const [monthF, setMonthF] = useState('')
   const [applyRange, setApplyRange] = useState(false)
@@ -147,6 +152,53 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
 
   const range = useMemo(() => rangeOf(preset, customFrom, customTo), [preset, customFrom, customTo])
 
+  const accountByOrder = useMemo(() => {
+    const map = {}
+    orderAccounts.forEach((a) => { map[String(a.order_id)] = a })
+    return map
+  }, [orderAccounts])
+  const paidByOrder = useMemo(() => {
+    const map = {}
+    orderPayments.forEach((p) => {
+      if (p.cancelled_at) return
+      const key = String(p.order_id)
+      map[key] = (map[key] || 0) + (p.kind === 'refund' ? -Number(p.amount || 0) : Number(p.amount || 0))
+    })
+    return map
+  }, [orderPayments])
+  const accountOf = (o) => accountByOrder[String(o.id)] || null
+  const isTestOrder = (o) => !!accountOf(o)?.is_test
+  const paidOf = (o) => Math.round((paidByOrder[String(o.id)] || 0) * 100) / 100
+  const isTrackedOrder = (o) => {
+    const account = accountOf(o)
+    return !account || account.payment_tracking !== false || paidOf(o) !== 0
+  }
+  const dueOf = (o) => {
+    const total = num(o.total_amount)
+    return total === null ? null : Math.round((total - paidOf(o)) * 100) / 100
+  }
+  const displayItems = (o) => {
+    const states = Array.isArray(accountOf(o)?.item_states) ? accountOf(o).item_states : []
+    return itemsOf(o).map((item, index) => {
+      const state = states[index] || {}
+      const available = item.available !== undefined ? item.available !== false : state.available !== false
+      return {
+        ...item,
+        available,
+        original_unit_price: item.original_unit_price ?? state.original_unit_price ?? null,
+        original_cost_price: item.original_cost_price ?? state.original_cost_price ?? null,
+      }
+    })
+  }
+  const refreshOrderAccountData = async (orderId) => {
+    const [a, p] = await Promise.all([
+      supabase.from('cf_order_accounts').select('*').eq('order_id', orderId).maybeSingle(),
+      supabase.from('cf_order_payments').select('*').eq('order_id', orderId),
+    ])
+    if (!a.error && a.data) setOrderAccounts((prev) => [a.data, ...prev.filter((x) => String(x.order_id) !== String(orderId))])
+    if (!p.error) setOrderPayments((prev) => [...(p.data || []), ...prev.filter((x) => String(x.order_id) !== String(orderId))])
+  }
+
   const beep = () => {
     try {
       audioRef.current = audioRef.current || new (window.AudioContext || window.webkitAudioContext)()
@@ -164,6 +216,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     if (reportCache && !force && Date.now() - (reportCache.at || 0) < 120000) {
       setOrders(reportCache.orders); ordersRef.current = reportCache.orders
       setProducts(reportCache.products); setCosts(reportCache.costs)
+      setOrderAccounts(reportCache.orderAccounts || []); setOrderPayments(reportCache.orderPayments || [])
       setOlderLoaded(reportCache.olderLoaded)
       knownIds.current = new Set(reportCache.orders.map((o) => o.public_uuid))
       setLoading(false)
@@ -193,8 +246,28 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       const map = {}
       ;(cs || []).forEach((c) => { map[String(c.product_id)] = c.cost_price })
       setCosts(map)
-      setDataWarning(costError ? 'পণ্যের কেনা দামের টেবিল থেকে ডাটা আনা যায়নি: ' + costError.message + '। বিক্রির রিপোর্ট চলবে, তবে লাভের হিসাব অসম্পূর্ণ হতে পারে।' : '')
-      reportCache = { orders: merged, products: prods || [], costs: map, olderLoaded: wasOlder, cutoff, at: Date.now() }
+      let cfAccounts = []
+      let cfPayments = []
+      let cfError = null
+      for (const table of ['cf_order_accounts', 'cf_order_payments']) {
+        const rows = []
+        for (let from = 0; ; from += 1000) {
+          const { data, error: tableError } = await supabase.from(table).select('*').range(from, from + 999)
+          if (tableError) { cfError = tableError; break }
+          rows.push(...(data || []))
+          if (!data || data.length < 1000) break
+        }
+        if (table === 'cf_order_accounts') cfAccounts = rows
+        else cfPayments = rows
+        if (cfError) break
+      }
+      setOrderAccounts(cfAccounts)
+      setOrderPayments(cfPayments)
+      const warnings = []
+      if (costError) warnings.push('পণ্যের কেনা দামের টেবিল থেকে ডাটা আনা যায়নি: ' + costError.message + '। বিক্রির রিপোর্ট চলবে, তবে লাভের হিসাব অসম্পূর্ণ হতে পারে।')
+      if (cfError) warnings.push('অর্ডারের হিসাব আনা যায়নি। ধাপ ২-এর SQL চালানো হয়েছে কি না দেখুন। (' + cfError.message + ')')
+      setDataWarning(warnings.join(' '))
+      reportCache = { orders: merged, products: prods || [], costs: map, orderAccounts: cfAccounts, orderPayments: cfPayments, olderLoaded: wasOlder, cutoff, at: Date.now() }
       if (merged.length === 0) {
         setError('কোনো অর্ডার দেখা যাচ্ছে না। SQL-এ অ্যাডমিন ইমেইল ঠিক বসেছে কিনা, আর 2-step চালু থাকলে কোড দিয়ে ঢুকেছেন কিনা দেখুন।')
       }
@@ -259,7 +332,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           if (reportCache) reportCache = { ...reportCache, orders: next, at: Date.now() }
           return next
         })
-        if (payload.eventType === 'INSERT' && !knownIds.current.has(row.public_uuid)) {
+        if (payload.eventType === 'INSERT' && !knownIds.current.has(row.public_uuid) && !String(row.admin_note || '').includes('হাতে যোগ')) {
           knownIds.current.add(row.public_uuid)
           setToast('নতুন অর্ডার এসেছে: ' + labelOf(row))
           if (soundRef.current) beep()
@@ -270,12 +343,12 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   }, [])
 
   const summary = useMemo(() => {
-    const inR = orders.filter((o) => inRange(o, range))
+    const inR = orders.filter((o) => !isTestOrder(o) && inRange(o, range))
     const live = inR.filter((o) => o.status !== 'cancelled')
     const sales = live.reduce((s, o) => s + (num(o.total_amount) || 0), 0)
     const priced = live.filter((o) => num(o.total_amount) !== null).length
     const firstByPhone = {}
-    ;[...orders].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).forEach((o) => {
+    ;[...orders].filter((o) => !isTestOrder(o)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).forEach((o) => {
       const ph = o.phone_norm || normalizePhone(o.phone)
       if (ph && !firstByPhone[ph]) firstByPhone[ph] = dateKey(o.created_at)
     })
@@ -284,13 +357,24 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       const f = firstByPhone[ph]
       return f && (!range.from || (f >= range.from && f <= range.to))
     }).length
+    let customerDue = 0
+    let dueOrders = 0
+    let legacyOrders = 0
+    orders.forEach((o) => {
+      if (isTestOrder(o)) return
+      if (!isTrackedOrder(o)) legacyOrders += 1
+      if (o.status === 'cancelled' || !isTrackedOrder(o)) return
+      const due = dueOf(o)
+      if (due !== null && due > 0) { customerDue += due; dueOrders += 1 }
+    })
     return {
       orders: inR.length, uniq: uniq.size, newCust, sales,
       aov: priced ? sales / priced : null,
       cancelled: inR.filter((o) => o.status === 'cancelled').length,
       pricePending: live.filter((o) => num(o.total_amount) === null).length,
+      customerDue, dueOrders, legacyOrders,
     }
-  }, [orders, range])
+  }, [orders, range, accountByOrder, paidByOrder])
 
   const areas = useMemo(() => [...new Set(orders.map((o) => (o.area || '').trim()).filter(Boolean))].sort(), [orders])
 
@@ -298,6 +382,11 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     const q = search.trim().toLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d))
     const qDigits = q.replace(/[^0-9]/g, '')
     return orders.filter((o) => {
+      if (accountF === 'test' && !isTestOrder(o)) return false
+      if (accountF !== 'test' && isTestOrder(o)) return false
+      if (accountF === 'due' && !(isTrackedOrder(o) && o.status !== 'cancelled' && dueOf(o) > 0)) return false
+      if (accountF === 'legacy' && isTrackedOrder(o)) return false
+      if (accountF === 'manual' && !['phone', 'whatsapp', 'other'].includes(accountOf(o)?.source)) return false
       if (applyRange && !inRange(o, range)) return false
       if (statusF && o.status !== statusF) return false
       if (areaF === '__none' && (o.area || '').trim()) return false
@@ -312,11 +401,11 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       }
       return true
     })
-  }, [orders, search, statusF, paymentF, areaF, monthF, applyRange, range])
+  }, [orders, search, statusF, paymentF, accountF, areaF, monthF, applyRange, range, accountByOrder, paidByOrder])
 
   const customers = useMemo(() => {
     const map = new Map()
-    ;[...orders].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).forEach((o) => {
+    ;[...orders].filter((o) => !isTestOrder(o)).sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).forEach((o) => {
       const ph = o.phone_norm || normalizePhone(o.phone) || 'অজানা'
       if (!map.has(ph)) map.set(ph, { phone: ph, name: o.name, address: o.address, list: [] })
       map.get(ph).list.push(o)
@@ -327,16 +416,21 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         ...c,
         total: c.list.length,
         spent: c.list.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (num(o.total_amount) || 0), 0),
+        due: c.list.reduce((s, o) => {
+          if (o.status === 'cancelled' || !isTrackedOrder(o)) return s
+          const due = dueOf(o)
+          return s + (due !== null && due > 0 ? due : 0)
+        }, 0),
         first: dates[0], last: dates[dates.length - 1],
       }
     }).sort((a, b) => new Date(b.last) - new Date(a.last))
-  }, [orders])
+  }, [orders, accountByOrder, paidByOrder])
 
   const hisab = useMemo(() => {
-    const inR = orders.filter((o) => inRange(o, range) && o.status !== 'cancelled')
+    const inR = orders.filter((o) => !isTestOrder(o) && inRange(o, range) && o.status !== 'cancelled')
     const byProduct = new Map()
     let itemCount = 0; let costKnown = 0
-    inR.forEach((o) => itemsOf(o).forEach((i) => {
+    inR.forEach((o) => displayItems(o).filter((i) => i.available !== false).forEach((i) => {
       itemCount += 1
       const price = num(i.unit_price ?? i.price); const cost = num(i.cost_price)
       if (price !== null && cost !== null) costKnown += 1
@@ -370,15 +464,18 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       hours: byHour.map((n, h) => ({ h, n })).sort((a, b) => b.n - a.n).slice(0, 6),
       topCust: [...custMap.values()].sort((a, b) => b.spent - a.spent).slice(0, 10),
       profit: inR.reduce((s, o) => s + (num(o.profit_amount) || 0), 0),
+      vehicleFare: inR.reduce((s, o) => s + (num(accountOf(o)?.vehicle_fare) || 0), 0),
+      vehicleFareOwner: inR.reduce((s, o) => s + (accountOf(o)?.fare_paid_by === 'owner' ? (num(accountOf(o)?.vehicle_fare) || 0) : 0), 0),
+      vehicleFareRider: inR.reduce((s, o) => s + (accountOf(o)?.fare_paid_by === 'rider' ? (num(accountOf(o)?.vehicle_fare) || 0) : 0), 0),
       profitOrders: inR.filter((o) => num(o.profit_amount) !== null).length,
       delivery: inR.reduce((s, o) => s + (num(o.delivery_charge) || 0), 0),
       discount: inR.reduce((s, o) => s + (num(o.discount) || 0), 0),
       itemCount, costKnown,
     }
-  }, [orders, range, products])
+  }, [orders, range, products, accountByOrder])
 
   const chart = useMemo(() => {
-    const live = orders.filter((o) => o.status !== 'cancelled')
+    const live = orders.filter((o) => !isTestOrder(o) && o.status !== 'cancelled')
     if (chartMode === 'daily') {
       const today = dateKey(new Date())
       return Array.from({ length: 30 }, (_, i) => {
@@ -395,7 +492,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       const list = live.filter((o) => dateKey(o.created_at).slice(0, 7) === k)
       return { label: bn(k.slice(5) + '/' + k.slice(2, 4)), sales: list.reduce((s, o) => s + (num(o.total_amount) || 0), 0), n: list.length }
     })
-  }, [orders, chartMode])
+  }, [orders, chartMode, accountByOrder])
 
   const openOrder = async (o) => {
     if (expanded === o.public_uuid) { setExpanded(null); return }
@@ -403,7 +500,11 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     setDrafts((d) => ({
       ...d,
       [o.public_uuid]: d[o.public_uuid] || {
-        items: itemsOf(o).map((i) => ({ ...i, unit_price: i.unit_price ?? i.price ?? '', cost_price: i.cost_price ?? '' })),
+        items: displayItems(o).map((i) => ({
+          ...i,
+          unit_price: i.available === false ? (i.original_unit_price ?? '') : (i.unit_price ?? i.price ?? ''),
+          cost_price: i.available === false ? (i.original_cost_price ?? '') : (i.cost_price ?? ''),
+        })),
         delivery_charge: o.delivery_charge ?? 0, discount: o.discount ?? 0,
         area: o.area || '', payment_method: o.payment_method || 'cod',
         payment_status: o.payment_status || 'unpaid', status: o.status || 'new',
@@ -427,10 +528,18 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         if (!Number.isFinite(qty) || qty <= 0) throw new Error(`${i.name || 'পণ্য'}-র পরিমাণ শূন্যের বেশি দিন।`)
         if (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) throw new Error(`${i.name || 'পণ্য'}-র বিক্রির দাম ঠিক নয়।`)
         if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0)) throw new Error(`${i.name || 'পণ্য'}-র কেনা দাম ঠিক নয়।`)
+        if (i.available === false) {
+          return {
+            product_id: i.product_id ?? i.id ?? null, name: i.name, brand: i.brand || '', unit: i.unit || '',
+            qty, available: false, unit_price: 0, price: 0, cost_price: 0, line_total: 0,
+            original_unit_price: unitPrice, original_cost_price: costPrice,
+          }
+        }
         return {
           product_id: i.product_id ?? i.id ?? null, name: i.name, brand: i.brand || '', unit: i.unit || '',
-          qty, unit_price: unitPrice, cost_price: costPrice,
+          qty, available: true, unit_price: unitPrice, price: unitPrice, cost_price: costPrice,
           line_total: unitPrice === null ? null : unitPrice * qty,
+          original_unit_price: null, original_cost_price: null,
         }
       })
       const deliveryCharge = Number(d.delivery_charge || 0)
@@ -438,15 +547,20 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || !Number.isFinite(discount) || discount < 0) {
         throw new Error('ডেলিভারি চার্জ ও ছাড় শূন্য বা তার বেশি সঠিক সংখ্যা হতে হবে।')
       }
-      const { data, error: e } = await supabase.from('shop_orders').update({
+      const patch = {
         items_snapshot: items, delivery_charge: deliveryCharge,
-        discount, area: d.area.trim() || null,
-        payment_method: d.payment_method, payment_status: d.payment_status, status: d.status,
-      }).eq('public_uuid', o.public_uuid).select().single()
+        discount, area: d.area.trim() || null, status: d.status,
+      }
+      if (!isTrackedOrder(o) && paidOf(o) === 0) {
+        patch.payment_method = d.payment_method
+        patch.payment_status = d.payment_status
+      }
+      const { data, error: e } = await supabase.from('shop_orders').update(patch)
+        .eq('public_uuid', o.public_uuid).select().single()
       if (e) throw e
       // কেনা দাম পণ্যের খাতাতেও রাখা, পরের অর্ডারে নিজে নিজে বসবে
       const { data: userData } = await supabase.auth.getUser()
-      const costRows = items.filter((i) => i.product_id && i.cost_price !== null)
+      const costRows = items.filter((i) => i.available !== false && i.product_id && i.cost_price !== null)
         .map((i) => ({ product_id: String(i.product_id), cost_price: i.cost_price, updated_by: userData?.user?.id, updated_at: new Date().toISOString() }))
       let costSaveWarning = ''
       if (costRows.length) {
@@ -469,11 +583,13 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const exportRows = () => filtered.map((o) => [
     labelOf(o), dateLabel(o.created_at), timeLabel(o.created_at), o.name || '',
     o.phone_norm || o.phone || '', o.address || '', o.area || '',
-    itemsOf(o).map((i) => `${i.name} x${i.qty}`).join('; '),
+    displayItems(o).map((i) => `${i.name} x${i.qty}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join('; '),
     o.total_amount ?? '', PAY_METHOD[o.payment_method] || o.payment_method || '',
     PAY_STATUS[o.payment_status] || '', STATUS[o.status] || o.status || '',
+    ({ app: 'অ্যাপ', phone: 'ফোন', whatsapp: 'WhatsApp', other: 'অন্য' })[accountOf(o)?.source] || '',
+    paidOf(o), isTrackedOrder(o) ? (dueOf(o) ?? '') : 'আগের হিসাব',
   ])
-  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'এলাকা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা']
+  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'এলাকা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি']
 
   const exportExcel = () => {
     const html = '<html><head><meta charset="utf-8"></head><body><table border="1"><tr>'
@@ -500,7 +616,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     setBackupLoading(true)
     try {
       const allOrders = await fetchOlder(true)
-      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs']
+      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments']
       const tables = {}
       for (const table of tableNames) {
         let rows = []
@@ -630,9 +746,13 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         <div style={S.card}><div style={S.small}>বিক্রি</div><div style={S.big}>{money(summary.sales)}</div></div>
         <div style={S.card}><div style={S.small}>গড় অর্ডার</div><div style={S.big}>{money(summary.aov)}</div></div>
         <div style={S.card}><div style={S.small}>বাতিল</div><div style={S.big}>{bn(summary.cancelled)}</div></div>
+        <div style={S.card}><div style={S.small}>customer বাকি (সব মিলিয়ে)</div><div style={S.big}>{money(summary.customerDue)}</div>
+          <div style={S.small}>{bn(summary.dueOrders)}টা অর্ডারে বাকি</div></div>
+        <div style={S.card}><div style={S.small}>আগের অর্ডার</div><div style={S.big}>{bn(summary.legacyOrders)}</div>
+          <div style={S.small}>বাকিতে ধরা হয়নি</div></div>
       </div>
       <p style={S.small}>
-        বিক্রি আর গড়ে বাতিল অর্ডার ধরা হয়নি।
+        বিক্রি আর গড়ে বাতিল ও test অর্ডার ধরা হয়নি।
         {summary.pricePending > 0 && <> {bn(summary.pricePending)}টা অর্ডারে দাম বসানো বাকি, সেগুলো বিক্রিতে আসেনি।</>}
       </p>
 
@@ -669,7 +789,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         <div style={{ ...S.row, marginTop: 10 }}>
           <button style={S.btnGhost} disabled={backupLoading} onClick={downloadBackup}>{backupLoading ? 'ব্যাকআপ তৈরি হচ্ছে…' : 'সম্পূর্ণ ব্যাকআপ ডাউনলোড'}</button>
         </div>
-        <p style={S.small}>ব্যাকআপে অর্ডার, কাস্টমারের নাম-ফোন, পণ্য, ক্যাটাগরি, হোম সেটিংস ও কেনা দামের তথ্য থাকে। ফাইলটি গোপন রাখুন, কাউকে পাঠাবেন না।</p>
+        <p style={S.small}>ব্যাকআপে অর্ডার, কাস্টমারের নাম-ফোন, পণ্য, ক্যাটাগরি, হোম সেটিংস, কেনা দাম ও হিসাব খাতার তথ্য থাকে। ফাইলটি গোপন রাখুন, কাউকে পাঠাবেন না।</p>
       </details>
       )}
 
@@ -702,6 +822,13 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
               {areas.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
             <input style={S.input} type="month" value={monthF} onChange={(e) => setMonthF(e.target.value)} />
+            <select style={S.input} value={accountF} onChange={(e) => setAccountF(e.target.value)}>
+              <option value="">সব হিসাব (test বাদে)</option>
+              <option value="due">বাকি আছে</option>
+              <option value="manual">ফোন/WhatsApp অর্ডার</option>
+              <option value="legacy">আগের অর্ডার</option>
+              <option value="test">শুধু test order</option>
+            </select>
           </div>
           <label style={{ ...S.row, marginTop: 10, minHeight: 44 }}>
             <input type="checkbox" checked={applyRange} onChange={(e) => setApplyRange(e.target.checked)} />
@@ -724,13 +851,34 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                   <div style={S.small}>{dateLabel(o.created_at)} · {timeLabel(o.created_at)}</div>
                   <div style={{ fontWeight: 700, marginTop: 6 }}>{o.name} · {bn(o.phone_norm || o.phone || '')}</div>
                   <div style={S.small}>{o.address}{o.area ? ' · ' + o.area : ''}</div>
-                  <div style={{ marginTop: 6 }}>{itemsOf(o).map((i) => `${i.name} ×${bn(i.qty)}`).join(', ')}</div>
+                  <div style={{ marginTop: 6 }}>{displayItems(o).map((i) => `${i.name} ×${bn(i.qty)}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join(', ')}</div>
                   <div style={{ ...S.row, marginTop: 8 }}>
                     <b>{money(o.total_amount)}</b>
                     <span style={S.badge('#eef2f7')}>{PAY_METHOD[o.payment_method] || o.payment_method}</span>
                     <span style={S.badge(o.payment_status === 'paid' ? '#d4edda' : '#f8d7da')}>{PAY_STATUS[o.payment_status] || o.payment_status}</span>
+                    {isTestOrder(o) && <span style={S.badge('#ede9fe')}>Test</span>}
+                    {accountOf(o)?.source && accountOf(o).source !== 'app' && <span style={S.badge('#e0f2fe')}>{({ phone: 'ফোন', whatsapp: 'WhatsApp', other: 'অন্য' })[accountOf(o).source]}</span>}
+                    {!isTrackedOrder(o)
+                      ? <span style={S.badge('#fef3c7')}>আগের হিসাব</span>
+                      : dueOf(o) > 0 && <span style={S.badge('#ffedd5')}>বাকি {money(dueOf(o))}</span>}
                   </div>
                 </div>
+                <button
+                  style={{ ...S.btnGhost, marginTop: 10 }}
+                  onClick={() => setOpenAccountUuid(openAccountUuid === o.public_uuid ? null : o.public_uuid)}
+                >
+                  {openAccountUuid === o.public_uuid ? '🧾 অর্ডারের হিসাব বন্ধ করুন' : '🧾 অর্ডারের হিসাব'}
+                </button>
+                {openAccountUuid === o.public_uuid && (
+                  <OrderAccount
+                    order={o}
+                    onChanged={(freshOrder) => {
+                      setOrders((prev) => prev.map((x) => x.public_uuid === freshOrder.public_uuid ? freshOrder : x))
+                      setDrafts((prev) => { const c = { ...prev }; delete c[o.public_uuid]; return c })
+                      refreshOrderAccountData(freshOrder.id)
+                    }}
+                  />
+                )}
 
                 {open && d && (
                   <div style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 8 }}>
@@ -744,18 +892,18 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                     <span style={S.label}>পণ্য, পরিমাণ, দাম, কেনা দাম</span>
                     {d.items.map((i, idx) => (
                       <div key={idx} style={{ background: '#ffffff', borderRadius: 12, padding: 10, marginBottom: 8 }}>
-                        <b>{i.name}</b> <span style={S.small}>{i.unit} · পরিমাণ {bn(i.qty)}</span>
+                        <b>{i.name}</b> <span style={S.small}>{i.unit} · পরিমাণ {bn(i.qty)}</span>{i.available === false && <span style={S.badge('#fdecec')}>পাওয়া যায়নি</span>}
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
-                          <label style={S.small}>একক দাম (টাকা)
-                            <input style={S.input} inputMode="decimal" value={i.unit_price}
+                          <label style={S.small}>{i.available === false ? 'আগের একক দাম' : 'একক দাম (টাকা)'}
+                            <input style={S.input} inputMode="decimal" value={i.unit_price} disabled={i.available === false}
                               onChange={(e) => setDrafts((prev) => {
                                 const c = { ...prev[o.public_uuid] }
                                 c.items = c.items.map((x, j) => j === idx ? { ...x, unit_price: e.target.value } : x)
                                 return { ...prev, [o.public_uuid]: c }
                               })} />
                           </label>
-                          <label style={S.small}>কেনা দাম (ঐচ্ছিক)
-                            <input style={S.input} inputMode="decimal" value={i.cost_price}
+                          <label style={S.small}>{i.available === false ? 'আগের কেনা দাম' : 'কেনা দাম (ঐচ্ছিক)'}
+                            <input style={S.input} inputMode="decimal" value={i.cost_price} disabled={i.available === false}
                               onChange={(e) => setDrafts((prev) => {
                                 const c = { ...prev[o.public_uuid] }
                                 c.items = c.items.map((x, j) => j === idx ? { ...x, cost_price: e.target.value } : x)
@@ -763,7 +911,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                               })} />
                           </label>
                         </div>
-                        <div style={S.small}>লাইনের মোট: {i.unit_price === '' ? 'দাম বাকি' : money(Number(i.unit_price) * Number(i.qty || 0))}</div>
+                        <div style={S.small}>{i.available === false ? 'মোট টাকায় ধরা হয়নি। বদলাতে অর্ডারের হিসাব খুলুন।' : 'লাইনের মোট: ' + (i.unit_price === '' ? 'দাম বাকি' : money(Number(i.unit_price) * Number(i.qty || 0)))}</div>
                       </div>
                     ))}
 
@@ -787,13 +935,13 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                         </select>
                       </label>
                       <label style={S.small}>পেমেন্টের ধরন
-                        <select style={S.input} value={d.payment_method}
+                        <select style={S.input} value={d.payment_method} disabled={isTrackedOrder(o) || paidOf(o) !== 0}
                           onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, payment_method: e.target.value } }))}>
                           {Object.entries(PAY_METHOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
                       </label>
                       <label style={S.small}>পরিশোধ
-                        <select style={S.input} value={d.payment_status}
+                        <select style={S.input} value={d.payment_status} disabled={isTrackedOrder(o) || paidOf(o) !== 0}
                           onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, payment_status: e.target.value } }))}>
                           {Object.entries(PAY_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
@@ -805,6 +953,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                       {num(o.profit_amount) !== null && <> · লাভ {money(o.profit_amount)}</>}
                       <br />মোটের হিসাব সার্ভারেই হয়, এখানে বদলালে সেভের পর নতুন মোট আসবে।
                     </p>
+                    {(isTrackedOrder(o) || paidOf(o) !== 0) && <p style={S.small}>পরিশোধের অবস্থা টাকার entry থেকে হিসাব হবে। বদলাতে উপরের “অর্ডারের হিসাব” খুলুন।</p>}
                     <button style={S.btn} disabled={saving === o.public_uuid} onClick={() => saveOrder(o)}>
                       {saving === o.public_uuid ? 'সেভ হচ্ছে…' : 'সেভ করুন'}
                     </button>
@@ -850,7 +999,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                   <b>{c.name}</b> · {bn(c.phone)}
                   <div style={S.small}>{c.address}</div>
                   <div style={{ marginTop: 6 }}>
-                    অর্ডার <b>{bn(c.total)}</b> · মোট কেনা <b>{money(c.spent)}</b>
+                    অর্ডার <b>{bn(c.total)}</b> · মোট কেনা <b>{money(c.spent)}</b>{c.due > 0 && <> · বাকি <b>{money(c.due)}</b></>}
                   </div>
                   <div style={S.small}>প্রথম {dateLabel(c.first)} · শেষ {dateLabel(c.last)}</div>
                 </div>
@@ -859,7 +1008,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                     {c.list.map((o) => (
                       <div key={o.public_uuid} style={{ marginBottom: 8 }}>
                         <b>{labelOf(o)}</b> · {dateLabel(o.created_at)} {timeLabel(o.created_at)} · {STATUS[o.status] || o.status} · {money(o.total_amount)}
-                        <div style={S.small}>{itemsOf(o).map((i) => `${i.name} ×${bn(i.qty)}`).join(', ')}</div>
+                        <div style={S.small}>{displayItems(o).map((i) => `${i.name} ×${bn(i.qty)}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join(', ')}</div>
                       </div>
                     ))}
                   </div>
@@ -894,6 +1043,9 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
               <div style={S.small}>{bn(hisab.profitOrders)}টা অর্ডারে হিসাব হয়েছে · {bn(hisab.costKnown)}/{bn(hisab.itemCount)} পণ্যে কেনা দাম আছে</div></div>
             <div style={S.card}><div style={S.small}>ডেলিভারি চার্জ পাওয়া</div><div style={S.big}>{money(hisab.delivery)}</div></div>
             <div style={S.card}><div style={S.small}>ছাড় দেওয়া</div><div style={S.big}>{money(hisab.discount)}</div></div>
+            <div style={S.card}><div style={S.small}>বাহন/রিকশা ভাড়া</div><div style={S.big}>{money(hisab.vehicleFare)}</div>
+              <div style={S.small}>আমি {money(hisab.vehicleFareOwner)} · Rider {money(hisab.vehicleFareRider)}</div></div>
+            <div style={S.card}><div style={S.small}>ভাড়া বাদে লাভ</div><div style={S.big}>{money(hisab.profit - hisab.vehicleFare)}</div></div>
           </div>
 
           <h3>বেশি বিক্রি হওয়া পণ্য</h3>
@@ -952,6 +1104,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     </div>
   )
 }
+
 
 
 
