@@ -36,6 +36,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [orders, setOrders] = useState([])
+  const [orderActionBusy, setOrderActionBusy] = useState({})
   const [loadingData, setLoadingData] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
@@ -104,7 +105,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   useEffect(() => {
     if (!session) return
     const ch = supabase.channel('shop_orders_admin').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shop_orders' }, (payload) => {
-      setOrders((prev) => [payload.new, ...prev])
+      setOrders((prev) => [payload.new, ...prev.filter((x) => x.id !== payload.new.id)])
       if (soundOn) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); const title = '🔔 নতুন DUARE অর্ডার #' + (payload.new.order_no || ''); const body = (payload.new.name || '') + ' · ' + (payload.new.phone || ''); if ('Notification' in window && Notification.permission === 'granted') { if (navigator.serviceWorker && navigator.serviceWorker.ready) { navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: 'duare-order-' + payload.new.id })).catch(() => { try { new Notification(title, { body }) } catch {} }) } else { try { new Notification(title, { body }) } catch {} } } const ctx = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.45, 0.9].forEach((delay) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + 0.35) }) } catch {} }
       setMsg({ type: 'ok', text: '🔔 নতুন অর্ডার এসেছে: #' + (payload.new.order_no || '') })
     }).subscribe()
@@ -113,12 +114,21 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
 
   const login = async (e) => {
     e.preventDefault(); setLoginError(''); setLoggingIn(true)
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    setLoggingIn(false)
-    if (error) setLoginError('লগইন হয়নি: ' + (error.message === 'Invalid login credentials' ? 'ইমেইল বা পাসওয়ার্ড ভুল।' : error.message))
-    else setPassword('')
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) setLoginError('লগইন হয়নি: ' + (error.message === 'Invalid login credentials' ? 'ইমেইল বা পাসওয়ার্ড ভুল।' : error.message))
+      else setPassword('')
+    } catch (error) {
+      setLoginError('লগইন করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন। ' + (error?.message || ''))
+    } finally { setLoggingIn(false) }
   }
-  const logout = async () => { await supabase.auth.signOut(); setSession(null) }
+  const logout = async () => {
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) setMsg({ type: 'err', text: 'লগআউট হয়নি: ' + error.message })
+      else setSession(null)
+    } catch (error) { setMsg({ type: 'err', text: 'লগআউট হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' }) }
+  }
   const openReport = (reportTab = 'orders', section = '') => { setReportStart({ tab: reportTab, section }); setTab('report') }
 
   const openProductEditor = (product) => {
@@ -355,7 +365,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       setNewCat({ label: '', short: '', bg: '#e8eff6' }); pickNewCatIcon(null)
       await loadAll(); onSaved?.()
     } catch (e) {
-      if (uploadedUrl) await deleteCategoryIcon(uploadedUrl)
+      if (uploadedUrl) { try { await deleteCategoryIcon(uploadedUrl) } catch {} }
       setMsg({ type: 'err', text: isCatIconColumnMissing(e) ? `ক্যাটাগরি যোগ হয়নি। আইকনসহ যোগ করতে ${CAT_ICON_SQL_MSG} আইকন ছাড়া যোগ করতে চাইলে আইকন মুছে আবার চেষ্টা করুন।` : 'ক্যাটাগরি যোগ হয়নি: ' + e.message })
     }
     setCatIconBusy('')
@@ -380,9 +390,25 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     else { setMsg({ type: 'ok', text: 'পাসওয়ার্ড বদলে গেছে!' }); setNewPass(''); setNewPass2('') }
   }
   const setOrderStatus = async (o, status) => {
-    const { error } = await supabase.from('shop_orders').update({ status }).eq('id', o.id)
-    if (error) setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি: ' + error.message })
-    else { setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, status } : x)); setMsg({ type: 'ok', text: 'স্ট্যাটাস বদলে গেছে' }) }
+    if (orderActionBusy[o.id]) return
+    setOrderActionBusy((prev) => ({ ...prev, [o.id]: true }))
+    const stamp = new Date().toISOString()
+    const patch = { status, status_updated_at: stamp }
+    if (status === 'cancelled') patch.cancelled_at = stamp
+    try {
+      let result = await supabase.from('shop_orders').update(patch).eq('id', o.id).select('*').maybeSingle()
+      // Older schemas may not have status_updated_at yet; keep confirmation usable.
+      if (result.error && /status_updated_at.*(column|schema)|column.*status_updated_at/i.test(result.error.message || '')) {
+        result = await supabase.from('shop_orders').update({ status }).eq('id', o.id).select('*').maybeSingle()
+      }
+      if (result.error) setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি: ' + result.error.message })
+      else if (!result.data?.id) setMsg({ type: 'err', text: 'অর্ডারটি update হয়নি। Admin database permission পরীক্ষা করুন।' })
+      else { setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, ...result.data } : x)); setMsg({ type: 'ok', text: 'অর্ডার কনফার্ম হয়েছে ✅' }) }
+    } catch (error) {
+      setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' })
+    } finally {
+      setOrderActionBusy((prev) => ({ ...prev, [o.id]: false }))
+    }
   }
   const notifyCustomer = (o) => {
     const phone = cleanPhone(o.phone)
@@ -444,55 +470,47 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'more' && <>
-      <div className="da-section-heading"><div><h2>আরও সেটিংস</h2><p>রিপোর্ট, কাস্টমার, ব্যাকআপ, নিরাপত্তা ও দোকানের নিয়ন্ত্রণ—বিষয় অনুযায়ী সাজানো।</p></div></div>
-      <div className="da-more-groups">
-        <section className="da-more-group" aria-labelledby="da-more-ops-title">
-          <h3 id="da-more-ops-title">অর্ডার, বিক্রি ও কাস্টমার</h3>
-          <button type="button" className="da-settings-row" onClick={() => openReport('orders')}>
-            <span className="da-settings-ico" aria-hidden="true">🧾</span>
-            <span className="da-settings-text"><strong>অর্ডার খুঁজুন ও Export</strong><small>নাম/ফোন/অর্ডার নম্বর, Excel, PDF ও নতুন অর্ডারের শব্দ</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-          <button type="button" className="da-settings-row" onClick={() => openReport('customers')}>
-            <span className="da-settings-ico" aria-hidden="true">👥</span>
-            <span className="da-settings-text"><strong>কাস্টমার তালিকা</strong><small>কেনাকাটা, অর্ডার ও ফোন অনুযায়ী খুঁজুন</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-          <button type="button" className="da-settings-row" onClick={() => openReport('hisab')}>
-            <span className="da-settings-ico" aria-hidden="true">📊</span>
-            <span className="da-settings-text"><strong>বিক্রি, লাভ ও পণ্যের হিসাব</strong><small>দিন/মাসের রিপোর্ট, কেনা দাম ও লাভের হিসাব</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-        </section>
-        <section className="da-more-group" aria-labelledby="da-more-security-title">
-          <h3 id="da-more-security-title">নিরাপত্তা ও ডেটা</h3>
-          <button type="button" className="da-settings-row" onClick={() => openReport('orders', 'security')}>
-            <span className="da-settings-ico" aria-hidden="true">🛡️</span>
-            <span className="da-settings-text"><strong>2-step ও সম্পূর্ণ ব্যাকআপ</strong><small>Authenticator চালু করুন, সব ডেটার backup নামান</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-          <button type="button" className="da-settings-row" onClick={() => setTab('password')}>
-            <span className="da-settings-ico" aria-hidden="true">🔒</span>
-            <span className="da-settings-text"><strong>Admin পাসওয়ার্ড বদলান</strong><small>নতুন নিরাপদ পাসওয়ার্ড সেট করুন</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-        </section>
-        <section className="da-more-group" aria-labelledby="da-more-shop-title">
-          <h3 id="da-more-shop-title">দোকানের চেহারা ও অ্যাকাউন্ট</h3>
-          <button type="button" className="da-settings-row" onClick={() => setTab('design')}>
-            <span className="da-settings-ico" aria-hidden="true">🎨</span>
-            <span className="da-settings-text"><strong>কাস্টমার পেজ ডিজাইন</strong><small>হিরো, যোগাযোগ, ডেলিভারি ও দৃশ্যমান অংশ</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-          <button type="button" className="da-settings-row da-logout-row" onClick={logout}>
-            <span className="da-settings-ico" aria-hidden="true">⎋</span>
-            <span className="da-settings-text"><strong>লগআউট</strong><small>{session.user.email}</small></span>
-            <span className="da-settings-chev">›</span>
-          </button>
-        </section>
+      <div className="da-more-hero">
+        <div className="da-more-hero-icon">☰</div>
+        <div><h2>আরও</h2><p>দোকান পরিচালনার বাকি সব টুল এক জায়গায়। প্রয়োজনীয় বিভাগ বেছে নিন।</p></div>
       </div>
+      <section className="da-more-section" aria-labelledby="da-more-business">
+        <div className="da-more-section-head"><span>১</span><div><h3 id="da-more-business">ব্যবসার হিসাব ও কাস্টমার</h3><p>রিপোর্ট, অর্ডার ও ক্রেতার তথ্য</p></div></div>
+        <div className="da-more-grid">
+          <button type="button" className="da-more-tile" onClick={() => openReport('orders')}>
+            <span className="da-more-tile-icon">🧾</span><span className="da-more-tile-copy"><strong>রিপোর্ট</strong><small>অর্ডার খোঁজা, Excel ও PDF</small></span><span className="da-more-arrow">›</span>
+          </button>
+          <button type="button" className="da-more-tile" onClick={() => openReport('customers')}>
+            <span className="da-more-tile-icon">👥</span><span className="da-more-tile-copy"><strong>কাস্টমার</strong><small>ক্রেতা, ফোন ও কেনাকাটা</small></span><span className="da-more-arrow">›</span>
+          </button>
+          <button type="button" className="da-more-tile" onClick={() => openReport('hisab')}>
+            <span className="da-more-tile-icon">📊</span><span className="da-more-tile-copy"><strong>বিক্রি ও লাভ</strong><small>দিন/মাস ও পণ্যের হিসাব</small></span><span className="da-more-arrow">›</span>
+          </button>
+        </div>
+      </section>
+      <section className="da-more-section" aria-labelledby="da-more-security">
+        <div className="da-more-section-head"><span>২</span><div><h3 id="da-more-security">নিরাপত্তা ও ব্যাকআপ</h3><p>অ্যাকাউন্ট সুরক্ষা এবং ডেটা সংরক্ষণ</p></div></div>
+        <div className="da-more-grid">
+          <button type="button" className="da-more-tile" onClick={() => openReport('orders', 'security')}>
+            <span className="da-more-tile-icon">🛡️</span><span className="da-more-tile-copy"><strong>2-step ও ব্যাকআপ</strong><small>Authenticator ও backup download</small></span><span className="da-more-arrow">›</span>
+          </button>
+          <button type="button" className="da-more-tile" onClick={() => setTab('password')}>
+            <span className="da-more-tile-icon">🔐</span><span className="da-more-tile-copy"><strong>পাসওয়ার্ড</strong><small>Admin password পরিবর্তন</small></span><span className="da-more-arrow">›</span>
+          </button>
+        </div>
+      </section>
+      <section className="da-more-section" aria-labelledby="da-more-store">
+        <div className="da-more-section-head"><span>৩</span><div><h3 id="da-more-store">দোকানের ডিজাইন ও অ্যাকাউন্ট</h3><p>কাস্টমার অ্যাপে কীভাবে দোকান দেখাবে</p></div></div>
+        <div className="da-more-grid">
+          <button type="button" className="da-more-tile" onClick={() => setTab('design')}>
+            <span className="da-more-tile-icon">🎨</span><span className="da-more-tile-copy"><strong>পেজ ডিজাইন</strong><small>হিরো, যোগাযোগ ও দৃশ্যমান অংশ</small></span><span className="da-more-arrow">›</span>
+          </button>
+          <button type="button" className="da-more-tile da-more-logout" onClick={logout}>
+            <span className="da-more-tile-icon">↪</span><span className="da-more-tile-copy"><strong>লগআউট</strong><small>{session.user.email}</small></span><span className="da-more-arrow">›</span>
+          </button>
+        </div>
+      </section>
     </>}
-
     {tab === 'design' && <>
       <button type="button" className="btn btn-ghost da-back-btn" onClick={() => setTab('more')}>← আরও</button>
       <div className="da-section-heading"><div><h2>কাস্টমার পেজ ডিজাইন</h2><p>কাস্টমার অ্যাপের হিরো, যোগাযোগ ও দৃশ্যমান অংশ নিয়ন্ত্রণ করুন।</p></div></div>
@@ -640,13 +658,18 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <div className="da-order-meta">{o.name} · {o.address}</div>
           <div className="da-order-meta"><a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · {new Date(o.created_at).toLocaleString('bn-BD')}</div>
           {o.note && <div className="da-order-note">মন্তব্য: {o.note}</div>}
-          <div className="da-order-items">
+          <details className="da-order-items da-order-items-disclosure">
+            <summary>পণ্যের তালিকা · {toBnDigits((o.items || []).length)}টি{o.items?.[0]?.name ? ' · ' + o.items[0].name : ''}</summary>
             {(o.items || []).map((i, idx) => (
               <div className="da-order-item" key={idx}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>
             ))}
-          </div>
-          <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
-          <div className="row" style={{ marginTop: 8 }}><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 কল</a></div>
+          </details>
+          {o.status === 'new' && <button type="button" className="da-order-quick-confirm" disabled={!!orderActionBusy[o.id]} onClick={() => setOrderStatus(o, 'confirmed')}>{orderActionBusy[o.id] ? 'কনফার্ম হচ্ছে…' : '✓ অর্ডার কনফার্ম করুন'}</button>}
+          <details className="da-order-management">
+            <summary><span>অর্ডার পরিচালনা</span><small>স্ট্যাটাস · রাইডার · WhatsApp · ট্র্যাকিং</small></summary>
+            <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
+            <div className="row da-order-call-row"><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 গ্রাহককে কল করুন</a></div>
+          </details>
         </div>
       ))}
       {filteredOrders.length > visibleOrders.length && (<button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={showMoreOrders}>আরও দেখান</button>)}
