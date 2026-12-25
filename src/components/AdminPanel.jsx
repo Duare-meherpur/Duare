@@ -303,6 +303,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
 
     {tab === 'home' && <>
+      <div className="da-section-heading"><div><h2>হোম পেজ সাজানো</h2><p>কাস্টমার অ্যাপে কোন অংশ ও কীভাবে দেখাবে, এখান থেকে নিয়ন্ত্রণ করুন।</p></div></div>
       <p className="da-page-hint">এখানে বদলালে অ্যাপে নিজে নিজে দেখা যাবে। অ্যাপ আপডেট লাগবে না।</p>
       <BannerAdmin />
       <AdminHomeLayout />
@@ -312,9 +313,15 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <p className="da-page-hint" style={{ marginBottom: 10 }}>হোম পেজের বিশেষ সেকশন ও বক্স সাজানো।</p>
         <AdminSections products={products} />
       </div>
+      <div className="da-block da-custom-box-block">
+        <h3 className="da-block-title">হোমের বড় বক্স</h3>
+        <p className="da-page-hint">আগের পণ্য অথবা নিজের ছবি ও তথ্য দিয়ে বড় বক্স যোগ করুন।</p>
+        <AdminCustomBoxes />
+      </div>
     </>}
 
     {tab === 'more' && <>
+      <div className="da-section-heading"><div><h2>আরও সেটিংস</h2><p>রিপোর্ট, নিরাপত্তা ও কাস্টমার পেজের ডিজাইন।</p></div></div>
       <div className="da-settings-list">
         <button type="button" className="da-settings-row" onClick={() => setTab('report')}>
           <span className="da-settings-ico" aria-hidden="true">📊</span>
@@ -350,6 +357,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     {tab === 'report' && <><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><ReportPanel /></>}
       
       {tab === 'products' && <>
+      <div className="da-section-heading"><div><h2>পণ্য ব্যবস্থাপনা</h2><p>পণ্য যোগ, দাম, ছবি ও অবস্থান নিয়ন্ত্রণ করুন।</p></div><span className="da-section-count">{toBnDigits(products.length)}টি</span></div>
       <div className="da-search-wrap"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="পণ্য খুঁজুন..." /></div>
       <div className="da-chip-row">
         <button type="button" className={`da-chip ${catFilter === 'all' ? 'on' : ''}`} onClick={() => setCatFilter('all')}>সব</button>
@@ -399,6 +407,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'settings' && <>
+      <div className="da-section-heading"><div><h2>ক্যাটাগরি ব্যবস্থাপনা</h2><p>নাম, আইকন, রঙ ও ক্যাটাগরির পণ্য সাজান।</p></div><span className="da-section-count">{toBnDigits(categories.length)}টি</span></div>
       <p className="da-page-hint">ক্যাটাগরির নাম, আইকন ও রঙ বদলালে কাস্টমার অ্যাপে দেখা যাবে।</p>
       <div className="da-list-head"><span>ক্যাটাগরি</span><span>{toBnDigits(categories.length)}টা</span></div>
       <div className="da-cat-list">
@@ -444,6 +453,15 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'orders' && <>
+      <div className="da-section-heading">
+        <div><h2>অর্ডার ব্যবস্থাপনা</h2><p>নতুন অর্ডার, ডেলিভারি ও গ্রাহকের যোগাযোগ এক জায়গায়।</p></div>
+        <span className="da-section-count">{toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন</span>
+      </div>
+      <div className="da-order-overview" aria-label="অর্ডারের সারাংশ">
+        <div className="da-overview-item"><strong>{toBnDigits(orders.length)}</strong><span>মোট অর্ডার</span></div>
+        <div className="da-overview-item"><strong>{toBnDigits(orders.filter((o) => o.status === 'new').length)}</strong><span>নতুন</span></div>
+        <div className="da-overview-item"><strong>{toBnDigits(orders.filter((o) => o.status === 'delivered').length)}</strong><span>ডেলিভারড</span></div>
+      </div>
       <div className="da-chip-row da-order-filters">
         <button type="button" className={`da-chip ${orderFilter === 'all' ? 'on' : ''}`} onClick={() => changeOrderFilter('all')}>সব</button>
         {STATUS_KEYS.map((k) => (
