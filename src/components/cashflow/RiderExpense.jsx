@@ -36,6 +36,12 @@ const money = (value) => {
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 const dhakaDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }) : '')
 const dateText = (value) => {
+const scrollToForm = (id) => {
+  setTimeout(() => {
+    const el = document.getElementById(id)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, 80)
+}
   if (!value) return ''
   const [y, m, d] = String(value).slice(0, 10).split('-')
   return toBn(`${d}/${m}/${y}`)
@@ -377,45 +383,8 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
 
   const sortedRiders = [...riders].sort((a, b) => Number(b.active !== false) - Number(a.active !== false) || a.name.localeCompare(b.name))
 
-  return (
-    <div className="cf-wrap" data-da-own="1">
-      <style>{CF_CSS}</style>
-      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
-      {loading && <p className="note">Rider-এর হিসাব আনা হচ্ছে…</p>}
-
-      {!loading && (
-        <>
-          <div style={styles.summaryGrid}>
-            <div style={styles.summaryCard}>
-              <div style={styles.summaryLabel}>Rider-দের মোট পাওনা</div>
-              <div style={styles.summaryValue}>{money(totals.due)}</div>
-            </div>
-            <div style={styles.summaryCardLight}>
-              <div style={styles.summaryLabel}>{date === todayDhaka() ? 'আজ' : dateText(date)} rider-এর হাতে নগদ থাকার কথা</div>
-              <div style={styles.summaryValue}>{money(totals.cashInHand)}</div>
-              <div style={{ fontSize: 12 }}>{toBn(totals.deliveries)}টা delivery · ফেরত পেয়েছি {money(totals.returned)}</div>
-            </div>
-          </div>
-
-          <div className="cf-grid2" style={{ marginBottom: 12 }}>
-            <div className="field">
-              <label>কোন দিনের হিসাব</label>
-              <input type="date" max={todayDhaka()} value={date} onChange={(e) => setDate(e.target.value || todayDhaka())} />
-            </div>
-            <div className="field">
-              <label>&nbsp;</label>
-              <button type="button" style={{ ...styles.smallBtn, width: '100%' }} onClick={load}>↻ আবার আনো</button>
-            </div>
-          </div>
-
-          <div style={styles.chipRow}>
-            <button type="button" style={styles.orangeBtn} onClick={() => setRiderForm({ id: null, name: '', phone: '', note: '', active: true, rate_per_delivery: '', is_owner: false })}>+ নতুন rider</button>
-            <button type="button" style={styles.smallBtn} disabled={!riders.length} onClick={() => setDayForm({ rider_id: firstRiderId, work_date: date, float_given: '', float_method: 'cash', note: '' })}>ভাংতি বসান</button>
-            <button type="button" style={styles.smallBtn} disabled={!riders.length} onClick={() => setEntryForm({ rider_id: firstRiderId, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '' })}>+ Rider টাকার entry</button>
-          </div>
-
-          {riderForm && (
-            <div style={styles.card}>
+  const riderFormBox = riderForm && (
+            <div id="cf-rider-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
               <div style={styles.title}>{riderForm.id ? 'Rider-এর তথ্য বদল' : 'নতুন rider'}</div>
               <div className="cf-grid2" style={{ marginTop: 12 }}>
                 <div className="field">
@@ -456,10 +425,10 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 <button type="button" className="btn btn-ghost" onClick={() => setRiderForm(null)}>বন্ধ করুন</button>
               </div>
             </div>
-          )}
+          )
 
-          {dayForm && (
-            <div style={styles.card}>
+  const dayFormBox = dayForm && (
+            <div id="cf-day-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
               <div style={styles.title}>ভাংতি বসান</div>
               <p style={styles.sub}>সকালে rider-কে খুচরা টাকা দিলে এখানে লিখো। একই দিনে আবার বসালে আগেরটাই বদলে যাবে।</p>
               <div className="cf-grid2" style={{ marginTop: 12 }}>
@@ -495,10 +464,10 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 <button type="button" className="btn btn-ghost" onClick={() => setDayForm(null)}>বন্ধ করুন</button>
               </div>
             </div>
-          )}
+          )
 
-          {entryForm && (
-            <div style={styles.card}>
+  const entryFormBox = entryForm && (
+            <div id="cf-entry-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
               <div style={styles.title}>Rider টাকার entry</div>
               <p style={styles.sub}>অর্ডারে মজুরি বসানো থাকলে সেটা পাওনায় নিজে যোগ হয়। এখানে “মজুরি / পাওনা যোগ” শুধু তখনই দিও যখন অর্ডারে মজুরি বসাওনি।</p>
               <div className="cf-grid2" style={{ marginTop: 12 }}>
@@ -551,7 +520,122 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 <button type="button" className="btn btn-ghost" onClick={() => setEntryForm(null)}>বন্ধ করুন</button>
               </div>
             </div>
-          )}
+          )
+
+  const closeFormBox = closeForm && (() => {
+            const c = dayCalc(closeForm.rider_id, closeForm.work_date)
+            const received = closeForm.received_cash === '' ? NaN : num(closeForm.received_cash)
+            const diff = Number.isFinite(received) ? Math.round((received - c.expectedCash) * 100) / 100 : null
+            return (
+              <div id="cf-close-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
+                <div style={styles.title}>🔒 {riderName(closeForm.rider_id)} · {dateText(closeForm.work_date)} দিনের হিসাব বন্ধ</div>
+                <p style={styles.sub}>বন্ধ করলে এই দিনের ভাংতি, টাকা ফেরত, rider-এর হাতের খরচ আর rider-এর তোলা payment বদলানো যাবে না। ভুল হলে কারণ লিখে বন্ধ বাতিল করে আবার বন্ধ করতে হবে। মজুরি শোধ পরে দেওয়া যাবে।</p>
+                <div style={{ marginTop: 8 }}>
+                  <div style={styles.line}><span>Delivery</span><strong>{toBn(c.deliveries)}টা · মাল {money(c.goodsTotal)}</strong></div>
+                  <div style={styles.line}><span>ভাংতি + customer নগদ − খরচ − ভাড়া</span><strong>থাকার কথা {money(c.expectedCash)}</strong></div>
+                  {c.returnedCash > 0 && <div style={styles.line}><span>আগেই ফেরত লেখা আছে</span><strong>{money(c.returnedCash)}</strong></div>}
+                </div>
+                <div className="field" style={{ marginTop: 10 }}>
+                  <label>মোট কত নগদ ফেরত পেলে * (আগের ফেরতসহ)</label>
+                  <input value={closeForm.received_cash} onChange={(e) => setCloseForm({ ...closeForm, received_cash: cleanInput(e.target.value) })} inputMode="decimal" placeholder="যেমন: ১২৫০" />
+                </div>
+                {diff !== null && (
+                  <div className={`msg ${diff === 0 ? 'ok' : 'err'}`} style={{ marginTop: 10 }}>
+                    {diff === 0 ? 'হিসাব পুরো মিলেছে ✓' : diff < 0 ? 'কম আছে (ঘাটতি) ' + money(Math.abs(diff)) : 'বেশি আছে ' + money(diff)}
+                  </div>
+                )}
+                <div className="field">
+                  <label>Note (ঐচ্ছিক)</label>
+                  <input value={closeForm.note} onChange={(e) => setCloseForm({ ...closeForm, note: e.target.value })} placeholder="যেমন: ২০ টাকা কম, কাল দেবে" />
+                </div>
+                <div style={styles.btnRow}>
+                  <button type="button" style={styles.orangeBtn} disabled={busy} onClick={closeDay}>{busy ? 'বন্ধ হচ্ছে…' : 'হিসাব বন্ধ করুন'}</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => setCloseForm(null)}>ফিরে যান</button>
+                </div>
+              </div>
+            )
+          })()
+
+  const closeCancelFormBox = closeCancelBox && (
+            <div id="cf-close-cancel-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
+              <div style={styles.title}>বন্ধ বাতিলের কারণ লিখুন</div>
+              <p style={styles.sub}>বন্ধ করা হিসাব মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। তারপর ঠিক করে আবার বন্ধ করতে হবে।</p>
+              <div className="field" style={{ marginTop: 10 }}>
+                <label>কারণ *</label>
+                <input value={closeCancelBox.reason} onChange={(e) => setCloseCancelBox({ ...closeCancelBox, reason: e.target.value })} placeholder="যেমন: ভুল টাকা লিখেছিলাম" />
+              </div>
+              <div style={styles.btnRow}>
+                <button type="button" style={styles.dangerBtn} disabled={busy} onClick={async () => {
+                  if (!closeCancelBox.reason.trim()) { setMsg({ type: 'err', text: 'বাতিলের কারণ লিখো।' }); return }
+                  await runRpc('cf_cancel_rider_day_close', { p_id: closeCancelBox.id, p_reason: closeCancelBox.reason }, 'বন্ধ বাতিল হয়েছে। ঠিক করে আবার বন্ধ করো।', () => setCloseCancelBox(null))
+                }}>বন্ধ বাতিল করুন</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setCloseCancelBox(null)}>ফিরে যান</button>
+              </div>
+            </div>
+          )
+
+  const cancelEntryBox = cancelBox && (
+            <div id="cf-cancel-entry-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
+              <div style={styles.title}>বাতিলের কারণ লিখুন</div>
+              <p style={styles.sub}>Entry মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। হিসাব থেকে বাদ যাবে।</p>
+              <div className="field" style={{ marginTop: 10 }}>
+                <label>কারণ *</label>
+                <input value={cancelBox.reason} onChange={(e) => setCancelBox({ ...cancelBox, reason: e.target.value })} placeholder="যেমন: ভুল টাকা লিখেছিলাম" />
+              </div>
+              <div style={styles.btnRow}>
+                <button type="button" style={styles.dangerBtn} disabled={busy} onClick={async () => {
+                  if (!cancelBox.reason.trim()) { setMsg({ type: 'err', text: 'বাতিলের কারণ লিখো।' }); return }
+                  await runRpc('cf_cancel_rider_entry', { p_id: cancelBox.id, p_reason: cancelBox.reason }, 'Entry বাতিল হয়েছে।', () => setCancelBox(null))
+                }}>বাতিল করুন</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setCancelBox(null)}>ফিরে যান</button>
+              </div>
+            </div>
+          )
+
+
+  return (
+    <div className="cf-wrap" data-da-own="1">
+      <style>{CF_CSS}</style>
+      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+      {loading && <p className="note">Rider-এর হিসাব আনা হচ্ছে…</p>}
+
+      {!loading && (
+        <>
+          <div style={styles.summaryGrid}>
+            <div style={styles.summaryCard}>
+              <div style={styles.summaryLabel}>Rider-দের মোট পাওনা</div>
+              <div style={styles.summaryValue}>{money(totals.due)}</div>
+            </div>
+            <div style={styles.summaryCardLight}>
+              <div style={styles.summaryLabel}>{date === todayDhaka() ? 'আজ' : dateText(date)} rider-এর হাতে নগদ থাকার কথা</div>
+              <div style={styles.summaryValue}>{money(totals.cashInHand)}</div>
+              <div style={{ fontSize: 12 }}>{toBn(totals.deliveries)}টা delivery · ফেরত পেয়েছি {money(totals.returned)}</div>
+            </div>
+          </div>
+
+          <div className="cf-grid2" style={{ marginBottom: 12 }}>
+            <div className="field">
+              <label>কোন দিনের হিসাব</label>
+              <input type="date" max={todayDhaka()} value={date} onChange={(e) => setDate(e.target.value || todayDhaka())} />
+            </div>
+            <div className="field">
+              <label>&nbsp;</label>
+              <button type="button" style={{ ...styles.smallBtn, width: '100%' }} onClick={load}>↻ আবার আনো</button>
+            </div>
+          </div>
+
+          <div style={styles.chipRow}>
+            <button type="button" style={styles.orangeBtn} onClick={() => { setRiderForm({ id: null, name: '', phone: '', note: '', active: true, rate_per_delivery: '', is_owner: false }); scrollToForm('cf-rider-form') }}>+ নতুন rider</button>
+            <button type="button" style={styles.smallBtn} disabled={!riders.length} onClick={() => { setDayForm({ rider_id: firstRiderId, work_date: date, float_given: '', float_method: 'cash', note: '' }); scrollToForm('cf-day-form') }}>ভাংতি বসান</button>
+            <button type="button" style={styles.smallBtn} disabled={!riders.length} onClick={() => { setEntryForm({ rider_id: firstRiderId, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '' }); scrollToForm('cf-entry-form') }}>+ Rider টাকার entry</button>
+          </div>
+
+
+
+
+          {!riderForm?.anchor && riderFormBox}
+          {!dayForm?.anchor && dayFormBox}
+          {!entryForm?.anchor && entryFormBox}
 
           {!riders.length && (
             <div style={styles.card}>
@@ -566,8 +650,9 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
             const dayClose = closes.find((cl) => cl.rider_id === r.id && cl.work_date === date && !cl.cancelled_at)
             const cancelledCloses = closes.filter((cl) => cl.rider_id === r.id && cl.work_date === date && cl.cancelled_at)
             const otherMethods = METHODS.filter(([k]) => k !== 'cash' && (c.byMethod[k] || 0) !== 0)
+            const formHere = [riderForm, dayForm, entryForm, closeForm, closeCancelBox].some((f) => f?.anchor === r.id)
             return (
-              <div key={r.id} style={{ ...styles.card, ...(r.active === false ? styles.cancelled : {}) }}>
+              <div key={r.id} style={{ ...styles.card, ...(r.active === false && !formHere ? styles.cancelled : {}) }}>
                 <div style={styles.cardHead}>
                   <div>
                     <div style={styles.title}>
@@ -609,7 +694,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                     <div style={styles.line}><span>{Number(dayClose.difference) < 0 ? 'কম (ঘাটতি)' : Number(dayClose.difference) > 0 ? 'বেশি' : 'হিসাব মিলেছে'}</span><strong>{money(Math.abs(Number(dayClose.difference || 0)))}</strong></div>
                     {dayClose.note ? <div style={styles.sub}>{dayClose.note}</div> : null}
                     <div style={styles.btnRow}>
-                      <button type="button" style={styles.dangerBtn} onClick={() => setCloseCancelBox({ id: dayClose.id, reason: '' })}>কারণ লিখে বন্ধ বাতিল</button>
+                      <button type="button" style={styles.dangerBtn} onClick={() => { setCloseCancelBox({ id: dayClose.id, reason: '', anchor: r.id }); scrollToForm('cf-close-cancel-form') }}>কারণ লিখে বন্ধ বাতিল</button>
                     </div>
                   </div>
                 )}
@@ -617,12 +702,17 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                   <div key={cl.id} style={styles.sub}>বন্ধ বাতিল হয়েছিল: {cl.cancel_reason || ''}</div>
                 ))}
                 <div style={styles.btnRow}>
-                  <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => setDayForm({ rider_id: r.id, work_date: date, float_given: c.floatRow ? String(c.floatRow.float_given) : '', float_method: c.floatRow?.float_method || 'cash', note: c.floatRow?.note || '' })}>ভাংতি</button>
-                  <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => setEntryForm({ rider_id: r.id, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '' })}>টাকা ফেরত</button>
-                  {!dayClose && <button type="button" style={styles.orangeBtn} onClick={() => setCloseForm({ rider_id: r.id, work_date: date, received_cash: c.returnedCash ? String(c.returnedCash) : '', note: '' })}>🔒 দিনের হিসাব বন্ধ করো</button>}
-                  <button type="button" style={styles.smallBtn} onClick={() => setEntryForm({ rider_id: r.id, entry_date: date, kind: 'wage_paid', amount: due > 0 ? String(due) : '', method: 'cash', order_id: '', note: '' })}>পাওনা শোধ</button>
-                  <button type="button" style={styles.smallBtn} onClick={() => setRiderForm({ id: r.id, name: r.name, phone: r.phone || '', note: r.note || '', active: r.active !== false, rate_per_delivery: r.rate_per_delivery ? String(r.rate_per_delivery) : '', is_owner: !!r.is_owner })}>তথ্য বদল</button>
+                  <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => { setDayForm({ rider_id: r.id, work_date: date, float_given: c.floatRow ? String(c.floatRow.float_given) : '', float_method: c.floatRow?.float_method || 'cash', note: c.floatRow?.note || '', anchor: r.id }); scrollToForm('cf-day-form') }}>ভাংতি</button>
+                  <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => { setEntryForm({ rider_id: r.id, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '', anchor: r.id }); scrollToForm('cf-entry-form') }}>টাকা ফেরত</button>
+                  {!dayClose && <button type="button" style={styles.orangeBtn} onClick={() => { setCloseForm({ rider_id: r.id, work_date: date, received_cash: c.returnedCash ? String(c.returnedCash) : '', note: '', anchor: r.id }); scrollToForm('cf-close-form') }}>🔒 দিনের হিসাব বন্ধ করো</button>}
+                  <button type="button" style={styles.smallBtn} onClick={() => { setEntryForm({ rider_id: r.id, entry_date: date, kind: 'wage_paid', amount: due > 0 ? String(due) : '', method: 'cash', order_id: '', note: '', anchor: r.id }); scrollToForm('cf-entry-form') }}>পাওনা শোধ</button>
+                  <button type="button" style={styles.smallBtn} onClick={() => { setRiderForm({ id: r.id, name: r.name, phone: r.phone || '', note: r.note || '', active: r.active !== false, rate_per_delivery: r.rate_per_delivery ? String(r.rate_per_delivery) : '', is_owner: !!r.is_owner, anchor: r.id }); scrollToForm('cf-rider-form') }}>তথ্য বদল</button>
                 </div>
+                {riderForm?.anchor === r.id && riderFormBox}
+                {dayForm?.anchor === r.id && dayFormBox}
+                {entryForm?.anchor === r.id && entryFormBox}
+                {closeForm?.anchor === r.id && closeFormBox}
+                {closeCancelBox?.anchor === r.id && closeCancelFormBox}
               </div>
             )
           })}
@@ -647,75 +737,12 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
             )}
           </div>
 
-          {closeForm && (() => {
-            const c = dayCalc(closeForm.rider_id, closeForm.work_date)
-            const received = closeForm.received_cash === '' ? NaN : num(closeForm.received_cash)
-            const diff = Number.isFinite(received) ? Math.round((received - c.expectedCash) * 100) / 100 : null
-            return (
-              <div style={styles.card}>
-                <div style={styles.title}>🔒 {riderName(closeForm.rider_id)} · {dateText(closeForm.work_date)} দিনের হিসাব বন্ধ</div>
-                <p style={styles.sub}>বন্ধ করলে এই দিনের ভাংতি, টাকা ফেরত, rider-এর হাতের খরচ আর rider-এর তোলা payment বদলানো যাবে না। ভুল হলে কারণ লিখে বন্ধ বাতিল করে আবার বন্ধ করতে হবে। মজুরি শোধ পরে দেওয়া যাবে।</p>
-                <div style={{ marginTop: 8 }}>
-                  <div style={styles.line}><span>Delivery</span><strong>{toBn(c.deliveries)}টা · মাল {money(c.goodsTotal)}</strong></div>
-                  <div style={styles.line}><span>ভাংতি + customer নগদ − খরচ − ভাড়া</span><strong>থাকার কথা {money(c.expectedCash)}</strong></div>
-                  {c.returnedCash > 0 && <div style={styles.line}><span>আগেই ফেরত লেখা আছে</span><strong>{money(c.returnedCash)}</strong></div>}
-                </div>
-                <div className="field" style={{ marginTop: 10 }}>
-                  <label>মোট কত নগদ ফেরত পেলে * (আগের ফেরতসহ)</label>
-                  <input value={closeForm.received_cash} onChange={(e) => setCloseForm({ ...closeForm, received_cash: cleanInput(e.target.value) })} inputMode="decimal" placeholder="যেমন: ১২৫০" />
-                </div>
-                {diff !== null && (
-                  <div className={`msg ${diff === 0 ? 'ok' : 'err'}`} style={{ marginTop: 10 }}>
-                    {diff === 0 ? 'হিসাব পুরো মিলেছে ✓' : diff < 0 ? 'কম আছে (ঘাটতি) ' + money(Math.abs(diff)) : 'বেশি আছে ' + money(diff)}
-                  </div>
-                )}
-                <div className="field">
-                  <label>Note (ঐচ্ছিক)</label>
-                  <input value={closeForm.note} onChange={(e) => setCloseForm({ ...closeForm, note: e.target.value })} placeholder="যেমন: ২০ টাকা কম, কাল দেবে" />
-                </div>
-                <div style={styles.btnRow}>
-                  <button type="button" style={styles.orangeBtn} disabled={busy} onClick={closeDay}>{busy ? 'বন্ধ হচ্ছে…' : 'হিসাব বন্ধ করুন'}</button>
-                  <button type="button" className="btn btn-ghost" onClick={() => setCloseForm(null)}>ফিরে যান</button>
-                </div>
-              </div>
-            )
-          })()}
 
-          {closeCancelBox && (
-            <div style={styles.card}>
-              <div style={styles.title}>বন্ধ বাতিলের কারণ লিখুন</div>
-              <p style={styles.sub}>বন্ধ করা হিসাব মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। তারপর ঠিক করে আবার বন্ধ করতে হবে।</p>
-              <div className="field" style={{ marginTop: 10 }}>
-                <label>কারণ *</label>
-                <input value={closeCancelBox.reason} onChange={(e) => setCloseCancelBox({ ...closeCancelBox, reason: e.target.value })} placeholder="যেমন: ভুল টাকা লিখেছিলাম" />
-              </div>
-              <div style={styles.btnRow}>
-                <button type="button" style={styles.dangerBtn} disabled={busy} onClick={async () => {
-                  if (!closeCancelBox.reason.trim()) { setMsg({ type: 'err', text: 'বাতিলের কারণ লিখো।' }); return }
-                  await runRpc('cf_cancel_rider_day_close', { p_id: closeCancelBox.id, p_reason: closeCancelBox.reason }, 'বন্ধ বাতিল হয়েছে। ঠিক করে আবার বন্ধ করো।', () => setCloseCancelBox(null))
-                }}>বন্ধ বাতিল করুন</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setCloseCancelBox(null)}>ফিরে যান</button>
-              </div>
-            </div>
-          )}
 
-          {cancelBox && (
-            <div style={styles.card}>
-              <div style={styles.title}>বাতিলের কারণ লিখুন</div>
-              <p style={styles.sub}>Entry মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। হিসাব থেকে বাদ যাবে।</p>
-              <div className="field" style={{ marginTop: 10 }}>
-                <label>কারণ *</label>
-                <input value={cancelBox.reason} onChange={(e) => setCancelBox({ ...cancelBox, reason: e.target.value })} placeholder="যেমন: ভুল টাকা লিখেছিলাম" />
-              </div>
-              <div style={styles.btnRow}>
-                <button type="button" style={styles.dangerBtn} disabled={busy} onClick={async () => {
-                  if (!cancelBox.reason.trim()) { setMsg({ type: 'err', text: 'বাতিলের কারণ লিখো।' }); return }
-                  await runRpc('cf_cancel_rider_entry', { p_id: cancelBox.id, p_reason: cancelBox.reason }, 'Entry বাতিল হয়েছে।', () => setCancelBox(null))
-                }}>বাতিল করুন</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setCancelBox(null)}>ফিরে যান</button>
-              </div>
-            </div>
-          )}
+
+          {!closeForm?.anchor && closeFormBox}
+          {!closeCancelBox?.anchor && closeCancelFormBox}
+          {cancelEntryBox}
 
           <h3 style={{ margin: '18px 0 10px' }}>Rider টাকার entry</h3>
           {!entries.length && <p className="note">এখনো কোনো entry নেই।</p>}
@@ -736,7 +763,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
               </div>
               {!e.cancelled_at && (
                 <div style={styles.btnRow}>
-                  <button type="button" style={styles.dangerBtn} onClick={() => setCancelBox({ id: e.id, reason: '' })}>বাতিল</button>
+                  <button type="button" style={styles.dangerBtn} onClick={() => { setCancelBox({ id: e.id, reason: '' }); scrollToForm('cf-cancel-entry-form') }}>বাতিল</button>
                 </div>
               )}
             </div>
@@ -875,7 +902,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
           </div>
 
           <div style={styles.chipRow}>
-            <button type="button" style={styles.orangeBtn} onClick={() => setFormOpen(!formOpen)}>+ খরচ লিখুন</button>
+            <button type="button" style={styles.orangeBtn} onClick={() => { setFormOpen(!formOpen); if (!formOpen) scrollToForm('cf-expense-form') }}>+ খরচ লিখুন</button>
             {[['today', 'আজ'], ['month', 'এই মাস'], ['all', 'সব']].map(([key, label]) => (
               <button
                 type="button"
@@ -889,7 +916,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
           </div>
 
           {formOpen && (
-            <div style={styles.card}>
+            <div id="cf-expense-form" style={{ ...styles.card, scrollMarginTop: 96 }}>
               <div style={styles.title}>নতুন খরচ</div>
               <p style={styles.sub}>দোকান থেকে কেনা আর rider-এর মজুরি এখানে লিখো না। ওগুলোর আলাদা হিসাব আছে, এখানে লিখলে দুইবার ধরা হবে।</p>
               <div className="cf-grid2" style={{ marginTop: 12 }}>
@@ -957,7 +984,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
           )}
 
           {cancelBox && (
-            <div style={styles.card}>
+            <div id="cf-expense-cancel-form" style={{ ...styles.card, scrollMarginTop: 96, marginTop: 12 }}>
               <div style={styles.title}>বাতিলের কারণ লিখুন</div>
               <p style={styles.sub}>খরচ মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। হিসাব থেকে বাদ যাবে।</p>
               <div className="field" style={{ marginTop: 10 }}>
@@ -992,7 +1019,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
               </div>
               {!x.cancelled_at && (
                 <div style={styles.btnRow}>
-                  <button type="button" style={styles.dangerBtn} onClick={() => setCancelBox({ id: x.id, reason: '' })}>বাতিল</button>
+                  <button type="button" style={styles.dangerBtn} onClick={() => { setCancelBox({ id: x.id, reason: '' }); scrollToForm('cf-expense-cancel-form') }}>বাতিল</button>
                 </div>
               )}
             </div>
