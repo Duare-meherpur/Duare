@@ -1,3 +1,4 @@
+
 import { supabase as daSupabaseClient } from "./lib/supabase.js";
 /* DUARE Admin design layer, imported only by src/admin-main.jsx.
    Design parts only add classes and mirror existing buttons.
@@ -14,6 +15,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   var activeTab = "orders";
   var sheetOpen = false;
+  var pendingTabAfterSheetClose = null;
   var originalTabs = {};
   var logoutButton = null;
   var emailText = "";
@@ -146,6 +148,14 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       btn.addEventListener("click", function () {
         var original = originalTabs[def.key];
         activeTab = def.key;
+        /* Sheet খোলা অবস্থায় অন্য tab-এ গেলে আগে sheet-এর history
+           ধাপটা শেষ করে তারপর tab বদলানো হয়। নাহলে পরে একটা
+           ফাঁকা back press থেকে যেত। */
+        if (def.key !== "products" && sheetOpen && window.history.state && window.history.state.duareAdminSheet) {
+          pendingTabAfterSheetClose = original;
+          window.history.back();
+          return;
+        }
         if (def.key !== "products") closeSheet(false);
         if (original && document.contains(original)) original.click();
         scheduleScan(0, false);
@@ -169,7 +179,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     document.body.appendChild(fab);
 
     overlay = make("div", "da-overlay", "");
-    overlay.addEventListener("click", function () { closeSheet(true); });
+    overlay.addEventListener("click", function () { requestCloseSheet(); });
     document.body.appendChild(overlay);
 
     sheetTitle = make("div", "da-sheet-title", "", "নতুন পণ্য");
@@ -178,7 +188,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     sheetClose = make("button", "da-sheet-close", "", "✕");
     sheetClose.type = "button";
     sheetClose.setAttribute("aria-label", "বন্ধ করুন");
-    sheetClose.addEventListener("click", function () { closeSheet(true); });
+    sheetClose.addEventListener("click", function () { requestCloseSheet(); });
     document.body.appendChild(sheetClose);
 
     toastEl = make("div", "da-toast", "", "");
@@ -359,6 +369,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     (function attempt() {
       var form = (activeTab === "products" || sheetOpen) ? productForm() : null;
       if (form) {
+        if (!sheetOpen) {
+          /* Back button: sheet খোলা থাকলে back চাপলে আগে sheet বন্ধ হবে,
+             page বদলাবে না, app থেকেও বের হবে না। */
+          try {
+            window.history.pushState({ ...(window.history.state || {}), duareAdminSheet: true }, "");
+          } catch (e) {}
+        }
         sheetOpen = true;
         form.classList.add("da-product-form", "da-sheet");
         overlay.classList.add("da-show");
@@ -381,7 +398,23 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     })();
   }
 
+  function requestCloseSheet() {
+    if (window.history.state && window.history.state.duareAdminSheet) {
+      window.history.back();
+    } else {
+      closeSheet(true);
+    }
+  }
+
   function closeSheet(userClosed) {
+    /* Sheet save হয়ে বা অন্য কারণে বন্ধ হলেও history-র sheet ধাপটা
+       back করে শেষ করা হয়, নাহলে পরে একটা ফাঁকা back press থেকে যেত।
+       Phone-এর back দিয়ে বন্ধ হলে এই ধাপটা আগেই শেষ হয়ে থাকে। */
+    try {
+      if (window.history.state && window.history.state.duareAdminSheet) {
+        window.history.back();
+      }
+    } catch (e) {}
     var form = productForm();
     var wasEdit = form && isEditMode(form);
     sheetOpen = false;
@@ -1795,6 +1828,17 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   function start() {
     buildChrome();
+    window.addEventListener("popstate", function (e) {
+      if (menu) menu.classList.remove("da-open");
+      if (sheetOpen && !(e.state && e.state.duareAdminSheet)) {
+        var pending = pendingTabAfterSheetClose;
+        pendingTabAfterSheetClose = null;
+        closeSheet(!pending);
+        if (pending && document.contains(pending)) pending.click();
+      }
+      scheduleScan(0, false);
+      scheduleScan(160, true);
+    });
     scan(true);
     setTimeout(function () { scan(false); }, 600);
     var observer = new MutationObserver(function (mutations) {
@@ -2601,19 +2645,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     });
   }
   function ensurePlacement() {
-    var tabText = '';
-    document.querySelectorAll('.da-tab-on').forEach(function (el) {
-      var t = (el.textContent || '').trim();
-      if ((t.indexOf('অর্ডার') !== -1 || t.indexOf('আরও') !== -1) && (!tabText || t.length < tabText.length)) tabText = t;
-    });
-    var ordersVisible, moreVisible;
-    if (tabText && !(tabText.indexOf('অর্ডার') !== -1 && tabText.indexOf('আরও') !== -1)) {
-      ordersVisible = tabText.indexOf('অর্ডার') !== -1;
-      moreVisible = tabText.indexOf('আরও') !== -1;
-    } else {
-      ordersVisible = !!visibleOrderCard() || !!findText('নতুন অর্ডারে আওয়াজ', false);
-      moreVisible = !ordersVisible && !!findText('রিপোর্ট', true) && !!findText('পাসওয়ার্ড', false);
-    }
+    /* রিপোর্ট/কাস্টমার/হিসাব/পাসওয়ার্ড পেজেও নিচে 'আরও' tab-ই active থাকে,
+       তাই tab দেখে পেজ বোঝা যায় না। পেজের নিজের heading দেখে ঠিক করা হয়,
+       যাতে follow panel শুধু 'আরও' পেজেই থাকে, রিপোর্ট পেজে ঢুকে না যায়। */
+    var ordersVisible = !!findText('অর্ডার ব্যবস্থাপনা', true);
+    var moreVisible = !ordersVisible && !!findText('ব্যবসার হিসাব ও কাস্টমার', true);
     if (ordersVisible && !moreVisible) {
       if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
       if (!timerPanel.parentNode || !visible(timerPanel)) {
@@ -2632,17 +2668,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       syncMiniTimers();
     } else if (moreVisible) {
       if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
-      if (!followPanel.parentNode || !visible(followPanel)) {
-        var report = findText('রিপোর্ট', true);
-        if (report) {
-          var cardEl = report;
-          for (var j = 0; j < 5 && cardEl.parentNode; j++) {
-            var parentText = cardEl.parentNode.textContent || '';
-            if (parentText.indexOf('পাসওয়ার্ড') !== -1) break;
-            cardEl = cardEl.parentNode;
-          }
-          if (cardEl.parentNode) cardEl.parentNode.insertBefore(followPanel, cardEl);
-        }
+      var businessHead = findText('ব্যবসার হিসাব ও কাস্টমার', true);
+      var businessSection = businessHead && businessHead.closest ? businessHead.closest('section') : null;
+      if (businessSection && businessSection.parentNode && followPanel.nextSibling !== businessSection) {
+        businessSection.parentNode.insertBefore(followPanel, businessSection);
       }
       renderFollow();
     } else {
@@ -2859,3 +2888,5 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   } catch (e) {}
 })();
 /* DUARE V30 TIMER FOLLOWUP END */
+
+
