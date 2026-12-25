@@ -177,7 +177,7 @@ export default function OrderAccount({ order, onChanged }) {
       supabase.from('cf_order_accounts').select('*').eq('order_id', order.id).maybeSingle(),
       supabase.from('cf_order_payments').select('*').eq('order_id', order.id)
         .order('payment_date', { ascending: false }).order('created_at', { ascending: false }),
-      supabase.from('cf_riders').select('id,name,active').order('name'),
+      supabase.from('cf_riders').select('id,name,active,rate_per_delivery,is_owner').order('name'),
     ])
     if (!riderRes.error) setRiders(riderRes.data || [])
     setLoading(false)
@@ -276,12 +276,12 @@ export default function OrderAccount({ order, onChanged }) {
     const riderDirty = (form.rider_id || '') !== (account?.rider_id || '')
       || (form.delivery_date || '') !== (account?.delivery_date || '')
       || wage !== Number(account?.wage_amount || 0)
-    if (riderDirty) {
+    if (riderDirty || form.rider_id) {
       const { error: riderError } = await supabase.rpc('cf_set_order_rider', {
         p_order_id: localOrder.id,
         p_rider_id: form.rider_id || null,
         p_delivery_date: form.delivery_date || null,
-        p_wage_amount: wage,
+        p_wage_amount: form.wage_amount === '' ? null : wage,
       })
       if (riderError) {
         setBusy(false)
@@ -356,7 +356,7 @@ export default function OrderAccount({ order, onChanged }) {
   if (!localOrder) return null
 
   return (
-    <div style={styles.box}>
+    <div style={styles.box} data-da-own="1">
       <style>{CF_CSS}</style>
       <div style={styles.row}>
         <div>
@@ -510,10 +510,18 @@ export default function OrderAccount({ order, onChanged }) {
           <div className="cf-grid2">
             <div className="field">
               <label>Rider কে দিলো</label>
-              <select value={form.rider_id} onChange={(e) => setForm({ ...form, rider_id: e.target.value })}>
+              <select value={form.rider_id} onChange={(e) => {
+                const rider = riders.find((r) => r.id === e.target.value)
+                setForm({
+                  ...form,
+                  rider_id: e.target.value,
+                  wage_amount: rider && !rider.is_owner && Number(rider.rate_per_delivery || 0) > 0
+                    ? String(rider.rate_per_delivery) : '',
+                })
+              }}>
                 <option value="">Rider বাছা হয়নি</option>
                 {riders.filter((r) => r.active !== false || r.id === form.rider_id).map((r) => (
-                  <option key={r.id} value={r.id}>{r.name}{r.active === false ? ' (বন্ধ)' : ''}</option>
+                  <option key={r.id} value={r.id}>{r.name}{r.is_owner ? ' (আমি নিজে)' : ''}{r.active === false ? ' (বন্ধ)' : ''}</option>
                 ))}
               </select>
             </div>
@@ -525,7 +533,7 @@ export default function OrderAccount({ order, onChanged }) {
           <div className="field">
             <label>Delivery-র তারিখ</label>
             <input type="date" max={todayDhaka()} value={form.delivery_date} onChange={(e) => setForm({ ...form, delivery_date: e.target.value })} />
-            <div style={styles.sub}>Delivered করলেই তারিখ নিজে বসবে। মজুরি এখানে বসালে rider-এর পাওনায় নিজে যোগ হবে, আলাদা করে আর মজুরি entry দিও না।</div>
+            <div style={styles.sub}>Rider বাছলে মজুরি তার rate থেকে নিজে বসবে আর tracking-এ rider-এর নাম-ফোন দেখাবে। Delivered করলেই তারিখ নিজে বসবে। মজুরি পাওনায় নিজে যোগ হবে, আলাদা করে আর মজুরি entry দিও না।</div>
           </div>
           <div className="cf-grid2">
             <div className="field">
@@ -784,7 +792,7 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
         p_order_id: data.id,
         p_rider_id: form.rider_id || null,
         p_delivery_date: form.status === 'delivered' ? form.order_date : null,
-        p_wage_amount: wage,
+        p_wage_amount: form.wage_amount === '' ? null : wage,
       })
       if (riderError) riderWarn = ' তবে rider/মজুরি সেভ হয়নি, ধাপ ৩-এর SQL দেখো।'
     }
@@ -801,7 +809,7 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
   }
 
   return (
-    <div style={styles.box}>
+    <div style={styles.box} data-da-own="1">
       <style>{CF_CSS}</style>
       <div style={styles.title}>📞 ফোন/WhatsApp অর্ডার যোগ করুন</div>
       <p style={styles.sub}>পুরনো দিনের অর্ডার যোগ করলে timer বা alert বাজবে না। আজকের নতুন অর্ডারেও Telegram alert যাবে না, কারণ তুমি নিজেই যোগ করছো।</p>
@@ -940,10 +948,18 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
       <div className="cf-grid2" style={{ marginTop: 12 }}>
         <div className="field">
           <label>Rider কে দিলো</label>
-          <select value={form.rider_id} onChange={(e) => setForm({ ...form, rider_id: e.target.value })}>
+          <select value={form.rider_id} onChange={(e) => {
+            const rider = riders.find((r) => r.id === e.target.value)
+            setForm({
+              ...form,
+              rider_id: e.target.value,
+              wage_amount: rider && !rider.is_owner && Number(rider.rate_per_delivery || 0) > 0
+                ? String(rider.rate_per_delivery) : '',
+            })
+          }}>
             <option value="">Rider বাছা হয়নি</option>
             {riders.filter((r) => r.active !== false).map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
+              <option key={r.id} value={r.id}>{r.name}{r.is_owner ? ' (আমি নিজে)' : ''}</option>
             ))}
           </select>
         </div>
