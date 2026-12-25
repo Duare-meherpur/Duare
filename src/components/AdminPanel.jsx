@@ -12,6 +12,7 @@ import AdminOrderControls from './AdminOrderControls.jsx'
 
 import ReportPanel from './ReportPanel.jsx'
 import CashflowPanel from './cashflow/CashflowPanel.jsx'
+import OrderAccount from './cashflow/OrderAccount.jsx'
 
 const STATUS = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
 const STATUS_KEYS = Object.keys(STATUS)
@@ -49,6 +50,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [orders, setOrders] = useState([])
   const [orderActionBusy, setOrderActionBusy] = useState({})
   const [orderMgmtOpen, setOrderMgmtOpen] = useState({}) // নিজে খুললে/বন্ধ করলে সেই অবস্থা
+  const [openAccountOrderId, setOpenAccountOrderId] = useState('')
   const [loadingData, setLoadingData] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
@@ -835,15 +837,29 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <div className="da-order-meta"><a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · {new Date(o.created_at).toLocaleString('bn-BD')}</div>
           {o.note && <div className="da-order-note">মন্তব্য: {o.note}</div>}
           <details className="da-order-items da-order-items-disclosure">
-            <summary>পণ্যের তালিকা · {toBnDigits((o.items || []).length)}টি{o.items?.[0]?.name ? ' · ' + o.items[0].name : ''}</summary>
-            {(o.items || []).map((i, idx) => (
-              <div className="da-order-item" key={idx}><span>{i.name}</span><span>{toBnDigits(i.qty)} × {i.unit}</span></div>
+            <summary>পণ্যের তালিকা · {toBnDigits((o.items_snapshot || o.items || []).length)}টি{(o.items_snapshot || o.items)?.[0]?.name ? ' · ' + (o.items_snapshot || o.items)[0].name : ''}</summary>
+            {(o.items_snapshot || o.items || []).map((i, idx) => (
+              <div className="da-order-item" key={idx}>
+                <span>{i.name}{i.available === false ? ' · পাওয়া যায়নি' : ''}</span>
+                <span>{toBnDigits(i.qty)} × {i.unit}</span>
+              </div>
             ))}
           </details>
           {o.status === 'new' && <button type="button" className="da-order-quick-confirm" disabled={!!orderActionBusy[o.id]} onClick={() => setOrderStatus(o, 'confirmed')}>{orderActionBusy[o.id] ? 'কনফার্ম হচ্ছে…' : '✓ অর্ডার কনফার্ম করুন'}</button>}
           <details className="da-order-management" open={isOrderMgmtOpen(o)}>
-            <summary onClick={(e) => { e.preventDefault(); toggleOrderMgmt(o) }}><span>অর্ডার পরিচালনা</span><small>স্ট্যাটাস · রাইডার · WhatsApp · ট্র্যাকিং</small></summary>
+            <summary onClick={(e) => { e.preventDefault(); toggleOrderMgmt(o) }}><span>অর্ডার পরিচালনা</span><small>স্ট্যাটাস · রাইডার · WhatsApp · ট্র্যাকিং · হিসাব</small></summary>
             <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
+            <button
+              type="button"
+              className="btn btn-ghost btn-block"
+              style={{ marginTop: 10 }}
+              onClick={() => setOpenAccountOrderId(openAccountOrderId === String(o.id) ? '' : String(o.id))}
+            >
+              {openAccountOrderId === String(o.id) ? '🧾 অর্ডারের হিসাব বন্ধ করুন' : '🧾 অর্ডারের হিসাব'}
+            </button>
+            {openAccountOrderId === String(o.id) && (
+              <OrderAccount order={o} onChanged={handleOrderUpdated} />
+            )}
             <div className="row da-order-call-row"><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 গ্রাহককে কল করুন</a></div>
           </details>
         </div>
@@ -1047,6 +1063,7 @@ function AdminCustomBoxes() {
     </div>
   )
 }
+
 
 
 
