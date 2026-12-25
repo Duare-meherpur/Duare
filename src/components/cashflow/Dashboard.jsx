@@ -27,6 +27,10 @@ const dateText = (value) => {
   const [y, m, d] = String(value).slice(0, 10).split('-')
   return toBn(`${d}/${m}/${y}`)
 }
+const timeText = (iso) => (iso
+  ? toBn(new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit', hour12: true }).replace('am', 'সকাল').replace('pm', 'বিকাল'))
+  : '—')
+const minutesBetween = (a, b) => (a && b ? Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000)) : null)
 const METHODS = [['cash', 'নগদ (Cash)'], ['bkash', 'bKash'], ['nagad', 'Nagad'], ['bank', 'ব্যাংক'], ['other', 'অন্য']]
 const DUE_SIGN = { wage_due: 1, bonus: 1, advance_return: 1, wage_paid: -1, advance: -1, deduction: -1, cash_returned: 0 }
 const DISCOVERY_BN = { facebook: 'Facebook', friend: 'পরিচিতের কাছে শুনে', leaflet: 'লিফলেট', shop: 'দোকানে দেখে', repeat: 'আগের customer', other: 'অন্য' }
@@ -80,6 +84,7 @@ export default function Dashboard() {
       ['riders', supabase.from('cf_riders').select('*')],
       ['riderEntries', supabase.from('cf_rider_entries').select('*').limit(3000)],
       ['riderDays', supabase.from('cf_rider_days').select('*').limit(2000)],
+      ['statusTimes', supabase.rpc('cf_order_status_times')],
     ]
     const results = await Promise.all(tables.map(([, q]) => q))
     const out = {}
@@ -116,18 +121,20 @@ export default function Dashboard() {
     const accountByOrder = {}
     data.accounts.forEach((a) => { accountByOrder[String(a.order_id)] = a })
     const isTest = (o) => !!accountByOrder[String(o.id)]?.is_test
-    const deliveredDate = (o) => accountByOrder[String(o.id)]?.delivery_date || o.delivery_date || dhakaDate(o.status_updated_at || o.created_at)
+    const timesByOrder = {}
+    ;(data.statusTimes || []).forEach((row) => { timesByOrder[String(row.order_id)] = row })
+    const deliveredDate = (o) => dhakaDate(timesByOrder[String(o.id)]?.delivered_at)
+      || accountByOrder[String(o.id)]?.delivery_date || o.delivery_date || dhakaDate(o.status_updated_at || o.created_at)
     const wageOf = (o) => Number(accountByOrder[String(o.id)]?.wage_amount ?? o.wage_amount ?? 0)
-    const fareOf = (o) => {
-      const a = accountByOrder[String(o.id)]
-      return a?.fare_paid_by === 'owner' ? Number(a.vehicle_fare || 0) : 0
-    }
+    const fareOf = (o) => Number(accountByOrder[String(o.id)]?.vehicle_fare || 0)
     const delivered = data.orders.filter((o) => o.status === 'delivered' && !isTest(o) && inRange(deliveredDate(o)))
     const sales = delivered.reduce((s, o) => s + Number(o.total_amount || 0), 0)
     const deliveryIncome = delivered.reduce((s, o) => s + Number(o.delivery_charge || 0), 0)
     const profitKnownOrders = delivered.filter((o) => o.profit_amount !== null && o.profit_amount !== undefined)
     const profitKnown = profitKnownOrders.reduce((s, o) => s + Number(o.profit_amount || 0), 0)
-    const profitMissing = delivered.length - profitKnownOrders.length
+    const costMissing = (o) => itemsOf(o).some((i) => i.available !== false
+      && (i.cost_price === null || i.cost_price === undefined || i.cost_price === ''))
+    const profitMissing = delivered.filter((o) => o.profit_amount === null || o.profit_amount === undefined || costMissing(o)).length
     const wage = delivered.reduce((s, o) => s + wageOf(o), 0)
     const fare = delivered.reduce((s, o) => s + fareOf(o), 0)
     const expenseRows = data.expenses.filter((e) => !e.cancelled_at && inRange(String(e.expense_date).slice(0, 10)))
@@ -198,6 +205,11 @@ export default function Dashboard() {
     let riderDue = 0
     data.riders.forEach((r) => {
       let due = 0
+      data.accounts.forEach((a) => {
+        if (a.rider_id !== r.id || a.is_test) return
+        const order = data.orders.find((o) => String(o.id) === String(a.order_id))
+        if (order && order.status === 'delivered') due += Number(a.wage_amount || 0)
+      })
       data.riderEntries.forEach((e) => {
         if (e.rider_id === r.id && !e.cancelled_at) due += (DUE_SIGN[e.kind] || 0) * Number(e.amount || 0)
       })
@@ -212,7 +224,13 @@ export default function Dashboard() {
     const riderCashExpense = data.expenses
       .filter((e) => !e.cancelled_at && e.paid_by === 'rider' && e.method === 'cash')
       .reduce((s, e) => s + Number(e.amount || 0), 0)
-    const cashWithRider = floatGiven + cashWithRiderCollected - cashReturned - riderCashExpense
+    const riderFarePaid = data.accounts
+      .filter((a) => !a.is_test && a.fare_paid_by === 'rider')
+      .reduce((s, a) => s + Number(a.vehicle_fare || 0), 0)
+    const riderCashRefund = data.payments
+      .filter((p) => !p.cancelled_at && p.kind === 'refund' && p.method === 'cash' && p.handled_by === 'rider' && !testOrderIds.has(String(p.order_id)))
+      .reduce((s, p) => s + Number(p.amount || 0), 0)
+    const cashWithRider = floatGiven + cashWithRiderCollected - cashReturned - riderCashExpense - riderFarePaid - riderCashRefund
 
     const byProduct = new Map()
     delivered.forEach((o) => itemsOf(o).filter((i) => i.available !== false).forEach((i) => {
@@ -243,15 +261,20 @@ export default function Dashboard() {
       if (a?.discovery) discoveryCounts[a.discovery] = (discoveryCounts[a.discovery] || 0) + 1
       if (a?.problem_note) problemCount += 1
     })
-    const timed = delivered.filter((o) => o.timer_target_at && o.status_updated_at)
-    const onTime = timed.filter((o) => new Date(o.status_updated_at) <= new Date(o.timer_target_at)).length
+    const deliveredAt = (o) => timesByOrder[String(o.id)]?.delivered_at || o.status_updated_at
+    const timed = delivered.filter((o) => o.timer_target_at && deliveredAt(o))
+    const onTime = timed.filter((o) => new Date(deliveredAt(o)) <= new Date(o.timer_target_at)).length
+    const timeRows = delivered
+      .map((o) => ({ order: o, times: timesByOrder[String(o.id)] || {} }))
+      .filter((row) => row.times.confirmed_at || row.times.out_at || row.times.delivered_at)
+      .sort((a, b) => new Date(b.times.delivered_at || b.order.created_at) - new Date(a.times.delivered_at || a.order.created_at))
 
     return {
       delivered, deliveredDate, wageOf, fareOf, sales, deliveryIncome, profitKnown, profitMissing,
       wage, fare, expenseTotal, netProfit, buyTotal, cashIn, cashOut, bkashToRider,
       customerDue, dueOrders, supplierDue, riderDue, cashWithRider,
       topProducts, repeatCustomers, discoveryCounts, problemCount,
-      timedCount: timed.length, onTime,
+      timedCount: timed.length, onTime, timeRows,
     }
   }, [data, range])
 
@@ -265,7 +288,7 @@ export default function Dashboard() {
       ['পণ্যের লাভ (profit_amount)', Math.round(calc.profitKnown * 100) / 100],
       ['কেনা দাম জানা নেই এমন অর্ডার', calc.profitMissing],
       ['Rider মজুরি', Math.round(calc.wage * 100) / 100],
-      ['রিকশা ভাড়া (মালিক দিয়েছে)', Math.round(calc.fare * 100) / 100],
+      ['রিকশা ভাড়া (সব)', Math.round(calc.fare * 100) / 100],
       ['অন্য খরচ', Math.round(calc.expenseTotal * 100) / 100],
       ['আসল লাভ' + (calc.profitMissing > 0 ? ' (অসম্পূর্ণ)' : ''), Math.round(calc.netProfit * 100) / 100],
       ['পাইকারি কেনা', Math.round(calc.buyTotal * 100) / 100],
@@ -315,7 +338,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div>
+    <div data-da-own="1">
       <style>{CF_CSS}</style>
       <div style={styles.chipRow}>
         {[['today', 'আজ'], ['week', 'এই সপ্তাহ'], ['month', 'এই মাস'], ['custom', 'তারিখ বেছে']].map(([key, label]) => (
@@ -361,7 +384,7 @@ export default function Dashboard() {
             <div style={styles.line}><span>পণ্যের লাভ</span><b>{money(calc.profitKnown)}</b></div>
             <div style={styles.line}><span>+ Delivery আয়</span><b>{money(calc.deliveryIncome)}</b></div>
             <div style={styles.line}><span>− Rider মজুরি</span><b>{money(calc.wage)}</b></div>
-            <div style={styles.line}><span>− রিকশা ভাড়া (মালিক দিয়েছে)</span><b>{money(calc.fare)}</b></div>
+            <div style={styles.line}><span>− রিকশা ভাড়া (যেই দিক)</span><b>{money(calc.fare)}</b></div>
             <div style={styles.line}><span>− অন্য খরচ</span><b>{money(calc.expenseTotal)}</b></div>
             <div style={styles.line}><span><b>আসল লাভ{calc.profitMissing > 0 ? ' (অসম্পূর্ণ)' : ''}</b></span><b>{money(calc.netProfit)}</b></div>
             <p style={styles.sub}>রিকশা ভাড়া অর্ডারের হিসাবে লিখলে খরচে আবার লিখো না, তাহলে দুইবার কাটবে। ভাংতি আয়ও না, খরচও না।</p>
@@ -407,6 +430,24 @@ export default function Dashboard() {
             ))}
             <div style={styles.line}><span>সমস্যা লেখা অর্ডার</span><b>{toBn(calc.problemCount)}টা</b></div>
             <p style={styles.sub}>কীভাবে জানল আর সমস্যা অর্ডারের হিসাব খুলে লিখতে পারবে।</p>
+          </div>
+
+          <div style={styles.card}>
+            <div style={styles.title}>সময়ের হিসাব (confirm → পৌঁছানো)</div>
+            {calc.timeRows.length === 0 && <p style={styles.sub}>এই সময়ে সময়ের তথ্য নেই। ধাপ ৫-এর SQL চালানো হয়েছে কি না দেখো।</p>}
+            {calc.timeRows.slice(0, 30).map(({ order, times }) => {
+              const mins = minutesBetween(times.confirmed_at, times.delivered_at)
+              return (
+                <div key={order.id} style={styles.line}>
+                  <span>{orderCode(order)} · {order.name || ''}</span>
+                  <span style={{ textAlign: 'right' }}>
+                    confirm {timeText(times.confirmed_at)} · বের {timeText(times.out_at)} · পৌঁছাল {timeText(times.delivered_at)}
+                    {mins !== null ? <><br /><b>{toBn(mins)} মিনিট</b></> : null}
+                  </span>
+                </div>
+              )
+            })}
+            {calc.timeRows.length > 30 && <p style={styles.sub}>আরো {toBn(calc.timeRows.length - 30)}টা অর্ডার আছে, তারিখ ছোট করে দেখো।</p>}
           </div>
 
           <div style={styles.card}>
