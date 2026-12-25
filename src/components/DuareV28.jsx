@@ -187,23 +187,47 @@ export function AdminSections({ products }) {
     if (error) { setMsg('হয়নি: ' + error.message); return }
     setMsg(ok || 'হয়ে গেছে ✅'); load()
   }
+  const swapRowsSafely = async (table, aFilters, bFilters, aSort, bSort) => {
+    if (aSort === bSort) return
+    const temporary = Math.max(aSort, bSort) + 1
+    const update = (filters, sort) => {
+      let qx = supabase.from(table).update({ sort_order: sort })
+      Object.entries(filters).forEach(([key, value]) => { qx = qx.eq(key, value) })
+      return qx.select('sort_order')
+    }
+    const first = await update(aFilters, temporary)
+    if (first.error || !first.data?.length) throw first.error || new Error('প্রথম item পাওয়া যায়নি; permission দেখুন।')
+    const second = await update(bFilters, aSort)
+    if (second.error || !second.data?.length) {
+      await update(aFilters, aSort)
+      throw second.error || new Error('দ্বিতীয় item পাওয়া যায়নি; আগের ক্রম ফিরিয়ে দেওয়া হয়েছে।')
+    }
+    const third = await update(aFilters, bSort)
+    if (third.error || !third.data?.length) {
+      await Promise.all([update(aFilters, aSort), update(bFilters, bSort)])
+      throw third.error || new Error('ক্রম বদল সম্পূর্ণ হয়নি; আগের ক্রম ফিরিয়ে দেওয়া হয়েছে।')
+    }
+  }
   const swap = async (list, idx, dir, table, key) => {
     const other = idx + dir
     if (other < 0 || other >= list.length) return
     const a = list[idx], b = list[other]
-    const first = await supabase.from(table).update({ sort_order: b.sort_order }).eq(key, a[key])
-    if (first.error) { setMsg('ক্রম বদল হয়নি: ' + first.error.message); return }
-    const second = await supabase.from(table).update({ sort_order: a.sort_order }).eq(key, b[key])
-    if (second.error) setMsg('ক্রম বদল হয়নি: ' + second.error.message); else load()
+    try {
+      await swapRowsSafely(table, { [key]: a[key] }, { [key]: b[key] }, Number(a.sort_order) || 0, Number(b.sort_order) || 0)
+      setMsg('ক্রম বদলেছে ✅'); load()
+    } catch (e) { setMsg('ক্রম বদল হয়নি: ' + (e?.message || e)) }
   }
   const swapLink = async (list, idx, dir) => {
     const other = idx + dir
     if (other < 0 || other >= list.length) return
     const a = list[idx], b = list[other]
-    const first = await supabase.from('home_section_products').update({ sort_order: b.sort_order }).eq('section_id', a.section_id).eq('product_id', a.product_id)
-    if (first.error) { setMsg('পণ্যের ক্রম বদল হয়নি: ' + first.error.message); return }
-    const second = await supabase.from('home_section_products').update({ sort_order: a.sort_order }).eq('section_id', b.section_id).eq('product_id', b.product_id)
-    if (second.error) setMsg('পণ্যের ক্রম বদল হয়নি: ' + second.error.message); else load()
+    try {
+      await swapRowsSafely('home_section_products',
+        { section_id: a.section_id, product_id: a.product_id },
+        { section_id: b.section_id, product_id: b.product_id },
+        Number(a.sort_order) || 0, Number(b.sort_order) || 0)
+      setMsg('পণ্যের ক্রম বদলেছে ✅'); load()
+    } catch (e) { setMsg('পণ্যের ক্রম বদল হয়নি: ' + (e?.message || e)) }
   }
   const searchResults = (products || []).filter((p) => {
     const s = q.trim().toLowerCase()
