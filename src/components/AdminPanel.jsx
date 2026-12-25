@@ -28,6 +28,15 @@ const formatCalcPrice = (value) => toBnDigits(String(value).replace(/(\.\d*?)0+$
 
 export default function AdminPanel({ settings, onClose, onSaved }) {
   const [session, setSession] = useState(null)
+  // ধাপ ০: শুধু session থাকলেই panel খুলবে না, is_admin() যাচাই লাগবে।
+  // checking = যাচাই চলছে, login = লগইন পর্দা, mfa = 2-step কোডের পর্দা,
+  // denied = এই account admin না, ok = panel খুলবে।
+  const [adminState, setAdminState] = useState('checking')
+  const [mfaFactorId, setMfaFactorId] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [mfaError, setMfaError] = useState('')
+  const [mfaBusy, setMfaBusy] = useState(false)
+  const adminOkUserRef = useRef('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
@@ -142,6 +151,45 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     return () => sub.subscription.unsubscribe()
   }, [])
 
+  // ধাপ ০: admin যাচাই। Customer-এর anonymous session-ও "session", তাই
+  // session দেখে panel খোলা যাবে না। 2-step বাধ্যতামূলক থাকলে is_admin()
+  // কোড দেওয়ার আগে false দেবে, তখন কোডের পর্দা দেখাবে, আটকে যাবে না।
+  useEffect(() => {
+    let alive = true
+    if (!session || session.user?.is_anonymous) {
+      adminOkUserRef.current = ''
+      setAdminState('login')
+      return undefined
+    }
+    if (adminOkUserRef.current && adminOkUserRef.current === session.user.id) {
+      setAdminState('ok')
+      return undefined
+    }
+    setAdminState('checking')
+    ;(async () => {
+      const { data, error } = await supabase.rpc('is_admin')
+      if (!alive) return
+      if (!error && data === true) {
+        adminOkUserRef.current = session.user.id
+        setAdminState('ok')
+        return
+      }
+      try {
+        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+        const { data: lf } = await supabase.auth.mfa.listFactors()
+        if (!alive) return
+        const factor = (lf?.totp || []).find((f) => f.status === 'verified')
+        if (factor && aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2') {
+          setMfaFactorId(factor.id)
+          setAdminState('mfa')
+          return
+        }
+      } catch { /* 2-step না থাকলে নিচে denied হবে */ }
+      if (alive) setAdminState('denied')
+    })()
+    return () => { alive = false }
+  }, [session])
+
   const loadAll = async () => {
     setLoadingData(true)
     try {
@@ -164,18 +212,18 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       setLoadingData(false)
     }
   }
-  useEffect(() => { if (session) loadAll() }, [session])
+  useEffect(() => { if (adminState === 'ok') loadAll() }, [adminState])
 
   // Realtime: নতুন অর্ডার এলে তালিকা রিফ্রেশ + (ঐচ্ছিক) আওয়াজ
   useEffect(() => {
-    if (!session) return
+    if (adminState !== 'ok') return
     const ch = supabase.channel('shop_orders_admin').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shop_orders' }, (payload) => {
       setOrders((prev) => [payload.new, ...prev.filter((x) => x.id !== payload.new.id)])
       if (soundOn) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); const title = '🔔 নতুন DUARE অর্ডার #' + (payload.new.order_no || ''); const body = (payload.new.name || '') + ' · ' + (payload.new.phone || ''); if ('Notification' in window && Notification.permission === 'granted') { if (navigator.serviceWorker && navigator.serviceWorker.ready) { navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: 'duare-order-' + payload.new.id })).catch(() => { try { new Notification(title, { body }) } catch {} }) } else { try { new Notification(title, { body }) } catch {} } } const ctx = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.45, 0.9].forEach((delay) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + 0.35) }) } catch {} }
       setMsg({ type: 'ok', text: '🔔 নতুন অর্ডার এসেছে: #' + (payload.new.order_no || '') })
     }).subscribe()
     return () => { supabase.removeChannel(ch) }
-  }, [session, soundOn])
+  }, [adminState, soundOn])
 
   const login = async (e) => {
     e.preventDefault(); setLoginError(''); setLoggingIn(true)
@@ -191,8 +239,29 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     try {
       const { error } = await supabase.auth.signOut()
       if (error) setMsg({ type: 'err', text: 'লগআউট হয়নি: ' + error.message })
-      else setSession(null)
+      else { setSession(null); adminOkUserRef.current = ''; setAdminState('login') }
     } catch (error) { setMsg({ type: 'err', text: 'লগআউট হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' }) }
+  }
+  // ধাপ ০: gate-এর পর্দা থেকে 2-step কোড যাচাই
+  const verifyAdminMfa = async (e) => {
+    e.preventDefault(); setMfaError('')
+    const cleanCode = mfaCode.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '')
+    if (cleanCode.length !== 6) { setMfaError('৬ সংখ্যার কোড বসান। মাঝে গ্যাপ থাকলেও চলবে।'); return }
+    setMfaBusy(true)
+    try {
+      const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId: mfaFactorId })
+      if (e1) throw e1
+      const { error: e2 } = await supabase.auth.mfa.verify({ factorId: mfaFactorId, challengeId: ch.id, code: cleanCode })
+      if (e2) throw e2
+      setMfaCode('')
+      const { data, error } = await supabase.rpc('is_admin')
+      if (!error && data === true) {
+        adminOkUserRef.current = session?.user?.id || ''
+        setAdminState('ok')
+      } else setAdminState('denied')
+    } catch (err) {
+      setMfaError('কোড মেলেনি। Authenticator-এর DUARE Admin কোডটা দিন। ফোনের সময় Automatic আছে কি না দেখুন।')
+    } finally { setMfaBusy(false) }
   }
   // প্রতিটা বাটন নিজের আলাদা পেজ খুলবে: orders / customers / hisab / security
   const openReport = (page = 'orders') => goTo('report', page)
@@ -487,7 +556,25 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank')
   }
 
-  if (!session) {
+  if (adminState === 'checking') {
+    return <div className="admin"><h1>DUARE — অ্যাডমিন</h1><p className="note">যাচাই হচ্ছে…</p></div>
+  }
+
+  if (adminState === 'mfa') {
+    return <div className="admin"><h1>DUARE — 2-step যাচাই</h1><p className="note">Authenticator অ্যাপের DUARE Admin-এর ৬ সংখ্যার কোড বসান।</p>
+      <form onSubmit={verifyAdminMfa}><div className="field"><label>কোড</label><input inputMode="numeric" autoComplete="one-time-code" required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="৬ সংখ্যার কোড" /></div>
+      {mfaError && <div className="msg err">{mfaError}</div>}
+      <button className="btn btn-navy btn-block" style={{ marginTop: 14 }} disabled={mfaBusy}>{mfaBusy ? 'যাচাই হচ্ছে...' : 'যাচাই করুন'}</button></form>
+      <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={logout}>লগআউট</button></div>
+  }
+
+  if (adminState === 'denied') {
+    return <div className="admin"><h1>DUARE — অ্যাডমিন</h1><p className="note">এই account দিয়ে admin panel খুলবে না। Admin-এর ইমেইল দিয়ে লগইন করুন।</p>
+      <button className="btn btn-navy btn-block" style={{ marginTop: 14 }} onClick={logout}>লগআউট করে আবার লগইন</button>
+      <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={onClose}>← হোমে ফিরুন</button></div>
+  }
+
+  if (adminState !== 'ok' || !session) {
     return <div className="admin"><h1>DUARE — অ্যাডমিন লগইন</h1><p className="note">ইমেইল + পাসওয়ার্ড দিয়ে লগইন করুন। সাইন-আপ বন্ধ আছে।</p>
       <form onSubmit={login}><div className="field"><label>ইমেইল</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" /></div>
       <div className="field"><label>পাসওয়ার্ড</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="পাসওয়ার্ড" /></div>
@@ -954,5 +1041,6 @@ function AdminCustomBoxes() {
     </div>
   )
 }
+
 
 
