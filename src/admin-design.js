@@ -2072,7 +2072,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     '.da-v30-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}',
     '.da-v30-btns>a{display:flex;min-width:0;text-decoration:none}.da-v30-btns>a>button{width:100%}',
     '.da-v30-btns>button:only-child,.da-v30-btns>a:only-child{grid-column:1/-1}',
-    '#da-v30-follow .da-v30-follow-btns{grid-template-columns:repeat(3,minmax(0,1fr))}',
+    '#da-v30-follow .da-v30-follow-btns{grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr) minmax(0,.9fr)}',
+    'body.duare-admin-page #da-v30-follow .da-v30-follow-btns button{padding:8px 4px!important;font-size:13.5px!important;white-space:nowrap}',
     '#da-v30-follow .da-v30-follow-btns .da-v30-tick{grid-column:1/-1}',
     'body.duare-admin-page #da-v30-timer button,body.duare-admin-page #da-v30-follow button,.da-v30-alert button{margin:0!important;min-height:42px!important;border:1px solid #d7e1ec!important;border-radius:12px!important;padding:8px 10px!important;background:#eef2f7!important;color:#102A4A!important;font-weight:700!important;font-size:14px!important;line-height:1.3!important;box-shadow:none!important;cursor:pointer}',
     'body.duare-admin-page #da-v30-timer button.primary,body.duare-admin-page #da-v30-follow button.primary,.da-v30-alert button.primary{background:#16365e!important;border-color:#16365e!important;color:#fff!important}',
@@ -2300,7 +2301,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
 
   function renderFollow() {
     var lists = followLists(Date.now());
-    var html = '<h3>আজকের খোঁজ নেওয়া</h3>';
+    var html = '';
     if (!state.loaded) {
       html += '<p class="da-v30-sub">Load হচ্ছে...</p>';
       setPanel(followPanel, html);
@@ -2646,12 +2647,30 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       if (mini.textContent !== label) mini.textContent = label;
     });
   }
+  function syncFollowTile() {
+    /* 'আরও' পেজের tile-এ বাকি কতজন, সেটা ছোট করে দেখানো হয়। */
+    var el = document.querySelector('[data-da-follow-count]');
+    if (!el) return;
+    var text;
+    if (!state.loaded) {
+      text = 'Delivered order-এর খোঁজ নিন';
+    } else {
+      var lists = followLists(Date.now());
+      var parts = [];
+      if (lists.remaining) parts.push('বাকি ' + bn(lists.remaining) + ' জন');
+      if (lists.prev.length) parts.push('আগের বাকি ' + bn(lists.prev.length) + ' জন');
+      text = parts.length ? parts.join(' · ') : 'সব খোঁজ নেওয়া শেষ ✓';
+    }
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   function ensurePlacement() {
     /* রিপোর্ট/কাস্টমার/হিসাব/পাসওয়ার্ড পেজেও নিচে 'আরও' tab-ই active থাকে,
-       তাই tab দেখে পেজ বোঝা যায় না। পেজের নিজের heading দেখে ঠিক করা হয়,
-       যাতে follow panel শুধু 'আরও' পেজেই থাকে, রিপোর্ট পেজে ঢুকে না যায়। */
-    var ordersVisible = !!findText('অর্ডার ব্যবস্থাপনা', true);
-    var moreVisible = !ordersVisible && !!findText('ব্যবসার হিসাব ও কাস্টমার', true);
+       তাই tab দেখে পেজ বোঝা যায় না। পেজের নিজের heading দেখে ঠিক করা হয়।
+       খোঁজ নেওয়ার list এখন নিজের আলাদা পেজে, 'আরও' পেজে শুধু tile থাকে। */
+    var followSlot = document.querySelector('[data-da-follow-slot]');
+    var ordersVisible = !followSlot && !!findText('অর্ডার ব্যবস্থাপনা', true);
+    var moreVisible = !followSlot && !ordersVisible && !!findText('ব্যবসার হিসাব ও কাস্টমার', true);
     if (ordersVisible && !moreVisible) {
       if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
       if (!timerPanel.parentNode || !visible(timerPanel)) {
@@ -2668,14 +2687,14 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
       renderTimer();
       syncMiniTimers();
+    } else if (followSlot) {
+      if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
+      if (followPanel.parentNode !== followSlot) followSlot.appendChild(followPanel);
+      renderFollow();
     } else if (moreVisible) {
       if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
-      var businessHead = findText('ব্যবসার হিসাব ও কাস্টমার', true);
-      var businessSection = businessHead && businessHead.closest ? businessHead.closest('section') : null;
-      if (businessSection && businessSection.parentNode && followPanel.nextSibling !== businessSection) {
-        businessSection.parentNode.insertBefore(followPanel, businessSection);
-      }
-      renderFollow();
+      if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
+      syncFollowTile();
     } else {
       if (timerPanel.parentNode) timerPanel.parentNode.removeChild(timerPanel);
       if (followPanel.parentNode) followPanel.parentNode.removeChild(followPanel);
