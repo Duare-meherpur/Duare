@@ -1,8 +1,9 @@
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits } from '../lib/format.js'
 
-// DUARE রিপোর্ট: অর্ডার / কাস্টমার / হিসাব
+// DUARE আলাদা পেজ: রিপোর্ট / কাস্টমার / বিক্রি ও লাভ / 2-step ও ব্যাকআপ
 // ডাটা আসে RLS-এর ভেতর দিয়ে, শুধু অ্যাডমিনই সব অর্ডার পায়।
 
 const STATUS = {
@@ -94,7 +95,7 @@ const S = {
 let reportCache = null
 const reportCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - 13); return d.toISOString() }
 
-export default function ReportPanel({ initialTab = 'orders', initialSection = '' } = {}) {
+export default function ReportPanel({ initialTab = 'orders', initialSection = '', onPageChange } = {}) {
   const [orders, setOrders] = useState([])
   const [products, setProducts] = useState([])
   const [costs, setCosts] = useState({})
@@ -103,7 +104,19 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [error, setError] = useState('')
   const [dataWarning, setDataWarning] = useState('')
   const [toast, setToast] = useState('')
-  const [tab, setTab] = useState(['orders', 'customers', 'hisab'].includes(initialTab) ? initialTab : 'orders')
+  // কোন বাটন থেকে এসেছে, সেই পেজটাই প্রথমে দেখাবে।
+  // ভেতরের chip দিয়েও আগের মতোই পেজ বদলানো যাবে, তবে নাম আর
+  // content আলাদা থাকবে, তাই একই পেজ মনে হবে না।
+  const pageFromProps = initialSection === 'security' || initialTab === 'security'
+    ? 'security'
+    : (['orders', 'customers', 'hisab'].includes(initialTab) ? initialTab : 'orders')
+  const [tab, setTab] = useState(pageFromProps)
+  useEffect(() => { setTab(pageFromProps) }, [pageFromProps])
+  const changePage = (page) => {
+    if (page === tab) return
+    setTab(page)
+    if (onPageChange) onPageChange(page)
+  }
   const [preset, setPreset] = useState('today')
   const [customFrom, setCustomFrom] = useState(dateKey(new Date()))
   const [customTo, setCustomTo] = useState(dateKey(new Date()))
@@ -125,7 +138,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [costSearch, setCostSearch] = useState('')
   const [costDraft, setCostDraft] = useState({})
   const [mfa, setMfa] = useState({ aal: '', next: '', factors: [], qr: '', secret: '', factorId: '', code: '', msg: '' })
-  const securitySectionRef = useRef(null)
   const soundRef = useRef(soundOn)
   useEffect(() => { soundRef.current = soundOn; try { localStorage.setItem('duare-sound', soundOn ? '1' : '0') } catch {} }, [soundOn])
   const knownIds = useRef(new Set())
@@ -559,28 +571,44 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     await checkMfa(); await fetchAll(true)
   }
 
-  useEffect(() => {
-    if (initialSection !== 'security') return undefined
-    const timer = window.setTimeout(() => securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350)
-    return () => window.clearTimeout(timer)
-  }, [initialSection])
+  useEffect(() => { window.scrollTo(0, 0) }, [tab])
 
   const maxChart = Math.max(...chart.map((c) => c.sales), 1)
   const presetBtn = (key, text) => (
     <button style={S.chip(preset === key)} onClick={() => setPreset(key)}>{text}</button>
   )
+  const PAGE = {
+    orders: ['রিপোর্ট', 'অর্ডার খোঁজা, Excel ও PDF'],
+    customers: ['কাস্টমার', 'ক্রেতা, ফোন ও কেনাকাটা'],
+    hisab: ['বিক্রি ও লাভ', 'দিন/মাস ও পণ্যের হিসাব'],
+    security: ['2-step ও ব্যাকআপ', 'নিরাপত্তা ও ব্যাকআপ'],
+  }[tab] || ['রিপোর্ট', '']
+  // তারিখ আর উপরের হিসাবের কার্ড শুধু রিপোর্ট আর বিক্রি ও লাভ পেজে।
+  // কাস্টমার তালিকা সব সময়ের, তাই সেখানে তারিখের হিসাব দেখানো হয় না।
+  const showSummary = tab === 'orders' || tab === 'hisab'
 
   return (
     <div style={S.wrap}>
       <div style={{ ...S.row, justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0, color: '#102A4A' }}>রিপোর্ট</h2>
+        <div>
+          <h2 style={{ margin: 0, color: '#102A4A' }}>{PAGE[0]}</h2>
+          <p style={{ ...S.small, margin: '4px 0 0' }}>{PAGE[1]}</p>
+        </div>
         <button style={S.btnGhost} onClick={() => fetchAll(true)}>↻ আবার আনুন</button>
       </div>
+      {tab !== 'security' && (
+        <div style={S.chips}>
+          <button style={S.chip(tab === 'orders')} onClick={() => changePage('orders')}>রিপোর্ট</button>
+          <button style={S.chip(tab === 'customers')} onClick={() => changePage('customers')}>কাস্টমার</button>
+          <button style={S.chip(tab === 'hisab')} onClick={() => changePage('hisab')}>বিক্রি ও লাভ</button>
+        </div>
+      )}
       {toast && <div style={{ background: '#102A4A', color: '#fff', padding: 12, borderRadius: 12, marginTop: 10, fontWeight: 700 }}>{toast}</div>}
       {error && <div style={{ background: '#fff3cd', padding: 12, borderRadius: 12, marginTop: 10 }}>{error}</div>}
       {dataWarning && <div style={{ background: '#fff8e8', border: '1px solid #f0dfb6', padding: 12, borderRadius: 12, marginTop: 10 }}>{dataWarning}</div>}
       {loading && <p>আনা হচ্ছে…</p>}
 
+      {showSummary && (<>
       <div style={S.chips}>
         {presetBtn('today', 'আজ')}{presetBtn('week', 'এই সপ্তাহ')}{presetBtn('month', 'এই মাস')}
         {presetBtn('all', 'সব সময়')}{presetBtn('custom', 'তারিখ বেছে নিন')}
@@ -608,7 +636,9 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         {summary.pricePending > 0 && <> {bn(summary.pricePending)}টা অর্ডারে দাম বসানো বাকি, সেগুলো বিক্রিতে আসেনি।</>}
       </p>
 
-      <details ref={securitySectionRef} open style={{ ...S.card, marginBottom: 12, scrollMarginTop: 84 }}>
+      </>)}
+      {tab === 'security' && (
+      <details open style={{ ...S.card, marginBottom: 12, scrollMarginTop: 84 }}>
         <summary style={{ fontWeight: 800, cursor: 'pointer', minHeight: 44 }}>নিরাপত্তা ও ব্যাকআপ</summary>
         <p style={S.small}>
           2-step অবস্থা: {mfa.factors.some((f) => f.status === 'verified') ? 'চালু আছে' : 'চালু হয়নি'}
@@ -641,12 +671,8 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         </div>
         <p style={S.small}>ব্যাকআপে অর্ডার, কাস্টমারের নাম-ফোন, পণ্য, ক্যাটাগরি, হোম সেটিংস ও কেনা দামের তথ্য থাকে। ফাইলটি গোপন রাখুন, কাউকে পাঠাবেন না।</p>
       </details>
+      )}
 
-      <div style={S.chips}>
-        <button style={S.chip(tab === 'orders')} onClick={() => setTab('orders')}>অর্ডার</button>
-        <button style={S.chip(tab === 'customers')} onClick={() => setTab('customers')}>কাস্টমার</button>
-        <button style={S.chip(tab === 'hisab')} onClick={() => setTab('hisab')}>হিসাব</button>
-      </div>
 
       {tab === 'orders' && (
         <div>
@@ -926,4 +952,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     </div>
   )
 }
+
+
 
