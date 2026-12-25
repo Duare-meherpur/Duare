@@ -28,9 +28,9 @@ function AdminRoot() {
     return () => { alive = false }
   }, [])
 
-  // ৩০ মিনিট কোনো tap / click / key / scroll না হলে এই browser থেকে logout
+  // ১৫ মিনিট কোনো tap / click / key / scroll না হলে এই browser থেকে logout
   useEffect(() => {
-    const LIMIT = 30 * 60 * 1000
+    const LIMIT = 15 * 60 * 1000
     let lastActivity = Date.now()
     const markActive = () => { lastActivity = Date.now() }
     const events = ['pointerdown', 'keydown', 'touchstart', 'scroll']
