@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase.js'
 import AdminPanel from './components/AdminPanel.jsx'
 import './index.css'
 import './admin.css';
+import './admin-clean.css';
 import './admin-design.js';
 
 const DEFAULT_SETTINGS = {
