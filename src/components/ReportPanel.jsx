@@ -616,7 +616,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     setBackupLoading(true)
     try {
       const allOrders = await fetchOlder(true)
-      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments']
+      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses']
       const tables = {}
       for (const table of tableNames) {
         let rows = []
