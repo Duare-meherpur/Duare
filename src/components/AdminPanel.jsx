@@ -222,6 +222,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (adminState !== 'ok') return
     const ch = supabase.channel('shop_orders_admin').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shop_orders' }, (payload) => {
       setOrders((prev) => [payload.new, ...prev.filter((x) => x.id !== payload.new.id)])
+      // নিজে হাতে যোগ করা ফোন/WhatsApp অর্ডারে শব্দ, notification, banner বাজবে না।
+      const manualOrder = String(payload.new.admin_note || '').includes('হাতে যোগ')
+      if (manualOrder) return
       if (soundOn) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); const title = '🔔 নতুন DUARE অর্ডার #' + (payload.new.order_no || ''); const body = (payload.new.name || '') + ' · ' + (payload.new.phone || ''); if ('Notification' in window && Notification.permission === 'granted') { if (navigator.serviceWorker && navigator.serviceWorker.ready) { navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: 'duare-order-' + payload.new.id })).catch(() => { try { new Notification(title, { body }) } catch {} }) } else { try { new Notification(title, { body }) } catch {} } } const ctx = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.45, 0.9].forEach((delay) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + 0.35) }) } catch {} }
       setMsg({ type: 'ok', text: '🔔 নতুন অর্ডার এসেছে: #' + (payload.new.order_no || '') })
     }).subscribe()
