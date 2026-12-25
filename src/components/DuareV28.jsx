@@ -191,17 +191,19 @@ export function AdminSections({ products }) {
     const other = idx + dir
     if (other < 0 || other >= list.length) return
     const a = list[idx], b = list[other]
-    await supabase.from(table).update({ sort_order: b.sort_order }).eq(key, a[key])
-    const { error } = await supabase.from(table).update({ sort_order: a.sort_order }).eq(key, b[key])
-    if (error) setMsg('হয়নি: ' + error.message); else load()
+    const first = await supabase.from(table).update({ sort_order: b.sort_order }).eq(key, a[key])
+    if (first.error) { setMsg('ক্রম বদল হয়নি: ' + first.error.message); return }
+    const second = await supabase.from(table).update({ sort_order: a.sort_order }).eq(key, b[key])
+    if (second.error) setMsg('ক্রম বদল হয়নি: ' + second.error.message); else load()
   }
   const swapLink = async (list, idx, dir) => {
     const other = idx + dir
     if (other < 0 || other >= list.length) return
     const a = list[idx], b = list[other]
-    await supabase.from('home_section_products').update({ sort_order: b.sort_order }).eq('section_id', a.section_id).eq('product_id', a.product_id)
-    const { error } = await supabase.from('home_section_products').update({ sort_order: a.sort_order }).eq('section_id', b.section_id).eq('product_id', b.product_id)
-    if (error) setMsg('হয়নি: ' + error.message); else load()
+    const first = await supabase.from('home_section_products').update({ sort_order: b.sort_order }).eq('section_id', a.section_id).eq('product_id', a.product_id)
+    if (first.error) { setMsg('পণ্যের ক্রম বদল হয়নি: ' + first.error.message); return }
+    const second = await supabase.from('home_section_products').update({ sort_order: a.sort_order }).eq('section_id', b.section_id).eq('product_id', b.product_id)
+    if (second.error) setMsg('পণ্যের ক্রম বদল হয়নি: ' + second.error.message); else load()
   }
   const searchResults = (products || []).filter((p) => {
     const s = q.trim().toLowerCase()
