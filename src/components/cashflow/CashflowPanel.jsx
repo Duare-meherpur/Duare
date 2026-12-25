@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import OrderAccount, { ManualOrderForm } from './OrderAccount.jsx'
 
 // DUARE Cash Flow Control (হিসাব খাতা)
-// ধাপ ১: দোকান ও কেনা। বাকি অংশ পরের ধাপে আসবে।
+// ধাপ ১: দোকান ও কেনা। ধাপ ২: অর্ডারের হিসাব ও customer বাকি।
 
 const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯']
 const toBn = (value) => String(value ?? '').replace(/[0-9]/g, (d) => BN[Number(d)])
@@ -23,7 +24,7 @@ const money = (value) => {
   const text = n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
   return '৳' + toBn(text)
 }
-const qtyText = (value) => toBn(String(Number(value || 0)).replace(/\.?0+$/, ''))
+const qtyText = (value) => toBn(String(Number(value || 0)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''))
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 const dateText = (value) => {
   if (!value) return ''
@@ -41,6 +42,9 @@ const METHODS = [
 const methodLabel = (key) => (METHODS.find(([k]) => k === key) || [])[1] || ''
 const UNITS = ['কেজি', 'গ্রাম', 'লিটার', 'মিলি', 'পিস', 'প্যাকেট', 'ডজন', 'বস্তা', 'কার্টন', 'বোতল']
 const STATUS_BN = { new: 'নতুন', confirmed: 'কনফার্মড', packing: 'প্যাকিং', out_for_delivery: 'ডেলিভারির পথে', delivered: 'ডেলিভারড', cancelled: 'বাতিল' }
+const SOURCE_BN = { app: 'অ্যাপ', phone: 'ফোন', whatsapp: 'WhatsApp', other: 'অন্য' }
+const orderCode = (o) => o?.public_code || o?.order_no || ('#' + (o?.id || ''))
+const orderDateKey = (o) => o?.created_at ? new Date(o.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }) : ''
 
 const emptyItem = () => ({
   key: `${Date.now()}-${Math.random()}`,
@@ -77,7 +81,7 @@ const styles = {
 }
 
 export default function CashflowPanel({ products = [], orders = [] }) {
-  const [section, setSection] = useState('supplier')
+  const [section, setSection] = useState('order')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
@@ -85,6 +89,15 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   const [purchases, setPurchases] = useState([])
   const [items, setItems] = useState([])
   const [entries, setEntries] = useState([])
+  const [orderAccounts, setOrderAccounts] = useState([])
+  const [orderPayments, setOrderPayments] = useState([])
+  const [orderDataError, setOrderDataError] = useState('')
+  const [orderSearch, setOrderSearch] = useState('')
+  const [orderFilter, setOrderFilter] = useState('all')
+  const [selectedOrderId, setSelectedOrderId] = useState('')
+  const [manualOpen, setManualOpen] = useState(false)
+  const [extraOrders, setExtraOrders] = useState([])
+  const [orderOverrides, setOrderOverrides] = useState({})
 
   const [supplierFormOpen, setSupplierFormOpen] = useState(false)
   const [editingSupplier, setEditingSupplier] = useState(null)
@@ -99,24 +112,34 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   const [openSupplierId, setOpenSupplierId] = useState('')
   const [cancelBox, setCancelBox] = useState(null) // {type: 'purchase'|'entry', id, reason}
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    const [s, p, i, e] = await Promise.all([
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    const [s, p, i, e, oa, op] = await Promise.all([
       supabase.from('cf_suppliers').select('*').order('name'),
       supabase.from('cf_purchases').select('*').order('purchase_date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
       supabase.from('cf_purchase_items').select('*').limit(2000),
       supabase.from('cf_supplier_entries').select('*').order('entry_date', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
+      supabase.from('cf_order_accounts').select('*').limit(2000),
+      supabase.from('cf_order_payments').select('*').order('payment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
     ])
-    const err = s.error || p.error || i.error || e.error
-    if (err) {
-      setMsg({ type: 'err', text: 'হিসাবের তথ্য আনা যায়নি। ধাপ ১-এর SQL চালানো হয়েছে কি না দেখো। (' + err.message + ')' })
+    const supplierErr = s.error || p.error || i.error || e.error
+    if (supplierErr) {
+      setMsg({ type: 'err', text: 'দোকানের হিসাব আনা যায়নি। ধাপ ১-এর SQL চালানো হয়েছে কি না দেখো। (' + supplierErr.message + ')' })
     } else {
       setSuppliers(s.data || [])
       setPurchases(p.data || [])
       setItems(i.data || [])
       setEntries(e.data || [])
     }
-    setLoading(false)
+    const orderErr = oa.error || op.error
+    if (orderErr) {
+      setOrderDataError('অর্ডারের হিসাব আনা যায়নি। ধাপ ২-এর SQL চালানো হয়েছে কি না দেখো। (' + orderErr.message + ')')
+    } else {
+      setOrderDataError('')
+      setOrderAccounts(oa.data || [])
+      setOrderPayments(op.data || [])
+    }
+    if (!silent) setLoading(false)
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -134,17 +157,45 @@ export default function CashflowPanel({ products = [], orders = [] }) {
     return (itemsByPurchase[purchaseId] || []).reduce((sum, it) => sum + Number(it.line_total || 0), 0)
   }, [itemsByPurchase])
 
-  const purchaseDue = useCallback((purchase) => {
-    if (purchase.cancelled_at) return 0
-    let due = purchaseTotal(purchase.id) - Number(purchase.paid_amount || 0)
-    entries.forEach((en) => {
-      if (en.cancelled_at || en.purchase_id !== purchase.id) return
-      if (en.kind === 'payment') due -= Number(en.amount || 0)
-      if (en.kind === 'return') due -= Number(en.amount || 0)
-      if (en.kind === 'return' && en.settlement === 'refund') due += Number(en.amount || 0)
+  const purchaseDueMap = useMemo(() => {
+    const map = {}
+    purchases.forEach((purchase) => {
+      if (purchase.cancelled_at) { map[purchase.id] = 0; return }
+      let due = purchaseTotal(purchase.id) - Number(purchase.paid_amount || 0)
+      entries.forEach((en) => {
+        if (en.cancelled_at || en.purchase_id !== purchase.id) return
+        if (en.kind === 'payment') due -= Number(en.amount || 0)
+        if (en.kind === 'return' && en.settlement !== 'refund') due -= Number(en.amount || 0)
+      })
+      map[purchase.id] = due
     })
-    return Math.round(due * 100) / 100
-  }, [entries, purchaseTotal])
+    // নির্দিষ্ট কেনার সঙ্গে যুক্ত নয় এমন শোধ/ফেরত সবচেয়ে পুরনো কেনা থেকে আগে কাটবে।
+    // নাহলে দোকানের মোট বাকি আর কেনার কার্ডের বাকি মিলত না।
+    const unlinkedBySupplier = {}
+    entries.forEach((en) => {
+      if (en.cancelled_at || en.purchase_id) return
+      const amount = en.kind === 'payment' || (en.kind === 'return' && en.settlement !== 'refund')
+        ? Number(en.amount || 0) : 0
+      if (amount > 0) unlinkedBySupplier[en.supplier_id] = (unlinkedBySupplier[en.supplier_id] || 0) + amount
+    })
+    Object.entries(unlinkedBySupplier).forEach(([supplierId, amount]) => {
+      let left = amount
+      purchases
+        .filter((purchase) => String(purchase.supplier_id) === String(supplierId) && !purchase.cancelled_at)
+        .sort((a, b) => String(a.purchase_date || '').localeCompare(String(b.purchase_date || ''))
+          || String(a.created_at || '').localeCompare(String(b.created_at || '')))
+        .forEach((purchase) => {
+          if (left <= 0) return
+          const cut = Math.min(Math.max(map[purchase.id] || 0, 0), left)
+          map[purchase.id] -= cut
+          left -= cut
+        })
+    })
+    Object.keys(map).forEach((id) => { map[id] = Math.round(map[id] * 100) / 100 })
+    return map
+  }, [entries, purchases, purchaseTotal])
+
+  const purchaseDue = useCallback((purchase) => purchaseDueMap[purchase.id] || 0, [purchaseDueMap])
 
   const supplierCalc = useCallback((supplierId) => {
     let opening = 0
@@ -185,11 +236,111 @@ export default function CashflowPanel({ products = [], orders = [] }) {
     return { totalDue, totalAdvance, monthBuy }
   }, [suppliers, purchases, purchaseTotal, supplierCalc])
 
+  const allOrders = useMemo(() => {
+    const map = new Map()
+    ;[...extraOrders, ...orders].forEach((o) => {
+      if (o?.id === undefined || o?.id === null) return
+      const key = String(o.id)
+      if (!map.has(key)) map.set(key, orderOverrides[key] ? { ...o, ...orderOverrides[key] } : o)
+    })
+    Object.values(orderOverrides).forEach((o) => {
+      if (o?.id !== undefined && o?.id !== null && !map.has(String(o.id))) map.set(String(o.id), o)
+    })
+    return [...map.values()].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+  }, [extraOrders, orders, orderOverrides])
+
+  const accountByOrder = useMemo(() => {
+    const map = {}
+    orderAccounts.forEach((a) => { map[String(a.order_id)] = a })
+    return map
+  }, [orderAccounts])
+
+  const paidByOrder = useMemo(() => {
+    const map = {}
+    orderPayments.forEach((p) => {
+      if (p.cancelled_at) return
+      const key = String(p.order_id)
+      map[key] = (map[key] || 0) + (p.kind === 'refund' ? -Number(p.amount || 0) : Number(p.amount || 0))
+    })
+    return map
+  }, [orderPayments])
+
+  const orderInfo = useCallback((o) => {
+    const account = accountByOrder[String(o.id)] || null
+    const paid = Math.round((paidByOrder[String(o.id)] || 0) * 100) / 100
+    const total = o.total_amount === null || o.total_amount === undefined ? null : Number(o.total_amount)
+    const tracked = !account || account.payment_tracking !== false || paid !== 0
+    const due = total === null ? null : Math.round((total - paid) * 100) / 100
+    return { account, paid, total, tracked, due, isTest: !!account?.is_test }
+  }, [accountByOrder, paidByOrder])
+
+  const orderSummary = useMemo(() => {
+    let customerDue = 0
+    let dueOrders = 0
+    let legacyOrders = 0
+    allOrders.forEach((o) => {
+      const info = orderInfo(o)
+      if (!info.tracked) legacyOrders += 1
+      if (o.status === 'cancelled' || info.isTest || !info.tracked || info.due === null) return
+      if (info.due > 0) { customerDue += info.due; dueOrders += 1 }
+    })
+    const today = todayDhaka()
+    let todayPaid = 0
+    orderPayments.forEach((p) => {
+      if (p.cancelled_at || String(p.payment_date).slice(0, 10) !== today) return
+      if (p.kind === 'payment') todayPaid += Number(p.amount || 0)
+      if (p.kind === 'refund') todayPaid -= Number(p.amount || 0)
+    })
+    return { customerDue, dueOrders, legacyOrders, todayPaid }
+  }, [allOrders, orderInfo, orderPayments])
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase()
+    const today = todayDhaka()
+    return allOrders.filter((o) => {
+      const info = orderInfo(o)
+      if (orderFilter === 'due' && !(info.tracked && !info.isTest && o.status !== 'cancelled' && info.due > 0)) return false
+      if (orderFilter === 'today' && orderDateKey(o) !== today) return false
+      if (orderFilter === 'manual' && !['phone', 'whatsapp', 'other'].includes(info.account?.source)) return false
+      if (orderFilter === 'legacy' && info.tracked) return false
+      if (orderFilter === 'test' && !info.isTest) return false
+      if (!q) return true
+      return [orderCode(o), o.name, o.phone, o.phone_norm, o.address, o.area]
+        .some((x) => String(x || '').toLowerCase().includes(q))
+    })
+  }, [allOrders, orderFilter, orderInfo, orderSearch])
+
+  const handleOrderChanged = useCallback((freshOrder, freshAccount) => {
+    if (freshOrder?.id !== undefined && freshOrder?.id !== null) {
+      setOrderOverrides((prev) => ({ ...prev, [String(freshOrder.id)]: freshOrder }))
+    }
+    if (freshAccount?.order_id !== undefined && freshAccount?.order_id !== null) {
+      setOrderAccounts((prev) => {
+        const rest = prev.filter((a) => String(a.order_id) !== String(freshAccount.order_id))
+        return [freshAccount, ...rest]
+      })
+    }
+    load(true)
+  }, [load])
+
+  const handleManualCreated = useCallback(async (result) => {
+    setManualOpen(false)
+    setMsg({ type: 'ok', text: 'অর্ডার যোগ হয়েছে: ' + (result?.public_code || result?.order_no || '') })
+    if (result?.id) {
+      const { data } = await supabase.from('shop_orders').select('*').eq('id', result.id).single()
+      if (data) {
+        setExtraOrders((prev) => [data, ...prev.filter((o) => String(o.id) !== String(data.id))])
+        setSelectedOrderId(String(data.id))
+      }
+    }
+    load(true)
+  }, [load])
+
   const supplierName = (id) => (suppliers.find((s) => s.id === id) || {}).name || 'দোকান'
   const orderLabel = (orderId) => {
     const o = orders.find((x) => String(x.id) === String(orderId))
     if (!o) return orderId ? 'Order #' + toBn(orderId) : ''
-    return (o.public_code || o.order_no || ('#' + o.id)) + (o.name ? ' · ' + o.name : '')
+    return orderCode(o) + (o.name ? ' · ' + o.name : '')
   }
 
   const runRpc = async (fn, args, okText) => {
@@ -345,6 +496,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   }
 
   const sections = [
+    ['order', '🧾 অর্ডারের হিসাব'],
     ['supplier', '🏪 দোকান ও কেনা'],
     ['rider', '🛵 Rider ও দিন শেষ'],
     ['expense', '🧾 খরচ'],
@@ -356,7 +508,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
       <div className="da-section-heading">
         <div>
           <h2>হিসাব খাতা</h2>
-          <p>দোকান থেকে কেনা, বাকি আর শোধের হিসাব এক জায়গায়।</p>
+          <p>অর্ডার, customer বাকি, দোকান থেকে কেনা আর শোধের হিসাব এক জায়গায়।</p>
         </div>
       </div>
 
@@ -376,7 +528,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
       {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">হিসাব আনা হচ্ছে…</p>}
 
-      {section !== 'supplier' && (
+      {section !== 'supplier' && section !== 'order' && (
         <div style={styles.card}>
           <div style={styles.title}>
             {section === 'rider' ? 'Rider ও দিন শেষ' : section === 'expense' ? 'খরচ' : 'Dashboard'}
@@ -389,6 +541,81 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                 : 'এটা ধাপ ৪-এ আসবে: দিন/সপ্তাহ/মাসের বিক্রি, কেনা, খরচ, লাভ আর CSV।'}
           </p>
         </div>
+      )}
+
+
+      {section === 'order' && !loading && (
+        <>
+          {orderDataError && <div className="msg err">{orderDataError}</div>}
+          <div style={styles.summaryGrid}>
+            <div style={styles.summaryCard}>
+              <div style={styles.summaryLabel}>customer বাকি</div>
+              <div style={styles.summaryValue}>{money(orderSummary.customerDue)}</div>
+              <div style={{ fontSize: 12, opacity: 0.85 }}>{toBn(orderSummary.dueOrders)}টা অর্ডারে বাকি</div>
+            </div>
+            <div style={styles.summaryCardLight}>
+              <div style={styles.summaryLabel}>আজ customer টাকা</div>
+              <div style={styles.summaryValue}>{money(orderSummary.todayPaid)}</div>
+              {orderSummary.legacyOrders > 0 && <div style={styles.sub}>আগের {toBn(orderSummary.legacyOrders)}টা অর্ডার বাকিতে ধরা হয়নি</div>}
+            </div>
+          </div>
+          <p style={styles.sub}>এখানে সাম্প্রতিক অর্ডারগুলো দেখা যাচ্ছে। পুরনো অর্ডার খুঁজতে Report পেজ থেকে অর্ডার খুলে হিসাব দেখো।</p>
+          <div style={styles.btnRow}>
+            <button type="button" style={styles.orangeBtn} onClick={() => setManualOpen(!manualOpen)}>
+              {manualOpen ? 'ফোন অর্ডার বন্ধ করুন' : '+ ফোন/WhatsApp অর্ডার'}
+            </button>
+            <button type="button" style={styles.smallBtn} onClick={() => load()}>↻ আবার আনুন</button>
+          </div>
+          <div style={{ height: 12 }} />
+          {manualOpen && (
+            <ManualOrderForm products={products} onCreated={handleManualCreated} onCancel={() => setManualOpen(false)} />
+          )}
+          <div className="field" style={{ marginTop: 14 }}>
+            <label>অর্ডার খুঁজুন</label>
+            <input value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} placeholder="নাম, ফোন, ঠিকানা বা অর্ডার নম্বর" />
+          </div>
+          <div style={styles.sectionRow}>
+            {[['all','সব'],['due','বাকি আছে'],['today','আজকের'],['manual','ফোন/WhatsApp'],['legacy','আগের অর্ডার'],['test','Test']].map(([key, label]) => (
+              <button type="button" key={key} className={`da-chip ${orderFilter === key ? 'on' : ''}`} onClick={() => setOrderFilter(key)}>{label}</button>
+            ))}
+          </div>
+          {filteredOrders.length === 0 && <div className="empty">এই খোঁজে কোনো অর্ডার নেই।</div>}
+          {filteredOrders.slice(0, 60).map((o) => {
+            const info = orderInfo(o)
+            const open = selectedOrderId === String(o.id)
+            return (
+              <div key={o.id} style={styles.card}>
+                <div style={styles.cardHead}>
+                  <div>
+                    <div style={styles.title}>
+                      {orderCode(o)} · {o.name || 'customer'}
+                      {info.isTest && <span style={{ ...styles.badge, background: '#EDE9FE', color: '#6D28D9' }}>Test</span>}
+                    </div>
+                    <div style={styles.sub}>
+                      {o.phone} · {o.address}
+                      <br />
+                      {dateText(orderDateKey(o))} · {STATUS_BN[o.status] || o.status}
+                      {info.account?.source ? ' · ' + (SOURCE_BN[info.account.source] || info.account.source) : ''}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={info.tracked && info.due > 0 ? styles.due : styles.clear}>
+                      {!info.tracked ? 'আগের হিসাব' : info.due === null ? 'দাম বাকি' : info.due > 0 ? 'বাকি ' + money(info.due) : 'বাকি নেই'}
+                    </div>
+                    <div style={styles.sub}>মোট {money(info.total)} · পাওয়া {money(info.paid)}</div>
+                  </div>
+                </div>
+                <div style={styles.btnRow}>
+                  <button type="button" style={open ? styles.orangeBtn : styles.smallBtn} onClick={() => setSelectedOrderId(open ? '' : String(o.id))}>
+                    {open ? 'হিসাব বন্ধ করুন' : '🧾 হিসাব খুলুন'}
+                  </button>
+                </div>
+                {open && <OrderAccount order={o} onChanged={handleOrderChanged} />}
+              </div>
+            )
+          })}
+          {filteredOrders.length > 60 && <p style={styles.sub}>প্রথম ৬০টা দেখানো হচ্ছে। খুঁজে নির্দিষ্ট অর্ডার বের করো।</p>}
+        </>
       )}
 
       {section === 'supplier' && !loading && (
@@ -778,3 +1005,4 @@ export default function CashflowPanel({ products = [], orders = [] }) {
     </div>
   )
 }
+
