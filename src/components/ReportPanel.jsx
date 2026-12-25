@@ -63,6 +63,15 @@ const labelOf = (o) => o.public_code || serialLabelOf(o)
 const itemsOf = (o) => (Array.isArray(o.items_snapshot) ? o.items_snapshot : Array.isArray(o.items) ? o.items : [])
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename; a.style.display = 'none'
+  document.body.appendChild(a); a.click(); a.remove()
+  // Mobile Chrome may start reading the Blob after the click handler returns.
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000)
+}
+
 const S = {
   wrap: { padding: 12, maxWidth: 860, margin: '0 auto', fontFamily: 'inherit' },
   chips: { display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' },
@@ -85,14 +94,16 @@ const S = {
 let reportCache = null
 const reportCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - 13); return d.toISOString() }
 
-export default function ReportPanel() {
+export default function ReportPanel({ initialTab = 'orders', initialSection = '' } = {}) {
   const [orders, setOrders] = useState([])
   const [products, setProducts] = useState([])
   const [costs, setCosts] = useState({})
   const [loading, setLoading] = useState(true)
+  const [backupLoading, setBackupLoading] = useState(false)
   const [error, setError] = useState('')
+  const [dataWarning, setDataWarning] = useState('')
   const [toast, setToast] = useState('')
-  const [tab, setTab] = useState('orders')
+  const [tab, setTab] = useState(['orders', 'customers', 'hisab'].includes(initialTab) ? initialTab : 'orders')
   const [preset, setPreset] = useState('today')
   const [customFrom, setCustomFrom] = useState(dateKey(new Date()))
   const [customTo, setCustomTo] = useState(dateKey(new Date()))
@@ -108,13 +119,15 @@ export default function ReportPanel() {
   const [drafts, setDrafts] = useState({})
   const [history, setHistory] = useState({})
   const [saving, setSaving] = useState('')
-  const [soundOn, setSoundOn] = useState(false)
+  const [soundOn, setSoundOn] = useState(() => { try { return localStorage.getItem('duare-sound') !== '0' } catch { return true } })
   const [chartMode, setChartMode] = useState('daily')
   const [olderLoaded, setOlderLoaded] = useState(false)
   const [costSearch, setCostSearch] = useState('')
   const [costDraft, setCostDraft] = useState({})
   const [mfa, setMfa] = useState({ aal: '', next: '', factors: [], qr: '', secret: '', factorId: '', code: '', msg: '' })
-  const soundRef = useRef(false)
+  const securitySectionRef = useRef(null)
+  const soundRef = useRef(soundOn)
+  useEffect(() => { soundRef.current = soundOn; try { localStorage.setItem('duare-sound', soundOn ? '1' : '0') } catch {} }, [soundOn])
   const knownIds = useRef(new Set())
   const audioRef = useRef(null)
   const olderLoadingRef = useRef(false)
@@ -161,12 +174,14 @@ export default function ReportPanel() {
       setOrders(merged); ordersRef.current = merged
       setOlderLoaded(wasOlder)
       knownIds.current = new Set(merged.map((o) => o.public_uuid))
-      const { data: prods } = await supabase.from('products').select('id,name,unit,price,active,category')
+      const { data: prods, error: prodError } = await supabase.from('products').select('id,name,unit,price,active,category')
+      if (prodError) throw prodError
       setProducts(prods || [])
-      const { data: cs } = await supabase.from('product_costs').select('*')
+      const { data: cs, error: costError } = await supabase.from('product_costs').select('*')
       const map = {}
       ;(cs || []).forEach((c) => { map[String(c.product_id)] = c.cost_price })
       setCosts(map)
+      setDataWarning(costError ? 'পণ্যের কেনা দামের টেবিল থেকে ডাটা আনা যায়নি: ' + costError.message + '। বিক্রির রিপোর্ট চলবে, তবে লাভের হিসাব অসম্পূর্ণ হতে পারে।' : '')
       reportCache = { orders: merged, products: prods || [], costs: map, olderLoaded: wasOlder, cutoff, at: Date.now() }
       if (merged.length === 0) {
         setError('কোনো অর্ডার দেখা যাচ্ছে না। SQL-এ অ্যাডমিন ইমেইল ঠিক বসেছে কিনা, আর 2-step চালু থাকলে কোড দিয়ে ঢুকেছেন কিনা দেখুন।')
@@ -176,7 +191,7 @@ export default function ReportPanel() {
     } finally { setLoading(false) }
   }
 
-  const fetchOlder = async () => {
+  const fetchOlder = async (failOnError = false) => {
     if (olderLoaded || olderLoadingRef.current) return ordersRef.current
     olderLoadingRef.current = true; setLoading(true)
     try {
@@ -198,6 +213,7 @@ export default function ReportPanel() {
       return merged
     } catch (e) {
       setError('পুরনো অর্ডার আনা যায়নি: ' + (e.message || e))
+      if (failOnError) throw e
       return ordersRef.current
     } finally { olderLoadingRef.current = false; setLoading(false) }
   }
@@ -239,19 +255,6 @@ export default function ReportPanel() {
         }
       }).subscribe()
     return () => { supabase.removeChannel(ch) }
-  }, [])
-
-  // ১৫ মিনিট কিছু না করলে নিজে নিজে লগআউট
-  useEffect(() => {
-    let t
-    const reset = () => {
-      clearTimeout(t)
-      t = setTimeout(async () => { await supabase.auth.signOut(); window.location.reload() }, 15 * 60 * 1000)
-    }
-    reset()
-    const evs = ['pointerdown', 'keydown', 'touchstart']
-    evs.forEach((e) => window.addEventListener(e, reset))
-    return () => { clearTimeout(t); evs.forEach((e) => window.removeEventListener(e, reset)) }
   }, [])
 
   const summary = useMemo(() => {
@@ -405,16 +408,27 @@ export default function ReportPanel() {
     if (!d) return
     setSaving(o.public_uuid)
     try {
-      const items = d.items.map((i) => ({
-        product_id: i.product_id ?? i.id ?? null, name: i.name, brand: i.brand || '', unit: i.unit || '',
-        qty: Number(i.qty || 0),
-        unit_price: i.unit_price === '' ? null : Number(i.unit_price),
-        cost_price: i.cost_price === '' ? null : Number(i.cost_price),
-        line_total: i.unit_price === '' ? null : Number(i.unit_price) * Number(i.qty || 0),
-      }))
+      const items = d.items.map((i) => {
+        const qty = Number(i.qty || 0)
+        const unitPrice = i.unit_price === '' || i.unit_price == null ? null : Number(i.unit_price)
+        const costPrice = i.cost_price === '' || i.cost_price == null ? null : Number(i.cost_price)
+        if (!Number.isFinite(qty) || qty <= 0) throw new Error(`${i.name || 'পণ্য'}-র পরিমাণ শূন্যের বেশি দিন।`)
+        if (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) throw new Error(`${i.name || 'পণ্য'}-র বিক্রির দাম ঠিক নয়।`)
+        if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0)) throw new Error(`${i.name || 'পণ্য'}-র কেনা দাম ঠিক নয়।`)
+        return {
+          product_id: i.product_id ?? i.id ?? null, name: i.name, brand: i.brand || '', unit: i.unit || '',
+          qty, unit_price: unitPrice, cost_price: costPrice,
+          line_total: unitPrice === null ? null : unitPrice * qty,
+        }
+      })
+      const deliveryCharge = Number(d.delivery_charge || 0)
+      const discount = Number(d.discount || 0)
+      if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || !Number.isFinite(discount) || discount < 0) {
+        throw new Error('ডেলিভারি চার্জ ও ছাড় শূন্য বা তার বেশি সঠিক সংখ্যা হতে হবে।')
+      }
       const { data, error: e } = await supabase.from('shop_orders').update({
-        items_snapshot: items, delivery_charge: Number(d.delivery_charge || 0),
-        discount: Number(d.discount || 0), area: d.area.trim() || null,
+        items_snapshot: items, delivery_charge: deliveryCharge,
+        discount, area: d.area.trim() || null,
         payment_method: d.payment_method, payment_status: d.payment_status, status: d.status,
       }).eq('public_uuid', o.public_uuid).select().single()
       if (e) throw e
@@ -422,10 +436,20 @@ export default function ReportPanel() {
       const { data: userData } = await supabase.auth.getUser()
       const costRows = items.filter((i) => i.product_id && i.cost_price !== null)
         .map((i) => ({ product_id: String(i.product_id), cost_price: i.cost_price, updated_by: userData?.user?.id, updated_at: new Date().toISOString() }))
-      if (costRows.length) await supabase.from('product_costs').upsert(costRows)
+      let costSaveWarning = ''
+      if (costRows.length) {
+        const { error: costError } = await supabase.from('product_costs').upsert(costRows)
+        if (costError) costSaveWarning = ' অর্ডার সেভ হয়েছে, তবে পণ্যের কেনা দাম আলাদা খাতায় সেভ হয়নি: ' + costError.message
+        else {
+          const nextCosts = { ...costs }
+          costRows.forEach((row) => { nextCosts[String(row.product_id)] = row.cost_price })
+          setCosts(nextCosts)
+          if (reportCache) reportCache = { ...reportCache, costs: nextCosts }
+        }
+      }
       setOrders((prev) => prev.map((x) => (x.public_uuid === o.public_uuid ? data : x)))
       setHistory((h) => { const c = { ...h }; delete c[o.public_uuid]; return c })
-      setToast('সেভ হয়েছে: ' + labelOf(o)); setTimeout(() => setToast(''), 4000)
+      setToast('সেভ হয়েছে: ' + labelOf(o) + costSaveWarning); setTimeout(() => setToast(''), 6500)
     } catch (e) { alert('সেভ হয়নি: ' + (e.message || e)) }
     finally { setSaving('') }
   }
@@ -444,10 +468,7 @@ export default function ReportPanel() {
       + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
       + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
       + '</table></body></html>'
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }))
-    a.download = 'duare-report-' + dateKey(new Date()) + '.xls'
-    a.click(); URL.revokeObjectURL(a.href)
+    downloadBlob(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }), 'duare-report-' + dateKey(new Date()) + '.xls')
   }
 
   const exportPdf = () => {
@@ -463,23 +484,51 @@ export default function ReportPanel() {
   }
 
   const downloadBackup = async () => {
-    const allOrders = await fetchOlder()
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), orders: allOrders }, null, 2)], { type: 'application/json' }))
-    a.download = 'duare-backup-' + dateKey(new Date()) + '.json'
-    a.click(); URL.revokeObjectURL(a.href)
+    if (backupLoading) return
+    setBackupLoading(true)
+    try {
+      const allOrders = await fetchOlder(true)
+      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs']
+      const tables = {}
+      for (const table of tableNames) {
+        let rows = []
+        for (let from = 0; ; from += 1000) {
+          const { data, error: tableError } = await supabase.from(table).select('*').range(from, from + 999)
+          if (tableError) throw new Error(`${table}: ${tableError.message}`)
+          rows = rows.concat(data || [])
+          if (!data || data.length < 1000) break
+        }
+        tables[table] = rows
+      }
+      const backup = {
+        format: 'duare-admin-backup-v2',
+        exported_at: new Date().toISOString(),
+        timezone: 'Asia/Dhaka',
+        orders: allOrders,
+        tables,
+      }
+      downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), 'duare-backup-' + dateKey(new Date()) + '.json')
+      setToast('সম্পূর্ণ ব্যাকআপ ডাউনলোড শুরু হয়েছে')
+      setTimeout(() => setToast(''), 5000)
+    } catch (e) {
+      alert('সম্পূর্ণ ব্যাকআপ তৈরি হয়নি: ' + (e?.message || e) + '। কোনো অসম্পূর্ণ backup download করা হয়নি।')
+    } finally {
+      setBackupLoading(false)
+    }
   }
 
   const saveCost = async (p) => {
     const v = costDraft[String(p.id)]
     if (v === undefined || v === '') return
+    const value = Number(String(v).replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)))
+    if (!Number.isFinite(value) || value < 0) { alert('কেনা দাম শূন্য বা তার বেশি সঠিক সংখ্যা দিন।'); return }
     const { data: userData } = await supabase.auth.getUser()
     const { error: e } = await supabase.from('product_costs').upsert({
-      product_id: String(p.id), cost_price: Number(v),
+      product_id: String(p.id), cost_price: value,
       updated_by: userData?.user?.id, updated_at: new Date().toISOString(),
     })
     if (e) { alert('সেভ হয়নি: ' + e.message); return }
-    setCosts((c) => ({ ...c, [String(p.id)]: Number(v) }))
+    setCosts((c) => { const next = { ...c, [String(p.id)]: value }; if (reportCache) reportCache = { ...reportCache, costs: next }; return next })
     setToast('কেনা দাম সেভ হয়েছে: ' + p.name); setTimeout(() => setToast(''), 4000)
   }
 
@@ -510,6 +559,12 @@ export default function ReportPanel() {
     await checkMfa(); await fetchAll(true)
   }
 
+  useEffect(() => {
+    if (initialSection !== 'security') return undefined
+    const timer = window.setTimeout(() => securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350)
+    return () => window.clearTimeout(timer)
+  }, [initialSection])
+
   const maxChart = Math.max(...chart.map((c) => c.sales), 1)
   const presetBtn = (key, text) => (
     <button style={S.chip(preset === key)} onClick={() => setPreset(key)}>{text}</button>
@@ -523,6 +578,7 @@ export default function ReportPanel() {
       </div>
       {toast && <div style={{ background: '#102A4A', color: '#fff', padding: 12, borderRadius: 12, marginTop: 10, fontWeight: 700 }}>{toast}</div>}
       {error && <div style={{ background: '#fff3cd', padding: 12, borderRadius: 12, marginTop: 10 }}>{error}</div>}
+      {dataWarning && <div style={{ background: '#fff8e8', border: '1px solid #f0dfb6', padding: 12, borderRadius: 12, marginTop: 10 }}>{dataWarning}</div>}
       {loading && <p>আনা হচ্ছে…</p>}
 
       <div style={S.chips}>
@@ -552,7 +608,7 @@ export default function ReportPanel() {
         {summary.pricePending > 0 && <> {bn(summary.pricePending)}টা অর্ডারে দাম বসানো বাকি, সেগুলো বিক্রিতে আসেনি।</>}
       </p>
 
-      <details open style={{ ...S.card, marginBottom: 12 }}>
+      <details ref={securitySectionRef} open style={{ ...S.card, marginBottom: 12, scrollMarginTop: 84 }}>
         <summary style={{ fontWeight: 800, cursor: 'pointer', minHeight: 44 }}>নিরাপত্তা ও ব্যাকআপ</summary>
         <p style={S.small}>
           2-step অবস্থা: {mfa.factors.some((f) => f.status === 'verified') ? 'চালু আছে' : 'চালু হয়নি'}
@@ -581,9 +637,9 @@ export default function ReportPanel() {
         )}
         {mfa.msg && <p style={S.small}>{mfa.msg}</p>}
         <div style={{ ...S.row, marginTop: 10 }}>
-          <button style={S.btnGhost} onClick={downloadBackup}>ব্যাকআপ ডাউনলোড</button>
+          <button style={S.btnGhost} disabled={backupLoading} onClick={downloadBackup}>{backupLoading ? 'ব্যাকআপ তৈরি হচ্ছে…' : 'সম্পূর্ণ ব্যাকআপ ডাউনলোড'}</button>
         </div>
-        <p style={S.small}>ব্যাকআপ ফাইলে কাস্টমারের নাম-ফোন থাকে, নিজের কাছেই রাখুন, কাউকে পাঠাবেন না। সপ্তাহে একবার ডাউনলোড করে রাখা ভালো।</p>
+        <p style={S.small}>ব্যাকআপে অর্ডার, কাস্টমারের নাম-ফোন, পণ্য, ক্যাটাগরি, হোম সেটিংস ও কেনা দামের তথ্য থাকে। ফাইলটি গোপন রাখুন, কাউকে পাঠাবেন না।</p>
       </details>
 
       <div style={S.chips}>
@@ -596,7 +652,7 @@ export default function ReportPanel() {
         <div>
           <div style={S.row}>
             <button style={soundOn ? S.btn : S.btnGhost} onClick={() => {
-              const next = !soundOn; setSoundOn(next); soundRef.current = next
+              const next = !soundOn; setSoundOn(next)
               if (next) beep()
             }}>{soundOn ? '🔊 শব্দ চালু' : '🔇 নতুন অর্ডারে শব্দ বাজান'}</button>
             <button style={S.btnGhost} onClick={exportExcel}>Excel</button>
