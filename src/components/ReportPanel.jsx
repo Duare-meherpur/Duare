@@ -249,7 +249,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       let cfAccounts = []
       let cfPayments = []
       let cfError = null
-      for (const table of ['cf_order_accounts', 'cf_order_payments']) {
+      for (const table of ['cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses']) {
         const rows = []
         for (let from = 0; ; from += 1000) {
           const { data, error: tableError } = await supabase.from(table).select('*').range(from, from + 999)
