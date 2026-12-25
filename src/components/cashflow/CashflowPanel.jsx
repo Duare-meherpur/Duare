@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import OrderAccount, { ManualOrderForm } from './OrderAccount.jsx'
 import { RiderPanel, ExpensePanel, CF_CSS } from './RiderExpense.jsx'
+import Dashboard from './Dashboard.jsx'
 
 // DUARE Cash Flow Control (হিসাব খাতা)
 // ধাপ ১: দোকান ও কেনা। ধাপ ২: অর্ডারের হিসাব ও customer বাকি।
@@ -293,11 +294,12 @@ export default function CashflowPanel({ products = [], orders = [] }) {
     let todayPaid = 0
     orderPayments.forEach((p) => {
       if (p.cancelled_at || String(p.payment_date).slice(0, 10) !== today) return
+      if (accountByOrder[String(p.order_id)]?.is_test) return
       if (p.kind === 'payment') todayPaid += Number(p.amount || 0)
       if (p.kind === 'refund') todayPaid -= Number(p.amount || 0)
     })
     return { customerDue, dueOrders, legacyOrders, todayPaid }
-  }, [allOrders, orderInfo, orderPayments])
+  }, [allOrders, orderInfo, orderPayments, accountByOrder])
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase()
@@ -542,12 +544,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
         <ExpensePanel orders={allOrders} onChanged={() => load(true)} />
       )}
 
-      {section === 'dashboard' && (
-        <div style={styles.card}>
-          <div style={styles.title}>Dashboard</div>
-          <p style={styles.sub}>এটা ধাপ ৪-এ আসবে: দিন/সপ্তাহ/মাসের বিক্রি, কেনা, খরচ, লাভ আর CSV।</p>
-        </div>
-      )}
+      {section === 'dashboard' && <Dashboard />}
 
       {section === 'order' && !loading && (
         <>
