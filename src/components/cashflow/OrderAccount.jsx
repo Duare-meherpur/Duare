@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { CF_CSS } from './RiderExpense.jsx'
 
-// DUARE হিসাব খাতা ধাপ ২: একটা অর্ডারের হিসাব।
+// DUARE হিসাব খাতা ধাপ ২+৩: একটা অর্ডারের হিসাব, rider ও মজুরি।
 // AdminPanel, ReportPanel আর CashflowPanel—তিন জায়গাতেই এই একই component।
 
 const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯']
@@ -23,7 +24,7 @@ const money = (value) => {
   const text = Number(value).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
   return '৳' + toBn(text)
 }
-const qtyText = (value) => toBn(String(Number(value || 0)).replace(/\.?0+$/, ''))
+const qtyText = (value) => toBn(String(Number(value || 0)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''))
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 const dateText = (value) => {
   if (!value) return ''
@@ -126,7 +127,11 @@ export default function OrderAccount({ order, onChanged }) {
     source: 'app',
     note: '',
     start_tracking: false,
+    rider_id: '',
+    delivery_date: '',
+    wage_amount: '',
   })
+  const [riders, setRiders] = useState([])
   const [paymentForm, setPaymentForm] = useState({
     kind: 'payment', payment_date: todayDhaka(), amount: '', method: 'cash', handled_by: 'rider', note: '',
   })
@@ -154,18 +159,23 @@ export default function OrderAccount({ order, onChanged }) {
       source: freshAccount?.source || 'app',
       note: freshAccount?.note || '',
       start_tracking: false,
+      rider_id: freshAccount?.rider_id || '',
+      delivery_date: freshAccount?.delivery_date || '',
+      wage_amount: freshAccount?.wage_amount ? String(freshAccount.wage_amount) : '',
     })
   }, [])
 
   const load = useCallback(async (notifyParent = false) => {
     if (!order?.id) return null
     setLoading(true)
-    const [orderRes, accountRes, paymentRes] = await Promise.all([
+    const [orderRes, accountRes, paymentRes, riderRes] = await Promise.all([
       supabase.from('shop_orders').select('*').eq('id', order.id).single(),
       supabase.from('cf_order_accounts').select('*').eq('order_id', order.id).maybeSingle(),
       supabase.from('cf_order_payments').select('*').eq('order_id', order.id)
         .order('payment_date', { ascending: false }).order('created_at', { ascending: false }),
+      supabase.from('cf_riders').select('id,name,active').order('name'),
     ])
+    if (!riderRes.error) setRiders(riderRes.data || [])
     setLoading(false)
     const err = orderRes.error || accountRes.error || paymentRes.error
     if (err) {
@@ -222,8 +232,9 @@ export default function OrderAccount({ order, onChanged }) {
     const delivery = form.delivery_charge === '' ? 0 : num(form.delivery_charge)
     const discount = form.discount === '' ? 0 : num(form.discount)
     const fare = form.vehicle_fare === '' ? 0 : num(form.vehicle_fare)
-    if (![delivery, discount, fare].every((n) => Number.isFinite(n) && n >= 0)) {
-      setMsg({ type: 'err', text: 'Delivery charge, ছাড় আর ভাড়া ঠিক সংখ্যায় লিখো।' })
+    const wage = form.wage_amount === '' ? 0 : num(form.wage_amount)
+    if (![delivery, discount, fare, wage].every((n) => Number.isFinite(n) && n >= 0)) {
+      setMsg({ type: 'err', text: 'Delivery charge, ছাড়, ভাড়া আর মজুরি ঠিক সংখ্যায় লিখো।' })
       return
     }
     const payloadItems = []
@@ -237,7 +248,9 @@ export default function OrderAccount({ order, onChanged }) {
       }
       payloadItems.push({ available: !!item.available, unit_price: price, cost_price: cost })
     }
-    await runRpc('cf_save_order_account', {
+    setBusy(true)
+    setMsg(null)
+    const { error } = await supabase.rpc('cf_save_order_account', {
       p_order_id: localOrder.id,
       p_items: payloadItems,
       p_delivery_charge: delivery,
@@ -250,7 +263,32 @@ export default function OrderAccount({ order, onChanged }) {
       p_source: form.source,
       p_note: form.note,
       p_start_payment_tracking: !!form.start_tracking,
-    }, 'অর্ডারের হিসাব সেভ হয়েছে।')
+    })
+    if (error) {
+      setBusy(false)
+      setMsg({ type: 'err', text: 'সেভ হয়নি: ' + error.message })
+      return
+    }
+    const riderDirty = (form.rider_id || '') !== (account?.rider_id || '')
+      || (form.delivery_date || '') !== (account?.delivery_date || '')
+      || wage !== Number(account?.wage_amount || 0)
+    if (riderDirty) {
+      const { error: riderError } = await supabase.rpc('cf_set_order_rider', {
+        p_order_id: localOrder.id,
+        p_rider_id: form.rider_id || null,
+        p_delivery_date: form.delivery_date || null,
+        p_wage_amount: wage,
+      })
+      if (riderError) {
+        setBusy(false)
+        setMsg({ type: 'err', text: 'অর্ডারের হিসাব সেভ হয়েছে, কিন্তু rider/মজুরি সেভ হয়নি। ধাপ ৩-এর SQL চালানো হয়েছে কি না দেখো। (' + riderError.message + ')' })
+        await load(true)
+        return
+      }
+    }
+    setBusy(false)
+    setMsg({ type: 'ok', text: 'অর্ডারের হিসাব সেভ হয়েছে।' })
+    await load(true)
   }
 
   const savePayment = async () => {
@@ -300,6 +338,7 @@ export default function OrderAccount({ order, onChanged }) {
 
   return (
     <div style={styles.box}>
+      <style>{CF_CSS}</style>
       <div style={styles.row}>
         <div>
           <div style={styles.title}>🧾 অর্ডারের হিসাব · {orderCode(localOrder)}</div>
@@ -335,7 +374,7 @@ export default function OrderAccount({ order, onChanged }) {
             <div style={styles.warn}>
               <strong>এটা ধাপ ২ চালুর আগের অর্ডার।</strong>
               <div>তাই নিজে থেকে customer বাকিতে যোগ হয়নি। টাকা আগেই পেয়ে থাকলে নিচের বোতাম চাপো। সত্যিই বাকি থাকলে টাকা পাওয়ার entry দিলেই বাকি হিসাব শুরু হবে।</div>
-              <div className="row" style={{ marginTop: 10 }}>
+              <div className="cf-grid2" style={{ marginTop: 10 }}>
                 <div className="field">
                   <label>আগে টাকা কীভাবে পেয়েছিলে</label>
                   <select value={legacyMethod} onChange={(e) => setLegacyMethod(e.target.value)}>
@@ -378,7 +417,7 @@ export default function OrderAccount({ order, onChanged }) {
                   onChange={(e) => setItems(items.map((x, i) => i === index ? { ...x, available: e.target.checked } : x))}
                 />
               </label>
-              <div className="row">
+              <div className="cf-grid2">
                 <div className="field">
                   <label>{item.available ? 'বিক্রির দাম' : 'আগের বিক্রির দাম'}</label>
                   <input
@@ -406,7 +445,7 @@ export default function OrderAccount({ order, onChanged }) {
             </div>
           ))}
 
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>Delivery charge</label>
               <input value={form.delivery_charge} onChange={(e) => setForm({ ...form, delivery_charge: cleanInput(e.target.value) })} inputMode="decimal" />
@@ -416,7 +455,7 @@ export default function OrderAccount({ order, onChanged }) {
               <input value={form.discount} onChange={(e) => setForm({ ...form, discount: cleanInput(e.target.value) })} inputMode="decimal" />
             </div>
           </div>
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>এলাকা</label>
               <input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="যেমন: বড়বাজার" />
@@ -428,7 +467,7 @@ export default function OrderAccount({ order, onChanged }) {
               </select>
             </div>
           </div>
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>বাহন</label>
               <select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })}>
@@ -449,6 +488,26 @@ export default function OrderAccount({ order, onChanged }) {
               </select>
             </div>
           )}
+          <div className="cf-grid2">
+            <div className="field">
+              <label>Rider কে দিলো</label>
+              <select value={form.rider_id} onChange={(e) => setForm({ ...form, rider_id: e.target.value })}>
+                <option value="">Rider বাছা হয়নি</option>
+                {riders.filter((r) => r.active !== false || r.id === form.rider_id).map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}{r.active === false ? ' (বন্ধ)' : ''}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>এই অর্ডারের মজুরি</label>
+              <input value={form.wage_amount} onChange={(e) => setForm({ ...form, wage_amount: cleanInput(e.target.value) })} placeholder="না থাকলে ফাঁকা" inputMode="decimal" />
+            </div>
+          </div>
+          <div className="field">
+            <label>Delivery-র তারিখ</label>
+            <input type="date" max={todayDhaka()} value={form.delivery_date} onChange={(e) => setForm({ ...form, delivery_date: e.target.value })} />
+            <div style={styles.sub}>Delivered করলেই তারিখ নিজে বসবে। মজুরি এখানে বসালে rider-এর পাওনায় নিজে যোগ হবে, আলাদা করে আর মজুরি entry দিও না।</div>
+          </div>
           <div className="field">
             <label>হিসাবের note (ঐচ্ছিক)</label>
             <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="যেমন: customer পরে বাকি দেবে" />
@@ -467,7 +526,7 @@ export default function OrderAccount({ order, onChanged }) {
           <div style={{ height: 18 }} />
           <div style={styles.title}>customer-এর টাকা</div>
           <p style={styles.sub}>একাধিকবার টাকা পেলে প্রতিবার আলাদা entry দাও। পরিশোধের অবস্থা নিজে নিজে বদলাবে।</p>
-          <div className="row" style={{ marginTop: 10 }}>
+          <div className="cf-grid2" style={{ marginTop: 10 }}>
             <div className="field">
               <label>ধরন</label>
               <select value={paymentForm.kind} onChange={(e) => setPaymentForm({ ...paymentForm, kind: e.target.value })}>
@@ -480,7 +539,7 @@ export default function OrderAccount({ order, onChanged }) {
               <input type="date" max={todayDhaka()} value={paymentForm.payment_date} onChange={(e) => setPaymentForm({ ...paymentForm, payment_date: e.target.value })} />
             </div>
           </div>
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>টাকার পরিমাণ</label>
               <input value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: cleanInput(e.target.value) })} placeholder="যেমন: ৫০০" inputMode="decimal" />
@@ -492,7 +551,7 @@ export default function OrderAccount({ order, onChanged }) {
               </select>
             </div>
           </div>
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>{paymentForm.kind === 'refund' ? 'কার হাত দিয়ে গেল' : 'কার হাতে এলো'}</label>
               <select value={paymentForm.handled_by} onChange={(e) => setPaymentForm({ ...paymentForm, handled_by: e.target.value })}>
@@ -572,12 +631,13 @@ const emptyManualItem = () => ({
   available: true,
 })
 
-export function ManualOrderForm({ products = [], onCreated, onCancel }) {
+export function ManualOrderForm({ products = [], riders = [], onCreated, onCancel }) {
   const [form, setForm] = useState({
     name: '', phone: '', address: '', area: '', note: '',
     source: 'phone', order_date: todayDhaka(), status: 'new',
     delivery_charge: '', discount: '', vehicle: '', vehicle_fare: '', fare_paid_by: 'owner',
     initial_payment: '', initial_method: 'cash', initial_handled_by: 'owner',
+    rider_id: '', wage_amount: '',
   })
   const [items, setItems] = useState([emptyManualItem()])
   const [busy, setBusy] = useState(false)
@@ -649,7 +709,8 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
     const discount = form.discount === '' ? 0 : num(form.discount)
     const fare = form.vehicle_fare === '' ? 0 : num(form.vehicle_fare)
     const initial = form.initial_payment === '' ? 0 : num(form.initial_payment)
-    if (![delivery, discount, fare, initial].every((n) => Number.isFinite(n) && n >= 0)) {
+    const wage = form.wage_amount === '' ? 0 : num(form.wage_amount)
+    if (![delivery, discount, fare, initial, wage].every((n) => Number.isFinite(n) && n >= 0)) {
       setMsg({ type: 'err', text: 'টাকার পরিমাণ ঠিক সংখ্যায় লিখো।' })
       return
     }
@@ -675,22 +736,34 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
       p_initial_method: initial > 0 ? form.initial_method : null,
       p_initial_handled_by: initial > 0 ? form.initial_handled_by : null,
     })
-    setBusy(false)
     if (error) {
+      setBusy(false)
       setMsg({ type: 'err', text: 'অর্ডার যোগ হয়নি: ' + error.message })
       return
     }
-    setMsg({ type: 'ok', text: 'অর্ডার যোগ হয়েছে: ' + (data?.public_code || data?.order_no || '') })
+    let riderWarn = ''
+    if (data?.id && (form.rider_id || wage > 0 || form.status === 'delivered')) {
+      const { error: riderError } = await supabase.rpc('cf_set_order_rider', {
+        p_order_id: data.id,
+        p_rider_id: form.rider_id || null,
+        p_delivery_date: form.status === 'delivered' ? form.order_date : null,
+        p_wage_amount: wage,
+      })
+      if (riderError) riderWarn = ' তবে rider/মজুরি সেভ হয়নি, ধাপ ৩-এর SQL দেখো।'
+    }
+    setBusy(false)
+    setMsg({ type: riderWarn ? 'err' : 'ok', text: 'অর্ডার যোগ হয়েছে: ' + (data?.public_code || data?.order_no || '') + riderWarn })
     if (onCreated) onCreated(data)
   }
 
   return (
     <div style={styles.box}>
+      <style>{CF_CSS}</style>
       <div style={styles.title}>📞 ফোন/WhatsApp অর্ডার যোগ করুন</div>
       <p style={styles.sub}>পুরনো দিনের অর্ডার যোগ করলে timer বা alert বাজবে না। আজকের নতুন অর্ডারেও Telegram alert যাবে না, কারণ তুমি নিজেই যোগ করছো।</p>
       {msg && <div className={`msg ${msg.type}`} style={{ marginTop: 10 }}>{msg.text}</div>}
 
-      <div className="row" style={{ marginTop: 12 }}>
+      <div className="cf-grid2" style={{ marginTop: 12 }}>
         <div className="field">
           <label>কোথা থেকে অর্ডার</label>
           <select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>
@@ -704,7 +777,7 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
           <input type="date" max={todayDhaka()} value={form.order_date} onChange={(e) => setForm({ ...form, order_date: e.target.value })} />
         </div>
       </div>
-      <div className="row">
+      <div className="cf-grid2">
         <div className="field">
           <label>customer-এর নাম *</label>
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -718,7 +791,7 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
         <label>ঠিকানা *</label>
         <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
       </div>
-      <div className="row">
+      <div className="cf-grid2">
         <div className="field">
           <label>এলাকা</label>
           <input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
@@ -750,7 +823,7 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
               ))}
             </select>
           </div>
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>পণ্যের নাম *</label>
               <input value={item.name} onChange={(e) => setItems(items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} />
@@ -760,7 +833,7 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
               <input value={item.qty} onChange={(e) => setItems(items.map((x, i) => i === index ? { ...x, qty: cleanInput(e.target.value) } : x))} inputMode="decimal" />
             </div>
           </div>
-          <div className="row">
+          <div className="cf-grid2">
             <div className="field">
               <label>Unit</label>
               <select value={UNITS.includes(item.unit) ? item.unit : 'পিস'} onChange={(e) => setItems(items.map((x, i) => i === index ? { ...x, unit: e.target.value } : x))}>
@@ -788,7 +861,7 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
       ))}
       <button type="button" style={styles.smallBtn} onClick={() => setItems([...items, emptyManualItem()])}>+ আরেকটা পণ্য</button>
 
-      <div className="row" style={{ marginTop: 12 }}>
+      <div className="cf-grid2" style={{ marginTop: 12 }}>
         <div className="field">
           <label>Delivery charge</label>
           <input value={form.delivery_charge} onChange={(e) => setForm({ ...form, delivery_charge: cleanInput(e.target.value) })} inputMode="decimal" />
@@ -798,7 +871,7 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
           <input value={form.discount} onChange={(e) => setForm({ ...form, discount: cleanInput(e.target.value) })} inputMode="decimal" />
         </div>
       </div>
-      <div className="row">
+      <div className="cf-grid2">
         <div className="field">
           <label>বাহন</label>
           <select value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })}>
@@ -820,8 +893,24 @@ export function ManualOrderForm({ products = [], onCreated, onCancel }) {
         </div>
       )}
 
+      <div className="cf-grid2" style={{ marginTop: 12 }}>
+        <div className="field">
+          <label>Rider কে দিলো</label>
+          <select value={form.rider_id} onChange={(e) => setForm({ ...form, rider_id: e.target.value })}>
+            <option value="">Rider বাছা হয়নি</option>
+            {riders.filter((r) => r.active !== false).map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>এই অর্ডারের মজুরি</label>
+          <input value={form.wage_amount} onChange={(e) => setForm({ ...form, wage_amount: cleanInput(e.target.value) })} placeholder="না থাকলে ফাঁকা" inputMode="decimal" />
+        </div>
+      </div>
+
       <div style={{ ...styles.title, marginTop: 14 }}>প্রথমে টাকা পেয়ে থাকলে</div>
-      <div className="row" style={{ marginTop: 8 }}>
+      <div className="cf-grid2" style={{ marginTop: 8 }}>
         <div className="field">
           <label>কত টাকা পেয়েছি</label>
           <input value={form.initial_payment} onChange={(e) => setForm({ ...form, initial_payment: cleanInput(e.target.value) })} placeholder="না পেলে ফাঁকা" inputMode="decimal" />
