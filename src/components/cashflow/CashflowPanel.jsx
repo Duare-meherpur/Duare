@@ -511,7 +511,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   ]
 
   return (
-    <div>
+    <div data-da-own="1">
       <style>{CF_CSS}</style>
       <div className="da-section-heading">
         <div>
