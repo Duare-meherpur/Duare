@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import OrderAccount, { ManualOrderForm } from './OrderAccount.jsx'
+import { RiderPanel, ExpensePanel, CF_CSS } from './RiderExpense.jsx'
 
 // DUARE Cash Flow Control (হিসাব খাতা)
 // ধাপ ১: দোকান ও কেনা। ধাপ ২: অর্ডারের হিসাব ও customer বাকি।
+// ধাপ ৩: Rider, ভাংতি, দিন শেষের হিসাব, খরচ।
 
 const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯']
 const toBn = (value) => String(value ?? '').replace(/[0-9]/g, (d) => BN[Number(d)])
@@ -91,6 +93,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   const [entries, setEntries] = useState([])
   const [orderAccounts, setOrderAccounts] = useState([])
   const [orderPayments, setOrderPayments] = useState([])
+  const [riders, setRiders] = useState([])
   const [orderDataError, setOrderDataError] = useState('')
   const [orderSearch, setOrderSearch] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
@@ -114,14 +117,16 @@ export default function CashflowPanel({ products = [], orders = [] }) {
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
-    const [s, p, i, e, oa, op] = await Promise.all([
+    const [s, p, i, e, oa, op, rd] = await Promise.all([
       supabase.from('cf_suppliers').select('*').order('name'),
       supabase.from('cf_purchases').select('*').order('purchase_date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
       supabase.from('cf_purchase_items').select('*').limit(2000),
       supabase.from('cf_supplier_entries').select('*').order('entry_date', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
       supabase.from('cf_order_accounts').select('*').limit(2000),
       supabase.from('cf_order_payments').select('*').order('payment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
+      supabase.from('cf_riders').select('*').order('name'),
     ])
+    if (!rd.error) setRiders(rd.data || [])
     const supplierErr = s.error || p.error || i.error || e.error
     if (supplierErr) {
       setMsg({ type: 'err', text: 'দোকানের হিসাব আনা যায়নি। ধাপ ১-এর SQL চালানো হয়েছে কি না দেখো। (' + supplierErr.message + ')' })
@@ -505,6 +510,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
 
   return (
     <div>
+      <style>{CF_CSS}</style>
       <div className="da-section-heading">
         <div>
           <h2>হিসাব খাতা</h2>
@@ -528,21 +534,20 @@ export default function CashflowPanel({ products = [], orders = [] }) {
       {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">হিসাব আনা হচ্ছে…</p>}
 
-      {section !== 'supplier' && section !== 'order' && (
-        <div style={styles.card}>
-          <div style={styles.title}>
-            {section === 'rider' ? 'Rider ও দিন শেষ' : section === 'expense' ? 'খরচ' : 'Dashboard'}
-          </div>
-          <p style={styles.sub}>
-            {section === 'rider'
-              ? 'এটা ধাপ ৩-এ আসবে: rider-এর তালিকা, ভাংতি, দিন শেষের হিসাব আর rider-এর পাওনা।'
-              : section === 'expense'
-                ? 'এটা ধাপ ৩-এ আসবে: প্যাকেট, মোবাইল, রিকশা ভাড়াসহ অন্য খরচ।'
-                : 'এটা ধাপ ৪-এ আসবে: দিন/সপ্তাহ/মাসের বিক্রি, কেনা, খরচ, লাভ আর CSV।'}
-          </p>
-        </div>
+      {section === 'rider' && (
+        <RiderPanel orders={allOrders} purchases={purchases} supplierEntries={entries} onChanged={() => load(true)} />
       )}
 
+      {section === 'expense' && (
+        <ExpensePanel orders={allOrders} onChanged={() => load(true)} />
+      )}
+
+      {section === 'dashboard' && (
+        <div style={styles.card}>
+          <div style={styles.title}>Dashboard</div>
+          <p style={styles.sub}>এটা ধাপ ৪-এ আসবে: দিন/সপ্তাহ/মাসের বিক্রি, কেনা, খরচ, লাভ আর CSV।</p>
+        </div>
+      )}
 
       {section === 'order' && !loading && (
         <>
@@ -568,7 +573,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
           </div>
           <div style={{ height: 12 }} />
           {manualOpen && (
-            <ManualOrderForm products={products} onCreated={handleManualCreated} onCancel={() => setManualOpen(false)} />
+            <ManualOrderForm products={products} riders={riders} onCreated={handleManualCreated} onCancel={() => setManualOpen(false)} />
           )}
           <div className="field" style={{ marginTop: 14 }}>
             <label>অর্ডার খুঁজুন</label>
@@ -646,7 +651,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                 <label>দোকানের নাম *</label>
                 <input value={supplierForm.name} onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })} placeholder="যেমন: মেহেরপুর পাইকারি বাজার" />
               </div>
-              <div className="row">
+              <div className="cf-grid2">
                 <div className="field">
                   <label>ফোন (ঐচ্ছিক)</label>
                   <input value={supplierForm.phone} onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" />
@@ -684,7 +689,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
           {purchaseFormOpen && (
             <div style={styles.card}>
               <div style={styles.title}>কেনা লিখুন</div>
-              <div className="row" style={{ marginTop: 12 }}>
+              <div className="cf-grid2" style={{ marginTop: 12 }}>
                 <div className="field">
                   <label>কোন দোকান থেকে *</label>
                   <select value={purchaseForm.supplier_id} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier_id: e.target.value })}>
@@ -753,7 +758,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                         placeholder="যেমন: মিনিকেট চাল"
                       />
                     </div>
-                    <div className="row">
+                    <div className="cf-grid3">
                       <div className="field">
                         <label>পরিমাণ *</label>
                         <input value={it.qty} onChange={(e) => updateItem(it.key, { qty: cleanInput(e.target.value) })} placeholder="যেমন: ২৫" inputMode="decimal" />
@@ -781,7 +786,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
 
               <div style={styles.totalBox}>
                 <div style={styles.line}><span>সব মিলিয়ে মোট</span><strong>{money(purchaseFormTotal)}</strong></div>
-                <div className="row" style={{ marginTop: 10 }}>
+                <div className="cf-grid2" style={{ marginTop: 10 }}>
                   <div className="field">
                     <label>এখন কত দিলে (টাকা)</label>
                     <input value={purchaseForm.paid_amount} onChange={(e) => setPurchaseForm({ ...purchaseForm, paid_amount: cleanInput(e.target.value) })} placeholder="পুরোটা বাকি হলে ফাঁকা" inputMode="decimal" />
@@ -816,7 +821,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                 {entryForm.kind === 'payment' ? 'বাকি শোধ লিখুন' : 'মাল ফেরত লিখুন'} · {supplierName(entryForm.supplier_id)}
               </div>
               {entryForm.purchase_id && <p style={styles.sub}>এই entry-টা নির্দিষ্ট একটা কেনার সঙ্গে যুক্ত থাকবে।</p>}
-              <div className="row" style={{ marginTop: 12 }}>
+              <div className="cf-grid2" style={{ marginTop: 12 }}>
                 <div className="field">
                   <label>তারিখ</label>
                   <input type="date" value={entryForm.entry_date} onChange={(e) => setEntryForm({ ...entryForm, entry_date: e.target.value })} />
