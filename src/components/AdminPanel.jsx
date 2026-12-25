@@ -1,3 +1,4 @@
+
 // DUARE ADMIN FINAL THEME: white and dark blue organized design
 import { useEffect, useRef, useState, useCallback } from 'react'
 import BannerAdmin from './BannerAdmin.jsx'
@@ -37,14 +38,24 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [categories, setCategories] = useState([])
   const [orders, setOrders] = useState([])
   const [orderActionBusy, setOrderActionBusy] = useState({})
+  const [orderMgmtOpen, setOrderMgmtOpen] = useState({}) // নিজে খুললে/বন্ধ করলে সেই অবস্থা
   const [loadingData, setLoadingData] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
   const [visibleOrderCount, setVisibleOrderCount] = useState(20)
   const handleOrderUpdated = useCallback((u) => {
     if (!u || u.id == null) return
+    // স্ট্যাটাস বদলালে অর্ডার পরিচালনা আবার নিয়ম অনুযায়ী হবে:
+    // ডেলিভারি বাকি থাকলে খোলা, ডেলিভার্ড/বাতিল হলে বন্ধ।
+    const before = orders.find((x) => x.id === u.id)
+    if (u.status && before && before.status !== u.status) {
+      setOrderMgmtOpen((prev) => {
+        if (!(u.id in prev)) return prev
+        const next = { ...prev }; delete next[u.id]; return next
+      })
+    }
     setOrders((prev) => prev.map((x) => x.id === u.id ? { ...x, ...u } : x))
-  }, [])
+  }, [orders])
   const handleOrderMsg = useCallback((m) => setMsg(m), [])
   const showMoreOrders = useCallback(() => {
     setVisibleOrderCount((count) => count + 20)
@@ -61,6 +72,60 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [imageBusy, setImageBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reportStart, setReportStart] = useState({ tab: 'orders', section: '' })
+  // Phone-এর back button: প্রতিটা admin page history-তে থাকবে,
+  // তাই back চাপলে আগের page-এ যাবে, সরাসরি app থেকে বের হবে না।
+  // একদম প্রথম অর্ডার page-এ back চাপলে তবেই বের হবে।
+  const routeRef = useRef({ tab: 'orders', reportPage: 'orders' })
+  const navStackRef = useRef([{ tab: 'orders', reportPage: 'orders' }])
+  const navIndexRef = useRef(0)
+  const applyRoute = useCallback((route) => {
+    routeRef.current = route
+    setTab(route.tab)
+    if (route.tab === 'report') setReportStart({ tab: route.reportPage, section: '' })
+    try { window.scrollTo(0, 0) } catch {}
+  }, [])
+  const goTo = useCallback((nextTab, reportPage) => {
+    const current = routeRef.current
+    const route = { tab: nextTab, reportPage: nextTab === 'report' ? (reportPage || current.reportPage) : current.reportPage }
+    if (route.tab === current.tab && (route.tab !== 'report' || route.reportPage === current.reportPage)) {
+      try { window.scrollTo(0, 0) } catch {}
+      return
+    }
+    navStackRef.current.length = navIndexRef.current + 1
+    navStackRef.current.push(route)
+    navIndexRef.current += 1
+    try { window.history.pushState({ duareAdmin: route, duareAdminIndex: navIndexRef.current }, '') } catch {}
+    applyRoute(route)
+  }, [applyRoute])
+  const goBackToMore = useCallback(() => {
+    const prev = navStackRef.current[navIndexRef.current - 1]
+    if (prev && prev.tab === 'more') { try { window.history.back(); return } catch {} }
+    goTo('more')
+  }, [goTo])
+  useEffect(() => {
+    try {
+      window.history.scrollRestoration = 'manual'
+      window.history.replaceState({ ...(window.history.state || {}), duareAdmin: routeRef.current, duareAdminIndex: 0 }, '')
+    } catch {}
+    const onPop = (e) => {
+      // Sheet বন্ধ করে সাথে সাথে অন্য tab-এ গেলে পুরনো popstate-টা
+      // পরে এসে page আবার আগের জায়গায় ফিরিয়ে দিতে পারে, সেটা বাদ।
+      const curIndex = window.history.state && window.history.state.duareAdminIndex
+      if (typeof curIndex === 'number' && e.state && typeof e.state.duareAdminIndex === 'number' && curIndex !== e.state.duareAdminIndex) return
+      const route = e.state && e.state.duareAdmin
+      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design'].includes(route.tab)) return
+      const next = { tab: route.tab, reportPage: ['orders', 'customers', 'hisab', 'security'].includes(route.reportPage) ? route.reportPage : 'orders' }
+      if (typeof e.state.duareAdminIndex === 'number') {
+        navIndexRef.current = e.state.duareAdminIndex
+        navStackRef.current[navIndexRef.current] = next
+      }
+      // Product sheet খোলা/বন্ধ হলে page একই থাকে, তখন scroll নাড়ানো হবে না।
+      if (next.tab === routeRef.current.tab && next.reportPage === routeRef.current.reportPage) return
+      applyRoute(next)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [applyRoute])
   const [settingsForm, setSettingsForm] = useState(settings)
   const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#e8eff6' })
   const [catIconBusy, setCatIconBusy] = useState('') // যে ক্যাটাগরির আইকন আপলোড হচ্ছে তার id, নতুন ক্যাটাগরিতে 'new'
@@ -129,7 +194,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       else setSession(null)
     } catch (error) { setMsg({ type: 'err', text: 'লগআউট হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' }) }
   }
-  const openReport = (reportTab = 'orders', section = '') => { setReportStart({ tab: reportTab, section }); setTab('report') }
+  // প্রতিটা বাটন নিজের আলাদা পেজ খুলবে: orders / customers / hisab / security
+  const openReport = (page = 'orders') => goTo('report', page)
 
   const openProductEditor = (product) => {
     const rawUnit = String(product.unit || '১ কেজি')
@@ -138,7 +204,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       : (/কেজি|kg/i.test(rawUnit) ? 'kg' : 'unit')
     const parsedUnit = parseCustomUnit(rawUnit)
     const unitChoice = UNIT_OPTIONS.includes(rawUnit) ? rawUnit : 'অন্য (নিজে লিখুন)'
-    setTab('products')
+    if (routeRef.current.tab !== 'products') goTo('products')
     setEditing(product)
     setImageFile(null)
     setMsg(null)
@@ -403,7 +469,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       }
       if (result.error) setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি: ' + result.error.message })
       else if (!result.data?.id) setMsg({ type: 'err', text: 'অর্ডারটি update হয়নি। Admin database permission পরীক্ষা করুন।' })
-      else { setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, ...result.data } : x)); setMsg({ type: 'ok', text: 'অর্ডার কনফার্ম হয়েছে ✅' }) }
+      else {
+        setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, ...result.data } : x))
+        setOrderMgmtOpen((prev) => { if (!(o.id in prev)) return prev; const next = { ...prev }; delete next[o.id]; return next })
+        setMsg({ type: 'ok', text: 'অর্ডার কনফার্ম হয়েছে ✅' })
+      }
     } catch (error) {
       setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' })
     } finally {
@@ -426,6 +496,10 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={onClose}>← হোমে ফিরুন</button></div>
   }
 
+  // অর্ডার পরিচালনা: ডেলিভারি বাকি থাকলে খোলা থাকবে,
+  // ডেলিভার্ড/বাতিল হলে বন্ধ থাকবে। নিজে খুললে/বন্ধ করলে সেটাই থাকবে।
+  const isOrderMgmtOpen = (o) => orderMgmtOpen[o.id] ?? !['delivered', 'cancelled'].includes(o.status || 'new')
+  const toggleOrderMgmt = (o) => setOrderMgmtOpen((prev) => ({ ...prev, [o.id]: !isOrderMgmtOpen(o) }))
   const filteredOrders = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter)
   const visibleOrders = filteredOrders.slice(0, visibleOrderCount)
   const filteredProducts = products.filter((p) => {
@@ -441,11 +515,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <p className="note">লগইন: {session.user.email} · <button onClick={logout} style={{ border: 0, background: 'transparent', color: '#1D5FA8', fontWeight: 800 }}>লগআউট</button></p>
     </div>
     <div className="tabs da-react-tabs">
-      <button className={`tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>অর্ডার ({toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন)</button>
-      <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
-      <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি</button>
-      <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password', 'design'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
+      <button className={`tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => goTo('orders')}>অর্ডার ({toBnDigits(orders.filter((o) => o.status === 'new').length)} নতুন)</button>
+      <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => goTo('products')}>পণ্য</button>
+      <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => goTo('settings')}>ক্যাটাগরি</button>
+      <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => goTo('home')}>হোম সাজানো</button>
+      <button className={`tab ${['more', 'report', 'password', 'design'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
     {loadError && <div className="msg err">ডাটা লোডে সমস্যা: {loadError} <button type="button" className="btn btn-ghost" onClick={loadAll}>আবার চেষ্টা</button></div>}
@@ -491,10 +565,10 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <section className="da-more-section" aria-labelledby="da-more-security">
         <div className="da-more-section-head"><span>২</span><div><h3 id="da-more-security">নিরাপত্তা ও ব্যাকআপ</h3><p>অ্যাকাউন্ট সুরক্ষা এবং ডেটা সংরক্ষণ</p></div></div>
         <div className="da-more-grid">
-          <button type="button" className="da-more-tile" onClick={() => openReport('orders', 'security')}>
+          <button type="button" className="da-more-tile" onClick={() => openReport('security')}>
             <span className="da-more-tile-icon">🛡️</span><span className="da-more-tile-copy"><strong>2-step ও ব্যাকআপ</strong><small>Authenticator ও backup download</small></span><span className="da-more-arrow">›</span>
           </button>
-          <button type="button" className="da-more-tile" onClick={() => setTab('password')}>
+          <button type="button" className="da-more-tile" onClick={() => goTo('password')}>
             <span className="da-more-tile-icon">🔐</span><span className="da-more-tile-copy"><strong>পাসওয়ার্ড</strong><small>Admin password পরিবর্তন</small></span><span className="da-more-arrow">›</span>
           </button>
         </div>
@@ -502,7 +576,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <section className="da-more-section" aria-labelledby="da-more-store">
         <div className="da-more-section-head"><span>৩</span><div><h3 id="da-more-store">দোকানের ডিজাইন ও অ্যাকাউন্ট</h3><p>কাস্টমার অ্যাপে কীভাবে দোকান দেখাবে</p></div></div>
         <div className="da-more-grid">
-          <button type="button" className="da-more-tile" onClick={() => setTab('design')}>
+          <button type="button" className="da-more-tile" onClick={() => goTo('design')}>
             <span className="da-more-tile-icon">🎨</span><span className="da-more-tile-copy"><strong>পেজ ডিজাইন</strong><small>হিরো, যোগাযোগ ও দৃশ্যমান অংশ</small></span><span className="da-more-arrow">›</span>
           </button>
           <button type="button" className="da-more-tile da-more-logout" onClick={logout}>
@@ -512,7 +586,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       </section>
     </>}
     {tab === 'design' && <>
-      <button type="button" className="btn btn-ghost da-back-btn" onClick={() => setTab('more')}>← আরও</button>
+      <button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button>
       <div className="da-section-heading"><div><h2>কাস্টমার পেজ ডিজাইন</h2><p>কাস্টমার অ্যাপের হিরো, যোগাযোগ ও দৃশ্যমান অংশ নিয়ন্ত্রণ করুন।</p></div></div>
       <div className="admin-card da-page-design">
         <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
@@ -526,7 +600,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       </div>
     </>}
 
-    {tab === 'report' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={() => setTab('more')}>← আরও সেটিংস</button><ReportPanel key={`${reportStart.tab}-${reportStart.section}`} initialTab={reportStart.tab} initialSection={reportStart.section} /></>}
+    {tab === 'report' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><ReportPanel initialTab={reportStart.tab} initialSection={reportStart.section} onPageChange={(page) => goTo('report', page)} /></>}
       
       {tab === 'products' && <>
       <div className="da-section-heading"><div><h2>পণ্য ব্যবস্থাপনা</h2><p>পণ্য যোগ, দাম, ছবি ও অবস্থান নিয়ন্ত্রণ করুন।</p></div><span className="da-section-count">{toBnDigits(products.length)}টি</span></div>
@@ -665,8 +739,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
             ))}
           </details>
           {o.status === 'new' && <button type="button" className="da-order-quick-confirm" disabled={!!orderActionBusy[o.id]} onClick={() => setOrderStatus(o, 'confirmed')}>{orderActionBusy[o.id] ? 'কনফার্ম হচ্ছে…' : '✓ অর্ডার কনফার্ম করুন'}</button>}
-          <details className="da-order-management">
-            <summary><span>অর্ডার পরিচালনা</span><small>স্ট্যাটাস · রাইডার · WhatsApp · ট্র্যাকিং</small></summary>
+          <details className="da-order-management" open={isOrderMgmtOpen(o)}>
+            <summary onClick={(e) => { e.preventDefault(); toggleOrderMgmt(o) }}><span>অর্ডার পরিচালনা</span><small>স্ট্যাটাস · রাইডার · WhatsApp · ট্র্যাকিং</small></summary>
             <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
             <div className="row da-order-call-row"><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 গ্রাহককে কল করুন</a></div>
           </details>
@@ -675,7 +749,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       {filteredOrders.length > visibleOrders.length && (<button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={showMoreOrders}>আরও দেখান</button>)}
     </>}
 
-    {tab === 'password' && <div className="admin-card"><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><h3>পাসওয়ার্ড বদলান</h3>
+    {tab === 'password' && <div className="admin-card"><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={goBackToMore}>← আরও</button><h3>পাসওয়ার্ড বদলান</h3>
       <div className="field"><label>নতুন পাসওয়ার্ড</label><input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="কমপক্ষে ৬ অক্ষর" /></div>
       <div className="field"><label>আবার নতুন পাসওয়ার্ড</label><input type="password" value={newPass2} onChange={(e) => setNewPass2(e.target.value)} /></div>
       <button className="btn btn-navy" style={{ marginTop: 12 }} onClick={changePassword}>পাসওয়ার্ড সেভ করুন</button></div>}
@@ -871,3 +945,5 @@ function AdminCustomBoxes() {
     </div>
   )
 }
+
+
