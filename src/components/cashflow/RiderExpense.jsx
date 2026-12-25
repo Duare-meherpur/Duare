@@ -34,6 +34,7 @@ const money = (value) => {
   return (n < 0 ? '−৳' : '৳') + toBn(text)
 }
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+const dhakaDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }) : '')
 const dateText = (value) => {
   if (!value) return ''
   const [y, m, d] = String(value).slice(0, 10).split('-')
@@ -114,10 +115,14 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
   const [dayForm, setDayForm] = useState(null)
   const [entryForm, setEntryForm] = useState(null)
   const [cancelBox, setCancelBox] = useState(null)
+  const [closes, setCloses] = useState([])
+  const [statusTimes, setStatusTimes] = useState({})
+  const [closeForm, setCloseForm] = useState(null)
+  const [closeCancelBox, setCloseCancelBox] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [r, d, e, x, a, p, o] = await Promise.all([
+    const [r, d, e, x, a, p, o, cl, tm] = await Promise.all([
       supabase.from('cf_riders').select('*').order('name'),
       supabase.from('cf_rider_days').select('*').order('work_date', { ascending: false }).limit(1000),
       supabase.from('cf_rider_entries').select('*').order('entry_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
@@ -126,6 +131,8 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
       supabase.from('cf_order_payments').select('*').order('payment_date', { ascending: false }).limit(2000),
       supabase.from('shop_orders').select('id,public_code,order_no,name,phone,status,total_amount,created_at,status_updated_at')
         .eq('status', 'delivered').order('status_updated_at', { ascending: false }).limit(500),
+      supabase.from('cf_rider_day_closes').select('*').order('work_date', { ascending: false }).limit(1000),
+      supabase.rpc('cf_order_status_times'),
     ])
     setLoading(false)
     if (r.error) {
@@ -139,6 +146,13 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
     setAccounts(a.data || [])
     setPayments(p.data || [])
     setDeliveredOrders(o.data || [])
+    setCloses(cl.error ? [] : (cl.data || []))
+    const times = {}
+    if (!tm.error) (tm.data || []).forEach((row) => { times[row.order_id] = row })
+    setStatusTimes(times)
+    if (cl.error || tm.error) {
+      setMsg({ type: 'err', text: 'ধাপ ৫-এর SQL চালালে দিনের হিসাব বন্ধ আর পৌঁছানোর সময়ের হিসাব চালু হবে। বাকি হিসাব চলবে।' })
+    }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -153,12 +167,19 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
     accounts.forEach((a) => { map[a.order_id] = a })
     return map
   }, [accounts])
+  const deliveredDateOf = useCallback((account) => {
+    const fromHistory = dhakaDate(statusTimes[account?.order_id]?.delivered_at)
+    if (fromHistory) return fromHistory
+    if (account?.delivery_date) return account.delivery_date
+    const order = orderById[account?.order_id]
+    return order ? dhakaDate(order.status_updated_at || order.created_at) : ''
+  }, [statusTimes, orderById])
   const riderName = (id) => (riders.find((r) => r.id === id) || {}).name || 'Rider'
   const firstRiderId = (riders.find((r) => r.active !== false) || riders[0] || {}).id || ''
 
   const riderDue = useCallback((riderId) => {
     const orderWage = accounts.reduce((sum, a) => {
-      if (a.rider_id !== riderId || a.is_test || !a.delivery_date) return sum
+      if (a.rider_id !== riderId || a.is_test) return sum
       const order = orderById[a.order_id]
       if (!order || order.status !== 'delivered') return sum
       return sum + Number(a.wage_amount || 0)
@@ -172,13 +193,13 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
 
   const dayCalc = useCallback((riderId, day) => {
     const deliveryAccounts = accounts.filter((a) => {
-      if (a.rider_id !== riderId || a.is_test || a.delivery_date !== day) return false
+      if (a.rider_id !== riderId || a.is_test || deliveredDateOf(a) !== day) return false
       const order = orderById[a.order_id]
       return order && order.status === 'delivered'
     })
     const wageDay = deliveryAccounts.reduce((s, a) => s + Number(a.wage_amount || 0), 0)
     const fareDay = accounts.reduce((s, a) => {
-      if (a.rider_id !== riderId || a.is_test || a.delivery_date !== day) return s
+      if (a.rider_id !== riderId || a.is_test || deliveredDateOf(a) !== day) return s
       if (a.fare_paid_by !== 'rider') return s
       const order = orderById[a.order_id]
       if (!order || order.status === 'cancelled') return s
@@ -201,17 +222,25 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
       const fare = method === 'cash' ? fareDay : 0
       byMethod[method] = Math.round((floatAmt + pay - exp - ret - fare) * 100) / 100
     })
+    const collectedCash = riderPayments.reduce((s, p) => s + (p.method === 'cash' ? (p.kind === 'refund' ? -1 : 1) * Number(p.amount || 0) : 0), 0)
+    const expenseCash = riderExpenses.reduce((s, x) => s + (x.method === 'cash' ? Number(x.amount || 0) : 0), 0)
+    const floatCash = floatRow && floatRow.float_method === 'cash' ? Number(floatRow.float_given || 0) : 0
+    const returnedCash = returned.reduce((s, e) => s + (e.method === 'cash' ? Number(e.amount || 0) : 0), 0)
     return {
       deliveries: deliveryAccounts.length,
+      goodsTotal: deliveryAccounts.reduce((s, a) => s + Number(orderById[a.order_id]?.total_amount || 0), 0),
       wageDay,
       fareDay,
       floatRow,
       collected: riderPayments.reduce((s, p) => s + (p.kind === 'refund' ? -1 : 1) * Number(p.amount || 0), 0),
+      collectedCash,
       expenseDay: riderExpenses.reduce((s, x) => s + Number(x.amount || 0), 0),
       returnedDay: returned.reduce((s, e) => s + Number(e.amount || 0), 0),
+      returnedCash,
+      expectedCash: Math.round((floatCash + collectedCash - expenseCash - fareDay) * 100) / 100,
       byMethod,
     }
-  }, [accounts, days, entries, expenses, payments, accountByOrder, orderById])
+  }, [accounts, days, entries, expenses, payments, accountByOrder, orderById, deliveredDateOf])
 
   const totals = useMemo(() => {
     let due = 0
@@ -273,13 +302,45 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
       setMsg({ type: 'err', text: 'Rider-এর নাম লিখো।' })
       return
     }
+    const rate = riderForm.rate_per_delivery === '' ? 0 : num(riderForm.rate_per_delivery)
+    if (!Number.isFinite(rate) || rate < 0) {
+      setMsg({ type: 'err', text: 'প্রতি delivery মজুরি ঠিক সংখ্যায় লিখো।' })
+      return
+    }
     await runRpc('cf_save_rider', {
       p_id: riderForm.id || null,
       p_name: riderForm.name,
       p_phone: riderForm.phone,
       p_note: riderForm.note,
       p_active: !!riderForm.active,
+      p_rate_per_delivery: riderForm.is_owner ? 0 : rate,
+      p_is_owner: !!riderForm.is_owner,
     }, 'Rider সেভ হয়েছে।', () => setRiderForm(null))
+  }
+
+  const closeDay = async () => {
+    const received = closeForm.received_cash === '' ? NaN : num(closeForm.received_cash)
+    if (!Number.isFinite(received) || received < 0) {
+      setMsg({ type: 'err', text: 'ফেরত পাওয়া নগদ টাকার পরিমাণ লিখো।' })
+      return
+    }
+    const c = dayCalc(closeForm.rider_id, closeForm.work_date)
+    await runRpc('cf_close_rider_day', {
+      p_rider_id: closeForm.rider_id,
+      p_work_date: closeForm.work_date,
+      p_float_given: c.floatRow ? Number(c.floatRow.float_given || 0) : 0,
+      p_float_method: c.floatRow?.float_method || null,
+      p_deliveries: c.deliveries,
+      p_goods_total: c.goodsTotal,
+      p_collected_total: c.collected,
+      p_collected_cash: c.collectedCash,
+      p_expense_total: c.expenseDay,
+      p_fare_total: c.fareDay,
+      p_wage_total: c.wageDay,
+      p_expected_cash: c.expectedCash,
+      p_received_cash: received,
+      p_note: closeForm.note,
+    }, 'দিনের হিসাব বন্ধ হয়েছে।', () => setCloseForm(null))
   }
 
   const saveDay = async () => {
@@ -317,7 +378,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
   const sortedRiders = [...riders].sort((a, b) => Number(b.active !== false) - Number(a.active !== false) || a.name.localeCompare(b.name))
 
   return (
-    <div className="cf-wrap">
+    <div className="cf-wrap" data-da-own="1">
       <style>{CF_CSS}</style>
       {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">Rider-এর হিসাব আনা হচ্ছে…</p>}
@@ -348,7 +409,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
           </div>
 
           <div style={styles.chipRow}>
-            <button type="button" style={styles.orangeBtn} onClick={() => setRiderForm({ id: null, name: '', phone: '', note: '', active: true })}>+ নতুন rider</button>
+            <button type="button" style={styles.orangeBtn} onClick={() => setRiderForm({ id: null, name: '', phone: '', note: '', active: true, rate_per_delivery: '', is_owner: false })}>+ নতুন rider</button>
             <button type="button" style={styles.smallBtn} disabled={!riders.length} onClick={() => setDayForm({ rider_id: firstRiderId, work_date: date, float_given: '', float_method: 'cash', note: '' })}>ভাংতি বসান</button>
             <button type="button" style={styles.smallBtn} disabled={!riders.length} onClick={() => setEntryForm({ rider_id: firstRiderId, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '' })}>+ Rider টাকার entry</button>
           </div>
@@ -370,6 +431,20 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 <label>Note (ঐচ্ছিক)</label>
                 <input value={riderForm.note} onChange={(e) => setRiderForm({ ...riderForm, note: e.target.value })} placeholder="যেমন: সাইকেল, বিকেলে আসে" />
               </div>
+              <div className="cf-grid2">
+                <div className="field">
+                  <label>প্রতি delivery মজুরি (টাকা)</label>
+                  <input value={riderForm.rate_per_delivery} disabled={!!riderForm.is_owner} onChange={(e) => setRiderForm({ ...riderForm, rate_per_delivery: cleanInput(e.target.value) })} inputMode="decimal" placeholder="যেমন: ৩০" />
+                </div>
+                <div className="field">
+                  <label>&nbsp;</label>
+                  <label className="toggle">
+                    <span>আমি নিজে delivery দিই</span>
+                    <input type="checkbox" checked={!!riderForm.is_owner} onChange={(e) => setRiderForm({ ...riderForm, is_owner: e.target.checked })} />
+                  </label>
+                </div>
+              </div>
+              <p style={styles.sub}>অর্ডারে এই rider বাছলে মজুরি এই rate থেকে নিজে বসবে। চাইলে অর্ডারে বদলাতে পারবে। আমি নিজে হলে মজুরি ০।</p>
               {riderForm.id && (
                 <label className="toggle">
                   <span>এই rider এখন কাজ করে</span>
@@ -488,6 +563,8 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
           {sortedRiders.map((r) => {
             const { due, orderWage } = riderDue(r.id)
             const c = dayCalc(r.id, date)
+            const dayClose = closes.find((cl) => cl.rider_id === r.id && cl.work_date === date && !cl.cancelled_at)
+            const cancelledCloses = closes.filter((cl) => cl.rider_id === r.id && cl.work_date === date && cl.cancelled_at)
             const otherMethods = METHODS.filter(([k]) => k !== 'cash' && (c.byMethod[k] || 0) !== 0)
             return (
               <div key={r.id} style={{ ...styles.card, ...(r.active === false ? styles.cancelled : {}) }}>
@@ -500,6 +577,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                     <div style={styles.sub}>
                       {r.phone ? toBn(r.phone) : 'ফোন লেখা নেই'}
                       {r.note ? ' · ' + r.note : ''}
+                      {' · ' + (r.is_owner ? 'আমি নিজে, মজুরি ০' : 'প্রতি delivery মজুরি ' + money(r.rate_per_delivery || 0))}
                     </div>
                   </div>
                   {due > 0
@@ -510,6 +588,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 </div>
                 <div style={{ marginTop: 8 }}>
                   <div style={styles.line}><span>{date === todayDhaka() ? 'আজ' : dateText(date)} delivery</span><strong>{toBn(c.deliveries)}টা · মজুরি {money(c.wageDay)}</strong></div>
+                  <div style={styles.line}><span>পৌঁছানো মালের মোট দাম</span><strong>{money(c.goodsTotal)}</strong></div>
                   <div style={styles.line}><span>ভাংতি দেওয়া</span><strong>{c.floatRow ? money(c.floatRow.float_given) + (c.floatRow.float_method ? ' · ' + methodLabel(c.floatRow.float_method) : '') : 'বসানো হয়নি'}</strong></div>
                   <div style={styles.line}><span>customer টাকা rider-এর হাতে এসেছে</span><strong>{money(c.collected)}</strong></div>
                   {c.fareDay > 0 && <div style={styles.line}><span>রিকশা/বাহন ভাড়া rider দিয়েছে</span><strong>−{money(c.fareDay)}</strong></div>}
@@ -523,11 +602,26 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                   ))}
                   {orderWage > 0 && <div style={styles.sub}>অর্ডার থেকে মোট মজুরি পাওনা {money(orderWage)} (delivered অর্ডারগুলো)</div>}
                 </div>
+                {dayClose && (
+                  <div style={{ background: '#EEF7EE', border: '1px solid #BFE3BF', borderRadius: 12, padding: 10, marginTop: 10 }}>
+                    <div style={styles.line}><span><strong>🔒 এই দিনের হিসাব বন্ধ</strong></span><strong>{money(dayClose.received_cash)} ফেরত পেয়েছি</strong></div>
+                    <div style={styles.line}><span>থাকার কথা ছিল</span><strong>{money(dayClose.expected_cash)}</strong></div>
+                    <div style={styles.line}><span>{Number(dayClose.difference) < 0 ? 'কম (ঘাটতি)' : Number(dayClose.difference) > 0 ? 'বেশি' : 'হিসাব মিলেছে'}</span><strong>{money(Math.abs(Number(dayClose.difference || 0)))}</strong></div>
+                    {dayClose.note ? <div style={styles.sub}>{dayClose.note}</div> : null}
+                    <div style={styles.btnRow}>
+                      <button type="button" style={styles.dangerBtn} onClick={() => setCloseCancelBox({ id: dayClose.id, reason: '' })}>কারণ লিখে বন্ধ বাতিল</button>
+                    </div>
+                  </div>
+                )}
+                {cancelledCloses.map((cl) => (
+                  <div key={cl.id} style={styles.sub}>বন্ধ বাতিল হয়েছিল: {cl.cancel_reason || ''}</div>
+                ))}
                 <div style={styles.btnRow}>
-                  <button type="button" style={styles.smallBtn} onClick={() => setDayForm({ rider_id: r.id, work_date: date, float_given: c.floatRow ? String(c.floatRow.float_given) : '', float_method: c.floatRow?.float_method || 'cash', note: c.floatRow?.note || '' })}>ভাংতি</button>
-                  <button type="button" style={styles.smallBtn} onClick={() => setEntryForm({ rider_id: r.id, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '' })}>টাকা ফেরত</button>
+                  <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => setDayForm({ rider_id: r.id, work_date: date, float_given: c.floatRow ? String(c.floatRow.float_given) : '', float_method: c.floatRow?.float_method || 'cash', note: c.floatRow?.note || '' })}>ভাংতি</button>
+                  <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => setEntryForm({ rider_id: r.id, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '' })}>টাকা ফেরত</button>
+                  {!dayClose && <button type="button" style={styles.orangeBtn} onClick={() => setCloseForm({ rider_id: r.id, work_date: date, received_cash: c.returnedCash ? String(c.returnedCash) : '', note: '' })}>🔒 দিনের হিসাব বন্ধ করো</button>}
                   <button type="button" style={styles.smallBtn} onClick={() => setEntryForm({ rider_id: r.id, entry_date: date, kind: 'wage_paid', amount: due > 0 ? String(due) : '', method: 'cash', order_id: '', note: '' })}>পাওনা শোধ</button>
-                  <button type="button" style={styles.smallBtn} onClick={() => setRiderForm({ id: r.id, name: r.name, phone: r.phone || '', note: r.note || '', active: r.active !== false })}>তথ্য বদল</button>
+                  <button type="button" style={styles.smallBtn} onClick={() => setRiderForm({ id: r.id, name: r.name, phone: r.phone || '', note: r.note || '', active: r.active !== false, rate_per_delivery: r.rate_per_delivery ? String(r.rate_per_delivery) : '', is_owner: !!r.is_owner })}>তথ্য বদল</button>
                 </div>
               </div>
             )
@@ -552,6 +646,58 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
               </div>
             )}
           </div>
+
+          {closeForm && (() => {
+            const c = dayCalc(closeForm.rider_id, closeForm.work_date)
+            const received = closeForm.received_cash === '' ? NaN : num(closeForm.received_cash)
+            const diff = Number.isFinite(received) ? Math.round((received - c.expectedCash) * 100) / 100 : null
+            return (
+              <div style={styles.card}>
+                <div style={styles.title}>🔒 {riderName(closeForm.rider_id)} · {dateText(closeForm.work_date)} দিনের হিসাব বন্ধ</div>
+                <p style={styles.sub}>বন্ধ করলে এই দিনের ভাংতি, টাকা ফেরত, rider-এর হাতের খরচ আর rider-এর তোলা payment বদলানো যাবে না। ভুল হলে কারণ লিখে বন্ধ বাতিল করে আবার বন্ধ করতে হবে। মজুরি শোধ পরে দেওয়া যাবে।</p>
+                <div style={{ marginTop: 8 }}>
+                  <div style={styles.line}><span>Delivery</span><strong>{toBn(c.deliveries)}টা · মাল {money(c.goodsTotal)}</strong></div>
+                  <div style={styles.line}><span>ভাংতি + customer নগদ − খরচ − ভাড়া</span><strong>থাকার কথা {money(c.expectedCash)}</strong></div>
+                  {c.returnedCash > 0 && <div style={styles.line}><span>আগেই ফেরত লেখা আছে</span><strong>{money(c.returnedCash)}</strong></div>}
+                </div>
+                <div className="field" style={{ marginTop: 10 }}>
+                  <label>মোট কত নগদ ফেরত পেলে * (আগের ফেরতসহ)</label>
+                  <input value={closeForm.received_cash} onChange={(e) => setCloseForm({ ...closeForm, received_cash: cleanInput(e.target.value) })} inputMode="decimal" placeholder="যেমন: ১২৫০" />
+                </div>
+                {diff !== null && (
+                  <div className={`msg ${diff === 0 ? 'ok' : 'err'}`} style={{ marginTop: 10 }}>
+                    {diff === 0 ? 'হিসাব পুরো মিলেছে ✓' : diff < 0 ? 'কম আছে (ঘাটতি) ' + money(Math.abs(diff)) : 'বেশি আছে ' + money(diff)}
+                  </div>
+                )}
+                <div className="field">
+                  <label>Note (ঐচ্ছিক)</label>
+                  <input value={closeForm.note} onChange={(e) => setCloseForm({ ...closeForm, note: e.target.value })} placeholder="যেমন: ২০ টাকা কম, কাল দেবে" />
+                </div>
+                <div style={styles.btnRow}>
+                  <button type="button" style={styles.orangeBtn} disabled={busy} onClick={closeDay}>{busy ? 'বন্ধ হচ্ছে…' : 'হিসাব বন্ধ করুন'}</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => setCloseForm(null)}>ফিরে যান</button>
+                </div>
+              </div>
+            )
+          })()}
+
+          {closeCancelBox && (
+            <div style={styles.card}>
+              <div style={styles.title}>বন্ধ বাতিলের কারণ লিখুন</div>
+              <p style={styles.sub}>বন্ধ করা হিসাব মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। তারপর ঠিক করে আবার বন্ধ করতে হবে।</p>
+              <div className="field" style={{ marginTop: 10 }}>
+                <label>কারণ *</label>
+                <input value={closeCancelBox.reason} onChange={(e) => setCloseCancelBox({ ...closeCancelBox, reason: e.target.value })} placeholder="যেমন: ভুল টাকা লিখেছিলাম" />
+              </div>
+              <div style={styles.btnRow}>
+                <button type="button" style={styles.dangerBtn} disabled={busy} onClick={async () => {
+                  if (!closeCancelBox.reason.trim()) { setMsg({ type: 'err', text: 'বাতিলের কারণ লিখো।' }); return }
+                  await runRpc('cf_cancel_rider_day_close', { p_id: closeCancelBox.id, p_reason: closeCancelBox.reason }, 'বন্ধ বাতিল হয়েছে। ঠিক করে আবার বন্ধ করো।', () => setCloseCancelBox(null))
+                }}>বন্ধ বাতিল করুন</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setCloseCancelBox(null)}>ফিরে যান</button>
+              </div>
+            </div>
+          )}
 
           {cancelBox && (
             <div style={styles.card}>
@@ -709,7 +855,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
   }
 
   return (
-    <div className="cf-wrap">
+    <div className="cf-wrap" data-da-own="1">
       <style>{CF_CSS}</style>
       {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">খরচের হিসাব আনা হচ্ছে…</p>}
