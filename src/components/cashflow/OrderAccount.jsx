@@ -130,6 +130,8 @@ export default function OrderAccount({ order, onChanged }) {
     rider_id: '',
     delivery_date: '',
     wage_amount: '',
+    discovery: '',
+    problem_note: '',
   })
   const [riders, setRiders] = useState([])
   const [paymentForm, setPaymentForm] = useState({
@@ -162,6 +164,8 @@ export default function OrderAccount({ order, onChanged }) {
       rider_id: freshAccount?.rider_id || '',
       delivery_date: freshAccount?.delivery_date || '',
       wage_amount: freshAccount?.wage_amount ? String(freshAccount.wage_amount) : '',
+      discovery: freshAccount?.discovery || '',
+      problem_note: freshAccount?.problem_note || '',
     })
   }, [])
 
@@ -282,6 +286,21 @@ export default function OrderAccount({ order, onChanged }) {
       if (riderError) {
         setBusy(false)
         setMsg({ type: 'err', text: 'অর্ডারের হিসাব সেভ হয়েছে, কিন্তু rider/মজুরি সেভ হয়নি। ধাপ ৩-এর SQL চালানো হয়েছে কি না দেখো। (' + riderError.message + ')' })
+        await load(true)
+        return
+      }
+    }
+    const metaDirty = (form.discovery || '') !== (account?.discovery || '')
+      || (form.problem_note || '') !== (account?.problem_note || '')
+    if (metaDirty) {
+      const { error: metaError } = await supabase.rpc('cf_set_order_meta', {
+        p_order_id: localOrder.id,
+        p_discovery: form.discovery || null,
+        p_problem_note: form.problem_note || null,
+      })
+      if (metaError) {
+        setBusy(false)
+        setMsg({ type: 'err', text: 'অর্ডারের হিসাব সেভ হয়েছে, কিন্তু কীভাবে জানল/সমস্যা সেভ হয়নি। ধাপ ৪-এর SQL চালানো হয়েছে কি না দেখো। (' + metaError.message + ')' })
         await load(true)
         return
       }
@@ -508,6 +527,24 @@ export default function OrderAccount({ order, onChanged }) {
             <input type="date" max={todayDhaka()} value={form.delivery_date} onChange={(e) => setForm({ ...form, delivery_date: e.target.value })} />
             <div style={styles.sub}>Delivered করলেই তারিখ নিজে বসবে। মজুরি এখানে বসালে rider-এর পাওনায় নিজে যোগ হবে, আলাদা করে আর মজুরি entry দিও না।</div>
           </div>
+          <div className="cf-grid2">
+            <div className="field">
+              <label>customer কীভাবে জানল (ঐচ্ছিক)</label>
+              <select value={form.discovery} onChange={(e) => setForm({ ...form, discovery: e.target.value })}>
+                <option value="">বাছা হয়নি</option>
+                <option value="facebook">Facebook</option>
+                <option value="friend">পরিচিতের কাছে শুনে</option>
+                <option value="leaflet">লিফলেট</option>
+                <option value="shop">দোকানে দেখে</option>
+                <option value="repeat">আগের customer</option>
+                <option value="other">অন্য</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>সমস্যা ও কারণ (ঐচ্ছিক)</label>
+              <input value={form.problem_note} onChange={(e) => setForm({ ...form, problem_note: e.target.value })} placeholder="যেমন: পণ্য পাওয়া যায়নি" />
+            </div>
+          </div>
           <div className="field">
             <label>হিসাবের note (ঐচ্ছিক)</label>
             <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="যেমন: customer পরে বাকি দেবে" />
@@ -637,7 +674,7 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
     source: 'phone', order_date: todayDhaka(), status: 'new',
     delivery_charge: '', discount: '', vehicle: '', vehicle_fare: '', fare_paid_by: 'owner',
     initial_payment: '', initial_method: 'cash', initial_handled_by: 'owner',
-    rider_id: '', wage_amount: '',
+    rider_id: '', wage_amount: '', is_test: false,
   })
   const [items, setItems] = useState([emptyManualItem()])
   const [busy, setBusy] = useState(false)
@@ -750,6 +787,13 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
         p_wage_amount: wage,
       })
       if (riderError) riderWarn = ' তবে rider/মজুরি সেভ হয়নি, ধাপ ৩-এর SQL দেখো।'
+    }
+    if (data?.id && form.is_test) {
+      const { error: testError } = await supabase.rpc('cf_set_order_test', {
+        p_order_id: data.id,
+        p_is_test: true,
+      })
+      if (testError) riderWarn += ' তবে test হিসেবে চিহ্ন দেওয়া যায়নি, ধাপ ৪-এর SQL দেখো।'
     }
     setBusy(false)
     setMsg({ type: riderWarn ? 'err' : 'ok', text: 'অর্ডার যোগ হয়েছে: ' + (data?.public_code || data?.order_no || '') + riderWarn })
@@ -931,6 +975,11 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
           </select>
         </div>
       )}
+
+      <label className="toggle" style={{ marginTop: 12 }}>
+        <span>এটা test order, আসল হিসাবে ধরবে না</span>
+        <input type="checkbox" checked={form.is_test} onChange={(e) => setForm({ ...form, is_test: e.target.checked })} />
+      </label>
 
       <div style={{ ...styles.card, marginTop: 12 }}>
         <div style={styles.label}>মোট দিতে হবে</div>
