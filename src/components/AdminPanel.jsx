@@ -36,6 +36,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [orders, setOrders] = useState([])
+  const [loadingData, setLoadingData] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
   const [visibleOrderCount, setVisibleOrderCount] = useState(20)
   const handleOrderUpdated = useCallback((u) => {
@@ -57,6 +59,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [imageFile, setImageFile] = useState(null)
   const [imageBusy, setImageBusy] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [reportStart, setReportStart] = useState({ tab: 'orders', section: '' })
   const [settingsForm, setSettingsForm] = useState(settings)
   const [newCat, setNewCat] = useState({ label: '', short: '', bg: '#e8eff6' })
   const [catIconBusy, setCatIconBusy] = useState('') // যে ক্যাটাগরির আইকন আপলোড হচ্ছে তার id, নতুন ক্যাটাগরিতে 'new'
@@ -74,14 +77,26 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   }, [])
 
   const loadAll = async () => {
-    const [pr, ct, od] = await Promise.all([
-      supabase.from('products').select('*').order('sort'),
-      supabase.from('categories').select('*').order('sort'),
-      supabase.from('shop_orders').select('*').order('created_at', { ascending: false }).limit(100),
-    ])
-    if (!pr.error) setProducts(pr.data || [])
-    if (!ct.error) setCategories(ct.data || [])
-    if (!od.error) setOrders(od.data || [])
+    setLoadingData(true)
+    try {
+      const [pr, ct, od] = await Promise.all([
+        supabase.from('products').select('*').order('sort'),
+        supabase.from('categories').select('*').order('sort'),
+        supabase.from('shop_orders').select('*').order('created_at', { ascending: false }).limit(100),
+      ])
+      const problems = []
+      if (!pr.error) setProducts(pr.data || [])
+      else problems.push('পণ্য: ' + pr.error.message)
+      if (!ct.error) setCategories(ct.data || [])
+      else problems.push('ক্যাটাগরি: ' + ct.error.message)
+      if (!od.error) setOrders(od.data || [])
+      else problems.push('অর্ডার: ' + od.error.message)
+      setLoadError(problems.join(' · '))
+    } catch (e) {
+      setLoadError(e?.message || 'ডাটা আনা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।')
+    } finally {
+      setLoadingData(false)
+    }
   }
   useEffect(() => { if (session) loadAll() }, [session])
 
@@ -104,8 +119,50 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     else setPassword('')
   }
   const logout = async () => { await supabase.auth.signOut(); setSession(null) }
+  const openReport = (reportTab = 'orders', section = '') => { setReportStart({ tab: reportTab, section }); setTab('report') }
+
+  const openProductEditor = (product) => {
+    const rawUnit = String(product.unit || '১ কেজি')
+    const inferredSellMode = product.sell_mode === 'kg' || product.sell_mode === 'unit'
+      ? product.sell_mode
+      : (/কেজি|kg/i.test(rawUnit) ? 'kg' : 'unit')
+    const parsedUnit = parseCustomUnit(rawUnit)
+    const unitChoice = UNIT_OPTIONS.includes(rawUnit) ? rawUnit : 'অন্য (নিজে লিখুন)'
+    setTab('products')
+    setEditing(product)
+    setImageFile(null)
+    setMsg(null)
+    setForm({
+      ...EMPTY_PRODUCT_FORM,
+      name: String(product.name || ''),
+      search_keywords: String(product.search_keywords || ''),
+      brand: String(product.brand || ''),
+      category: String(product.category || categories[0]?.label || ''),
+      unit: rawUnit,
+      sell_mode: inferredSellMode,
+      unit_choice: inferredSellMode === 'kg' ? '১ কেজি' : unitChoice,
+      custom_amount: parsedUnit.amount,
+      custom_unit: parsedUnit.unit,
+      price: product.price != null ? String(product.price) : '',
+      price_mode: product.price_mode === 'sack' && Number(product.sack_kg) > 0 && Number(product.sack_price) > 0 ? 'sack' : 'kg',
+      sack_kg: product.sack_kg != null ? String(product.sack_kg) : '',
+      sack_price: product.sack_price != null ? String(product.sack_price) : '',
+      description: String(product.description || ''),
+      icon: product.icon || 'rice',
+      color: product.color || '#e8eff6',
+      image_url: product.image_url || '',
+    })
+    // State update-এর পর form-এর শুরুতে নিয়ে যাই; sheet UI থাকলেও visible থাকে।
+    window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      const heading = document.querySelector('.da-product-editor h3, .da-product-form h3')
+      heading?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      heading?.focus?.({ preventScroll: true })
+    }, 80)
+  }
 
   const saveProduct = async () => {
+    if (saving || imageBusy) return
     if (!form.name.trim()) { setMsg({ type: 'err', text: 'পণ্যের নাম লিখুন' }); return }
     const isKg = form.sell_mode === 'kg'
     const isSackPrice = isKg && form.price_mode === 'sack'
@@ -121,50 +178,103 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       priceValue = parseNumber(form.price)
       if (!(priceValue >= 0)) { setMsg({ type: 'err', text: 'দামটা ঠিকমতো লিখুন, যেমন ১২০' }); return }
     }
+    if (form.sell_mode !== 'kg' && form.unit_choice === 'অন্য (নিজে লিখুন)' && !(Number(toEnDigits(form.custom_amount)) > 0)) {
+      setMsg({ type: 'err', text: 'নিজে লেখা পরিমাণটা ঠিকমতো লিখুন, যেমন ৮০০' }); return
+    }
+
     setSaving(true); setMsg(null)
+    let uploadedImageUrl = ''
+    let saveCommitted = false
+    const previousImageUrl = editing?.image_url || ''
     try {
-      let image_url = form.image_url
+      let image_url = form.image_url || ''
       if (imageFile) {
         setImageBusy(true)
-        const old = image_url
-        image_url = await uploadProductImage(imageFile, editing?.id || form.name)
-        if (old && old !== image_url) await deleteProductImage(old)
+        uploadedImageUrl = await uploadProductImage(imageFile, editing?.id || form.name)
+        image_url = uploadedImageUrl
         setImageBusy(false)
       }
-      if (form.sell_mode !== 'kg' && form.unit_choice === 'অন্য (নিজে লিখুন)' && !(Number(toEnDigits(form.custom_amount)) > 0)) { setMsg({ type: 'err', text: 'নিজে লেখা পরিমাণটা ঠিকমতো লিখুন, যেমন ৮০০' }); setSaving(false); setImageBusy(false); return }
       const payload = {
-        name: form.name.trim(), search_keywords: (form.search_keywords || editing?.search_keywords || '').trim() || null, brand: form.brand.trim() || null, category: form.category || categories[0]?.label || 'চাল',
-        unit: form.sell_mode === 'kg' ? '১ কেজি' : form.unit_choice === 'অন্য (নিজে লিখুন)' ? `${toBnDigits(Number(toEnDigits(form.custom_amount)))} ${form.custom_unit}` : form.unit_choice, sell_mode: form.sell_mode === 'kg' ? 'kg' : 'unit', price: priceValue, description: form.description || null,
-        image_url: image_url || null, icon: form.icon, color: form.color,
-        active: true, sort: editing ? editing.sort : (products.length + 1),
+        name: form.name.trim(),
+        // ফাঁকা করলে পুরোনো keyword-ও মুছে যাবে; edit-এ silently ধরে রাখা হবে না।
+        search_keywords: String(form.search_keywords || '').trim() || null,
+        brand: form.brand.trim() || null,
+        category: form.category || categories[0]?.label || 'চাল',
+        unit: form.sell_mode === 'kg' ? '১ কেজি' : form.unit_choice === 'অন্য (নিজে লিখুন)' ? `${toBnDigits(Number(toEnDigits(form.custom_amount)))} ${form.custom_unit}` : form.unit_choice,
+        sell_mode: form.sell_mode === 'kg' ? 'kg' : 'unit',
+        price: priceValue,
+        description: form.description || null,
+        image_url: image_url || null,
+        icon: form.icon,
+        color: form.color,
+        // Edit করার সময় active/inactive status অপরিবর্তিত থাকবে।
+        active: editing ? editing.active !== false : true,
+        sort: editing ? editing.sort : (products.length + 1),
       }
       const sackFields = isKg
         ? { price_mode: isSackPrice ? 'sack' : 'kg', sack_kg: isSackPrice && priceValue != null ? parseNumber(form.sack_kg) : null, sack_price: isSackPrice && priceValue != null ? parseNumber(form.sack_price) : null }
         : { price_mode: null, sack_kg: null, sack_price: null }
-      const writeProduct = async (extraFields) => {
-        if (editing) return supabase.from('products').update({ ...payload, ...extraFields }).eq('id', editing.id)
-        const id = form.name.trim().toLowerCase().replace(/[^a-z0-9\u0980-\u09FF]+/g, '-').replace(/^-|-$/g, '') || ('p-' + Date.now())
-        return supabase.from('products').insert({ id, ...payload, ...extraFields })
+      const writeProduct = async (extraFields, omittedFields = []) => {
+        const row = { ...payload, ...extraFields }
+        omittedFields.forEach((field) => { delete row[field] })
+        if (editing) {
+          return supabase.from('products').update(row).eq('id', editing.id).select('id').maybeSingle()
+        }
+        const baseId = form.name.trim().toLowerCase().replace(/[^a-z0-9\u0980-\u09FF]+/g, '-').replace(/^-|-$/g, '') || 'product'
+        const id = products.some((product) => String(product.id) === baseId) ? `${baseId}-${Date.now()}` : baseId
+        return supabase.from('products').insert({ id, ...row }).select('id').maybeSingle()
       }
-      let { error: err } = await writeProduct(sackFields)
+      const optionalProductColumns = new Set(['search_keywords', 'sell_mode', 'price_mode', 'sack_kg', 'sack_price'])
+      const omittedFields = []
+      let result = await writeProduct(sackFields, omittedFields)
       let sackInfoSaved = true
-      if (err && /price_mode|sack_kg|sack_price/.test(err.message || '')) {
-        sackInfoSaved = false
-        ;({ error: err } = await writeProduct({}))
+      // পুরোনো Supabase schema-তে নতুন optional column না থাকলে শুধু সেই field বাদ দিয়ে retry।
+      // নাম/দাম/ক্যাটাগরি/ছবি-সহ মূল edit কোনো optional column-এর জন্য আটকে থাকবে না।
+      while (result.error) {
+        const message = String(result.error.message || '')
+        const missing = message.match(/Could not find the '([^']+)' column/i)?.[1]
+          || message.match(/column [\w."]*?([a-z_][a-z0-9_]*)[\"]?(?: of relation \"[^\"]+\")? does not exist/i)?.[1]
+        if (!missing || !optionalProductColumns.has(missing) || omittedFields.includes(missing)) break
+        omittedFields.push(missing)
+        if (['price_mode', 'sack_kg', 'sack_price'].includes(missing)) sackInfoSaved = false
+        result = await writeProduct(sackFields, omittedFields)
       }
-      if (err) throw err
-      setMsg({ type: 'ok', text: !sackInfoSaved && isSackPrice ? 'পণ্য সেভ হয়েছে। বস্তার হিসাবটা এডিটে মনে রাখতে SQL চালাতে হবে।' : editing ? 'পণ্য বদলে গেছে' : 'পণ্য যোগ হয়েছে' })
+      if (result.error) throw result.error
+      if (!result.data?.id) throw new Error('কোনো পণ্য row update/insert হয়নি। Admin-এর database permission (RLS) পরীক্ষা করুন।')
+
+      // এই পয়েন্টের পর database save নিশ্চিতভাবে committed। Storage cleanup ব্যর্থ হলেও save বাতিল দেখাব না।
+      saveCommitted = true
+      let cleanupWarning = ''
+      if (previousImageUrl && previousImageUrl !== image_url) {
+        try { await deleteProductImage(previousImageUrl) }
+        catch (cleanupError) { cleanupWarning = ' নতুন ছবি/তথ্য সেভ হয়েছে, তবে পুরোনো ছবি Storage থেকে মুছতে পারেনি।' }
+      }
+      const compatibilityWarning = omittedFields.length
+        ? ' কিছু অতিরিক্ত ফিল্ড database-এ নেই (' + omittedFields.join(', ') + '); নিচের SQL migration চালালে সেগুলোও সেভ হবে।'
+        : ''
+      const sackWarning = !sackInfoSaved && isSackPrice ? ' বস্তার হিসাব database schema না থাকায় সংরক্ষণ হয়নি।' : ''
+      setMsg({ type: 'ok', text: (editing ? 'পণ্য বদলে গেছে।' : 'পণ্য যোগ হয়েছে।') + compatibilityWarning + sackWarning + cleanupWarning })
       setEditing(null); setForm({ ...EMPTY_PRODUCT_FORM }); setImageFile(null)
       await loadAll(); onSaved?.()
-    } catch (e) { setImageBusy(false); setMsg({ type: 'err', text: 'সেভ হয়নি: ' + e.message }) }
-    setSaving(false)
+    } catch (e) {
+      setImageBusy(false)
+      // Database save না হলে নতুন আপলোড করা image orphan হয়ে থাকবে না।
+      if (uploadedImageUrl && !saveCommitted) {
+        try { await deleteProductImage(uploadedImageUrl) } catch {}
+      }
+      setMsg({ type: saveCommitted ? 'ok' : 'err', text: (saveCommitted ? 'পণ্য সেভ হয়েছে, তবে পরের কাজটি সম্পূর্ণ হয়নি: ' : 'সেভ হয়নি: ') + (e?.message || e) })
+    } finally {
+      setSaving(false); setImageBusy(false)
+    }
   }
   const deleteProduct = async (p) => {
     if (!window.confirm('ডিলিট করবেন? ' + p.name)) return
-    const { error } = await supabase.from('products').delete().eq('id', p.id)
+    const { data, error } = await supabase.from('products').delete().eq('id', p.id).select('id').maybeSingle()
     if (error) { setMsg({ type: 'err', text: 'ডিলিট হয়নি: ' + error.message }); return }
-    if (p.image_url) await deleteProductImage(p.image_url)
-    setMsg({ type: 'ok', text: 'পণ্য ডিলিট হয়েছে' }); loadAll(); onSaved?.()
+    if (!data?.id) { setMsg({ type: 'err', text: 'পণ্য ডিলিট হয়নি। Admin permission পরীক্ষা করুন।' }); return }
+    let warning = ''
+    if (p.image_url) { try { await deleteProductImage(p.image_url) } catch (e) { warning = ' তবে ছবিটি storage থেকে মুছতে পারেনি: ' + (e?.message || e) } }
+    setMsg({ type: 'ok', text: 'পণ্য ডিলিট হয়েছে' + warning }); await loadAll(); onSaved?.()
   }
   const saveSettings = async () => {
     if (!settingsForm.whatsapp.trim() || !settingsForm.phone.trim()) { setMsg({ type: 'err', text: 'WhatsApp ও ফোন নম্বর দিন' }); return }
@@ -193,18 +303,23 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (!file) return
     setCatIconBusy(c.id); setMsg(null)
     let uploadedUrl = ''
+    let saveCommitted = false
     try {
       await ensureCatIconColumn()
       uploadedUrl = await uploadCategoryIcon(file, c.id)
       const { data, error } = await supabase.from('categories').update({ image_url: uploadedUrl }).eq('id', c.id).select('id')
       if (error) throw error
       if (!data || !data.length) throw new Error('ক্যাটাগরিটা বদলানো যায়নি, অনুমতি আছে কিনা দেখুন')
-      if (c.image_url && c.image_url !== uploadedUrl) await deleteCategoryIcon(c.image_url)
-      setMsg({ type: 'ok', text: 'ক্যাটাগরির আইকন সেভ হয়েছে' })
+      saveCommitted = true
+      let warning = ''
+      if (c.image_url && c.image_url !== uploadedUrl) {
+        try { await deleteCategoryIcon(c.image_url) } catch (cleanupError) { warning = ' পুরোনো আইকনটি storage থেকে মুছতে পারেনি; নতুন আইকন ঠিক আছে।' }
+      }
+      setMsg({ type: 'ok', text: 'ক্যাটাগরির আইকন সেভ হয়েছে' + warning })
       await loadAll(); onSaved?.()
     } catch (e) {
-      if (uploadedUrl) await deleteCategoryIcon(uploadedUrl)
-      setMsg({ type: 'err', text: isCatIconColumnMissing(e) ? `আইকন সেভ হয়নি। ${CAT_ICON_SQL_MSG}` : 'আইকন সেভ হয়নি: ' + e.message })
+      if (uploadedUrl && !saveCommitted) { try { await deleteCategoryIcon(uploadedUrl) } catch {} }
+      setMsg({ type: saveCommitted ? 'ok' : 'err', text: (saveCommitted ? 'আইকন সেভ হয়েছে, তবে পরের কাজটি সম্পূর্ণ হয়নি: ' : isCatIconColumnMissing(e) ? `আইকন সেভ হয়নি। ${CAT_ICON_SQL_MSG}` : 'আইকন সেভ হয়নি: ') + (e?.message || e) })
     }
     setCatIconBusy('')
   }
@@ -214,8 +329,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     if (error) setMsg({ type: 'err', text: 'আইকন মোছা যায়নি: ' + error.message })
     else if (!data || !data.length) setMsg({ type: 'err', text: 'আইকন মোছা যায়নি, অনুমতি আছে কিনা দেখুন' })
     else {
-      if (c.image_url) await deleteCategoryIcon(c.image_url)
-      setMsg({ type: 'ok', text: 'আইকন মুছে গেছে, এখন ইমোজি দেখাবে' })
+      let warning = ''
+      if (c.image_url) { try { await deleteCategoryIcon(c.image_url) } catch (e) { warning = ' Storage-এ পুরোনো ফাইল রয়ে গেছে: ' + (e?.message || e) } }
+      setMsg({ type: 'ok', text: 'আইকন মুছে গেছে, এখন ইমোজি দেখাবে' + warning })
       await loadAll(); onSaved?.()
     }
     setCatIconBusy('')
@@ -247,9 +363,14 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const deleteCategory = async (c) => {
     if (products.some((p) => p.category === c.label)) { setMsg({ type: 'err', text: 'এই ক্যাটাগরিতে পণ্য আছে — আগে পণ্যগুলো সরান বা অন্য ক্যাটাগরিতে নিন।' }); return }
     if (!window.confirm('ডিলিট করবেন? ' + c.label)) return
-    const { error } = await supabase.from('categories').delete().eq('id', c.id)
+    const { data, error } = await supabase.from('categories').delete().eq('id', c.id).select('id').maybeSingle()
     if (error) setMsg({ type: 'err', text: 'ডিলিট হয়নি: ' + error.message })
-    else { if (c.image_url) await deleteCategoryIcon(c.image_url); setMsg({ type: 'ok', text: 'ক্যাটাগরি ডিলিট হয়েছে' }); loadAll(); onSaved?.() }
+    else if (!data?.id) setMsg({ type: 'err', text: 'ক্যাটাগরি ডিলিট হয়নি। Admin permission পরীক্ষা করুন।' })
+    else {
+      let warning = ''
+      if (c.image_url) { try { await deleteCategoryIcon(c.image_url) } catch (e) { warning = ' আইকনের পুরোনো ফাইল storage-এ রয়ে গেছে।' } }
+      setMsg({ type: 'ok', text: 'ক্যাটাগরি ডিলিট হয়েছে' + warning }); loadAll(); onSaved?.()
+    }
   }
   const changePassword = async () => {
     if (newPass.length < 6) { setMsg({ type: 'err', text: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' }); return }
@@ -283,7 +404,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const visibleOrders = filteredOrders.slice(0, visibleOrderCount)
   const filteredProducts = products.filter((p) => {
     const q = (search || '').trim()
-    const matchQ = !q || p.name.includes(q) || (p.brand || '').includes(q) || (p.search_keywords || '').includes(q)
+    const matchQ = !q || String(p.name || '').includes(q) || String(p.brand || '').includes(q) || String(p.search_keywords || '').includes(q)
     const matchC = catFilter === 'all' || p.category === catFilter
     return matchQ && matchC
   })
@@ -298,9 +419,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>পণ্য</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
+      <button className={`tab ${['more', 'report', 'password', 'design'].includes(tab) ? 'active' : ''}`} onClick={() => setTab('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+    {loadError && <div className="msg err">ডাটা লোডে সমস্যা: {loadError} <button type="button" className="btn btn-ghost" onClick={loadAll}>আবার চেষ্টা</button></div>}
+    {loadingData && <p className="note" aria-live="polite">ডাটা আপডেট হচ্ছে…</p>}
 
     {tab === 'home' && <>
       <div className="da-section-heading"><div><h2>হোম পেজ সাজানো</h2><p>কাস্টমার অ্যাপে কোন অংশ ও কীভাবে দেখাবে, এখান থেকে নিয়ন্ত্রণ করুন।</p></div></div>
@@ -321,40 +444,71 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
 
     {tab === 'more' && <>
-      <div className="da-section-heading"><div><h2>আরও সেটিংস</h2><p>রিপোর্ট, নিরাপত্তা ও কাস্টমার পেজের ডিজাইন।</p></div></div>
-      <div className="da-settings-list">
-        <button type="button" className="da-settings-row" onClick={() => setTab('report')}>
-          <span className="da-settings-ico" aria-hidden="true">📊</span>
-          <span className="da-settings-text"><strong>রিপোর্ট</strong><small>বিক্রি, লাভ আর কাস্টমারের হিসাব</small></span>
-          <span className="da-settings-chev">›</span>
-        </button>
-        <button type="button" className="da-settings-row" onClick={() => setTab('password')}>
-          <span className="da-settings-ico" aria-hidden="true">🔒</span>
-          <span className="da-settings-text"><strong>পাসওয়ার্ড</strong><small>Admin পাসওয়ার্ড বদলান</small></span>
-          <span className="da-settings-chev">›</span>
-        </button>
-        <button type="button" className="da-settings-row" onClick={logout}>
-          <span className="da-settings-ico" aria-hidden="true">⎋</span>
-          <span className="da-settings-text"><strong>লগআউট</strong><small>{session.user.email}</small></span>
-          <span className="da-settings-chev">›</span>
-        </button>
-      </div>
-
-      <div className="admin-card da-page-design">
-        <h3 className="da-block-title">পেজ ডিজাইন</h3>
-        <p className="da-page-hint">কাস্টমার অ্যাপের হিরো, নম্বর ও কোন অংশ দেখাবে — এখানে।</p>
-        <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
-        <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
-        <div className="row"><div className="field"><label>WhatsApp নম্বর</label><input value={settingsForm.whatsapp} onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })} /></div><div className="field"><label>ফোন নম্বর</label><input value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} /></div></div>
-        <div className="row"><div className="field"><label>লোগোর লেখা</label><input value={settingsForm.logoText} onChange={(e) => setSettingsForm({ ...settingsForm, logoText: e.target.value })} /></div><div className="field"><label>নিচের লেখা (ফুটার)</label><input value={settingsForm.footerText} onChange={(e) => setSettingsForm({ ...settingsForm, footerText: e.target.value })} /></div></div>
-        <div className="field"><label>ডেলিভারি চার্জ লেখা</label><input value={settingsForm.delivery} onChange={(e) => setSettingsForm({ ...settingsForm, delivery: e.target.value })} /></div>
-        <h3 style={{ marginTop: 14 }}>কোন অংশ দেখাবে</h3>
-        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
-        <button className="btn btn-navy" style={{ marginTop: 12 }} disabled={saving} onClick={saveSettings}>{saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</button>
+      <div className="da-section-heading"><div><h2>আরও সেটিংস</h2><p>রিপোর্ট, কাস্টমার, ব্যাকআপ, নিরাপত্তা ও দোকানের নিয়ন্ত্রণ—বিষয় অনুযায়ী সাজানো।</p></div></div>
+      <div className="da-more-groups">
+        <section className="da-more-group" aria-labelledby="da-more-ops-title">
+          <h3 id="da-more-ops-title">অর্ডার, বিক্রি ও কাস্টমার</h3>
+          <button type="button" className="da-settings-row" onClick={() => openReport('orders')}>
+            <span className="da-settings-ico" aria-hidden="true">🧾</span>
+            <span className="da-settings-text"><strong>অর্ডার খুঁজুন ও Export</strong><small>নাম/ফোন/অর্ডার নম্বর, Excel, PDF ও নতুন অর্ডারের শব্দ</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+          <button type="button" className="da-settings-row" onClick={() => openReport('customers')}>
+            <span className="da-settings-ico" aria-hidden="true">👥</span>
+            <span className="da-settings-text"><strong>কাস্টমার তালিকা</strong><small>কেনাকাটা, অর্ডার ও ফোন অনুযায়ী খুঁজুন</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+          <button type="button" className="da-settings-row" onClick={() => openReport('hisab')}>
+            <span className="da-settings-ico" aria-hidden="true">📊</span>
+            <span className="da-settings-text"><strong>বিক্রি, লাভ ও পণ্যের হিসাব</strong><small>দিন/মাসের রিপোর্ট, কেনা দাম ও লাভের হিসাব</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+        </section>
+        <section className="da-more-group" aria-labelledby="da-more-security-title">
+          <h3 id="da-more-security-title">নিরাপত্তা ও ডেটা</h3>
+          <button type="button" className="da-settings-row" onClick={() => openReport('orders', 'security')}>
+            <span className="da-settings-ico" aria-hidden="true">🛡️</span>
+            <span className="da-settings-text"><strong>2-step ও সম্পূর্ণ ব্যাকআপ</strong><small>Authenticator চালু করুন, সব ডেটার backup নামান</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+          <button type="button" className="da-settings-row" onClick={() => setTab('password')}>
+            <span className="da-settings-ico" aria-hidden="true">🔒</span>
+            <span className="da-settings-text"><strong>Admin পাসওয়ার্ড বদলান</strong><small>নতুন নিরাপদ পাসওয়ার্ড সেট করুন</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+        </section>
+        <section className="da-more-group" aria-labelledby="da-more-shop-title">
+          <h3 id="da-more-shop-title">দোকানের চেহারা ও অ্যাকাউন্ট</h3>
+          <button type="button" className="da-settings-row" onClick={() => setTab('design')}>
+            <span className="da-settings-ico" aria-hidden="true">🎨</span>
+            <span className="da-settings-text"><strong>কাস্টমার পেজ ডিজাইন</strong><small>হিরো, যোগাযোগ, ডেলিভারি ও দৃশ্যমান অংশ</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+          <button type="button" className="da-settings-row da-logout-row" onClick={logout}>
+            <span className="da-settings-ico" aria-hidden="true">⎋</span>
+            <span className="da-settings-text"><strong>লগআউট</strong><small>{session.user.email}</small></span>
+            <span className="da-settings-chev">›</span>
+          </button>
+        </section>
       </div>
     </>}
 
-    {tab === 'report' && <><button type="button" className="btn btn-ghost" style={{ marginBottom: 12 }} onClick={() => setTab('more')}>← আরও</button><ReportPanel /></>}
+    {tab === 'design' && <>
+      <button type="button" className="btn btn-ghost da-back-btn" onClick={() => setTab('more')}>← আরও</button>
+      <div className="da-section-heading"><div><h2>কাস্টমার পেজ ডিজাইন</h2><p>কাস্টমার অ্যাপের হিরো, যোগাযোগ ও দৃশ্যমান অংশ নিয়ন্ত্রণ করুন।</p></div></div>
+      <div className="admin-card da-page-design">
+        <div className="field"><label>হিরো শিরোনাম</label><textarea value={settingsForm.heroTitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroTitle: e.target.value })} /></div>
+        <div className="field"><label>হিরো নিচের লেখা</label><input value={settingsForm.heroSubtitle || ''} onChange={(e) => setSettingsForm({ ...settingsForm, heroSubtitle: e.target.value })} placeholder="যেমন: ঘরে কিছু শেষ? এক ফোনেই পৌঁছে যাবে" /></div>
+        <div className="row"><div className="field"><label>WhatsApp নম্বর</label><input value={settingsForm.whatsapp || ''} onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })} /></div><div className="field"><label>ফোন নম্বর</label><input value={settingsForm.phone || ''} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} /></div></div>
+        <div className="row"><div className="field"><label>লোগোর লেখা</label><input value={settingsForm.logoText || ''} onChange={(e) => setSettingsForm({ ...settingsForm, logoText: e.target.value })} /></div><div className="field"><label>নিচের লেখা (ফুটার)</label><input value={settingsForm.footerText || ''} onChange={(e) => setSettingsForm({ ...settingsForm, footerText: e.target.value })} /></div></div>
+        <div className="field"><label>ডেলিভারি চার্জ লেখা</label><input value={settingsForm.delivery || ''} onChange={(e) => setSettingsForm({ ...settingsForm, delivery: e.target.value })} /></div>
+        <h3 style={{ marginTop: 14 }}>কোন অংশ দেখাবে</h3>
+        {[['showHero', 'উপরের অংশ (হিরো)'], ['showCategories', 'ক্যাটাগরি'], ['showPopular', 'জনপ্রিয় পণ্য'], ['showSearch', 'খোঁজার বাক্স'], ['showDelivery', 'ডেলিভারি চার্জ'], ['showFooter', 'নিচের অংশ (ফুটার)'], ['detailPage', 'পণ্যে ক্লিক করলে আলাদা বিবরণ পাতা খুলুক'], ['quickAdd', 'কার্ডেই সরাসরি + / − বোতাম থাকুক']].map(([k, label]) => <label className="toggle" key={k}><span>{label}</span><input type="checkbox" checked={!!settingsForm[k]} onChange={(e) => setSettingsForm({ ...settingsForm, [k]: e.target.checked })} /></label>)}
+        <button className="btn btn-navy" style={{ marginTop: 12 }} disabled={saving} onClick={saveSettings}>{saving ? 'সেভ হচ্ছে...' : 'সেটিংস সেভ করুন'}</button>
+      </div>
+    </>}
+
+    {tab === 'report' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={() => setTab('more')}>← আরও সেটিংস</button><ReportPanel key={`${reportStart.tab}-${reportStart.section}`} initialTab={reportStart.tab} initialSection={reportStart.section} /></>}
       
       {tab === 'products' && <>
       <div className="da-section-heading"><div><h2>পণ্য ব্যবস্থাপনা</h2><p>পণ্য যোগ, দাম, ছবি ও অবস্থান নিয়ন্ত্রণ করুন।</p></div><span className="da-section-count">{toBnDigits(products.length)}টি</span></div>
@@ -366,7 +520,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         ))}
       </div>
       <div className="da-list-head"><span>মোট পণ্য {toBnDigits(filteredProducts.length)}</span></div>
-      <div className="admin-card"><h3>{editing ? 'পণ্য এডিট' : 'পণ্য যোগ করুন'}</h3>
+      <div className={`admin-card da-product-editor${editing ? ' is-editing' : ''}`}><h3 tabIndex={-1}>{editing ? `পণ্য এডিট · ${editing.name}` : 'পণ্য যোগ করুন'}</h3>
+        {editing && <div className="da-editing-notice"><span>✏️ {editing.name} পরিবর্তন করছেন</span><button type="button" className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ ...EMPTY_PRODUCT_FORM }); setImageFile(null); setMsg(null) }}>এডিট বন্ধ করুন</button></div>}
         <div className="field"><label>পণ্যের নাম</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="যেমন: মিনিকেট চাল" /></div>
         <div className="field"><label>কীভাবে বিক্রি হবে</label><div className="row"><label className="toggle" style={{ flex: '1 1 130px' }}><span>ইউনিট (প্যাকেট / পিস)</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: ইউনিট" checked={form.sell_mode !== 'kg'} onChange={() => setForm({ ...form, sell_mode: 'unit' })} /></label><label className="toggle" style={{ flex: '1 1 130px' }}><span>কেজি দরে</span><input type="radio" name="sell_mode" aria-label="কীভাবে বিক্রি হবে: কেজি দরে" checked={form.sell_mode === 'kg'} onChange={() => setForm({ ...form, sell_mode: 'kg' })} /></label></div></div>
         <div className="row"><div className="field"><label>ব্র্যান্ড (ঐচ্ছিক)</label><input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="যেমন: প্রাণ, রাঁধুনী, তীর" /></div><div className="field"><label>Search keywords (বাংলা / English / Banglish)</label><input value={form.search_keywords || ''} onChange={(e) => setForm({ ...form, search_keywords: e.target.value })} placeholder="যেমন: তেল, tel, oil, soyabin" /><p className="note">ক্রেতা এই শব্দগুলো লিখলেও পণ্যটা পাবে।</p></div>
@@ -377,7 +532,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         {form.sell_mode !== 'kg' && <div className="field"><label>ইউনিট</label><select value={form.unit_choice} onChange={(e) => setForm({ ...form, unit_choice: e.target.value, unit: e.target.value })}>{UNIT_OPTIONS.map((u) => <option key={u}>{u}</option>)}</select>{form.unit_choice === 'অন্য (নিজে লিখুন)' && <div className="row"><div className="field"><label>পরিমাণ</label><input value={form.custom_amount} aria-label="নিজে লেখা পরিমাণ" onChange={(e) => setForm({ ...form, custom_amount: e.target.value.replace(/[^0-9০-৯.]/g, '') })} placeholder="যেমন: ৮০০" inputMode="decimal" /></div><div className="field"><label>একক</label><select value={form.custom_unit} aria-label="নিজে লেখা একক" onChange={(e) => setForm({ ...form, custom_unit: e.target.value })}>{CUSTOM_UNITS.map((u) => <option key={u}>{u}</option>)}</select></div></div>}</div>}</div>
         <div className="field"><label>পণ্যের বিবরণ (ঐচ্ছিক)</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="এই পণ্য সম্পর্কে কয়েক লাইন লিখুন" /></div>
         <div className="field"><label>পণ্যের ছবি (ঐচ্ছিক)</label>
-          {form.image_url && <div><img src={form.image_url} alt="" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 12 }} /><button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={async () => { await deleteProductImage(form.image_url); setForm({ ...form, image_url: '' }) }}>ছবি মুছুন</button></div>}
+          {form.image_url && <div><img src={form.image_url} alt="" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 12 }} /><button type="button" className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => { setForm((prev) => ({ ...prev, image_url: '' })); setImageFile(null) }}>সেভের পর ছবিটি মুছুন</button></div>}
           <input type="file" accept="image/*" style={{ marginTop: 8 }} onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
           <p className="note">ছবি স্বয়ংক্রিয়ভাবে সর্বোচ্চ ৪০০px, WebP ~৭৫% করা হবে।</p>
           {imageFile && <p className="note">বেছে নেওয়া: {imageFile.name} — সেভ করলে আপলোড হবে।</p>}
@@ -399,8 +554,8 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
               <div className="da-prod-sub">{p.category}</div>
               <div className="da-prod-sub">{priceLine}{p.brand ? ' · ' + p.brand : ''}</div>
             </div>
-            <button type="button" className="da-icon-btn" aria-label="এডিট" onClick={() => { setEditing(p); setForm({ name: p.name, brand: p.brand || '', category: p.category, unit: p.unit, sell_mode: p.sell_mode === 'kg' ? 'kg' : p.sell_mode === 'unit' ? 'unit' : (/কেজি|kg/i.test(p.unit || '') ? 'kg' : 'unit'), unit_choice: UNIT_OPTIONS.includes(p.unit) ? p.unit : 'অন্য (নিজে লিখুন)', custom_amount: parseCustomUnit(p.unit).amount, custom_unit: parseCustomUnit(p.unit).unit, price: p.price != null ? String(p.price) : '', price_mode: p.price_mode === 'sack' && Number(p.sack_kg) > 0 && Number(p.sack_price) > 0 ? 'sack' : 'kg', sack_kg: p.sack_kg != null ? String(p.sack_kg) : '', sack_price: p.sack_price != null ? String(p.sack_price) : '', description: p.description || '', icon: p.icon || 'rice', color: p.color || '#e8eff6', image_url: p.image_url || '', search_keywords: p.search_keywords || '' }); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>✏️</button>
-            <button type="button" className="da-icon-btn" aria-label="ডিলিট" onClick={() => deleteProduct(p)}>🗑️</button>
+            <button type="button" className="da-icon-btn" data-action="edit" aria-label={`এডিট: ${p.name}`} title={`এডিট: ${p.name}`} onClick={() => openProductEditor(p)}>এডিট</button>
+            <button type="button" className="da-icon-btn" data-action="delete" aria-label={`ডিলিট: ${p.name}`} title="ডিলিট" onClick={() => deleteProduct(p)}>মুছুন</button>
           </div>
         )
       })}
@@ -517,15 +672,22 @@ function AdminCustomBoxes() {
   const [form, setForm] = useState({ name: '', price: '', unit: '', link: '' })
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const load = async () => {
-    const [s, i, p] = await Promise.all([
-      supabase.from('home_sections').select('*').order('sort_order', { ascending: true }),
-      supabase.from('home_section_products').select('*').order('sort_order', { ascending: true }),
-      supabase.from('products').select('*'),
-    ])
-    if (s.data) { setSections(s.data); if (!sectionId && s.data.length) setSectionId(String(s.data[0].id)) }
-    if (i.data) setItems(i.data)
-    if (p.data) setProducts(p.data)
+    try {
+      const [s, i, p] = await Promise.all([
+        supabase.from('home_sections').select('*').order('sort_order', { ascending: true }),
+        supabase.from('home_section_products').select('*').order('sort_order', { ascending: true }),
+        supabase.from('products').select('*'),
+      ])
+      const errors = [s.error, i.error, p.error].filter(Boolean).map((e) => e.message)
+      if (s.data) { setSections(s.data); if (!sectionId && s.data.length) setSectionId(String(s.data[0].id)) }
+      if (i.data) setItems(i.data)
+      if (p.data) setProducts(p.data)
+      setLoadError(errors.join(' · '))
+    } catch (e) {
+      setLoadError(e?.message || 'ডাটা আনা যায়নি। আবার চেষ্টা করুন।')
+    }
   }
   useEffect(() => { load() }, [])
   const byId = {}
@@ -541,52 +703,90 @@ function AdminCustomBoxes() {
     if (error) alert('যোগ হয়নি: ' + error.message); else load()
   }
   const saveCustom = async () => {
-    if (!sectionId) return
+    if (busy) return
+    if (!sectionId) { alert('আগে একটি Home section তৈরি করুন।'); return }
     if (!form.name.trim()) { alert('নাম লিখুন'); return }
+    const price = String(form.price).trim() ? Number(toEnDigits(form.price)) : null
+    if (price !== null && (!Number.isFinite(price) || price < 0)) { alert('দাম শূন্য বা তার বেশি সঠিক সংখ্যা দিন।'); return }
+    if (file && file.size > 8 * 1024 * 1024) { alert('ছবির সাইজ ৮ MB-এর কম রাখুন।'); return }
     setBusy(true)
+    let uploadedUrl = ''
     try {
-      let url = ''
       if (file) {
         const path = 'home-boxes/' + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-        const up = await supabase.storage.from('product-images').upload(path, file, { upsert: true })
+        const up = await supabase.storage.from('product-images').upload(path, file, { upsert: false })
         if (up.error) throw up.error
-        url = supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl
+        uploadedUrl = supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl
       }
       const { error } = await supabase.from('home_section_products').insert({
         section_id: sectionId,
         product_id: null,
         custom_name: form.name.trim(),
-        custom_image: url,
-        custom_price: form.price ? Number(form.price) : null,
+        custom_image: uploadedUrl || null,
+        custom_price: price,
         custom_unit: form.unit || null,
         link_product_id: form.link || null,
         sort_order: Date.now(),
       })
       if (error) throw error
-      setForm({ name: '', price: '', unit: '', link: '' }); setFile(null); load()
+      setForm({ name: '', price: '', unit: '', link: '' }); setFile(null)
+      await load()
       alert('Custom box যোগ হয়েছে')
-    } catch (e) { alert('হয়নি: ' + (e.message || e)) }
-    setBusy(false)
+    } catch (e) {
+      if (uploadedUrl) { try { await deleteProductImage(uploadedUrl) } catch {} }
+      alert('হয়নি: ' + (e.message || e))
+    } finally { setBusy(false) }
   }
   const removeItem = async (it) => {
-    if (!confirm('এই box-টা বাদ দেবেন?')) return
-    let query = supabase.from('home_section_products').delete()
-    query = it.id ? query.eq('id', it.id) : query.eq('section_id', it.section_id).eq('product_id', it.product_id)
-    const { error } = await query
-    if (error) alert('বাদ হয়নি: ' + error.message); else load()
+    if (busy || !confirm('এই box-টা বাদ দেবেন?')) return
+    setBusy(true)
+    try {
+      let query = supabase.from('home_section_products').delete()
+      query = it.id ? query.eq('id', it.id) : query.eq('section_id', it.section_id).eq('product_id', it.product_id)
+      const { data, error } = await query.select('id').maybeSingle()
+      if (error) throw error
+      if (!data?.id) throw new Error('কোনো box মুছতে পারেনি। Permission পরীক্ষা করুন।')
+      let warning = ''
+      if (it.custom_image) { try { await deleteProductImage(it.custom_image) } catch (e) { warning = ' ছবিটি storage থেকে মুছতে পারেনি।' } }
+      await load()
+      if (warning) alert('Box বাদ গেছে; তবে' + warning)
+    } catch (e) { alert('বাদ হয়নি: ' + (e.message || e)) }
+    finally { setBusy(false) }
   }
   const move = async (idx, dir) => {
+    if (busy) return
     const a = rows[idx]; const b = rows[idx + dir]
     if (!a || !b || !a.id || !b.id) return
-    await supabase.from('home_section_products').update({ sort_order: b.sort_order }).eq('id', a.id)
-    await supabase.from('home_section_products').update({ sort_order: a.sort_order }).eq('id', b.id)
-    load()
+    setBusy(true)
+    const aSort = Number(a.sort_order) || 0
+    const bSort = Number(b.sort_order) || 0
+    const temporary = Math.min(aSort, bSort) - 1
+    try {
+      const first = await supabase.from('home_section_products').update({ sort_order: temporary }).eq('id', a.id)
+      if (first.error) throw first.error
+      const second = await supabase.from('home_section_products').update({ sort_order: aSort }).eq('id', b.id)
+      if (second.error) {
+        await supabase.from('home_section_products').update({ sort_order: aSort }).eq('id', a.id)
+        throw second.error
+      }
+      const third = await supabase.from('home_section_products').update({ sort_order: bSort }).eq('id', a.id)
+      if (third.error) {
+        await Promise.all([
+          supabase.from('home_section_products').update({ sort_order: aSort }).eq('id', a.id),
+          supabase.from('home_section_products').update({ sort_order: bSort }).eq('id', b.id),
+        ])
+        throw third.error
+      }
+      await load()
+    } catch (e) { alert('ক্রম বদলানো যায়নি: ' + (e.message || e)) }
+    finally { setBusy(false) }
   }
   const found = products.filter((p) => !q || ((p.name || '') + ' ' + (p.brand || '') + ' ' + (p.search_keywords || '')).toLowerCase().includes(q.toLowerCase())).slice(0, 30)
   const inputStyle = { width: '100%', padding: 12, border: '1.5px solid #d8e0ec', borderRadius: 12, fontSize: 16, marginBottom: 10 }
   return (
     <div style={{ marginTop: 24, background: '#fff', border: '1px solid #e8eff6', borderRadius: 16, padding: 16 }}>
       <h3 style={{ marginTop: 0 }}>হোমের বড় box (custom / existing)</h3>
+      {loadError && <p role="alert" style={{ color: '#9b2c2c' }}>ডাটা আনা যায়নি: {loadError} <button type="button" disabled={busy} onClick={load}>আবার চেষ্টা</button></p>}
       <label>কোন সেকশনে বসবে</label>
       <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} style={inputStyle}>
         {sections.map((s) => <option key={s.id} value={s.id}>{s.title || s.name}</option>)}
@@ -639,9 +839,9 @@ function AdminCustomBoxes() {
           <div key={it.id || idx} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, marginBottom: 8, border: '1px solid #e8eff6', borderRadius: 12 }}>
             {image && <img src={image} alt="" style={{ width: 52, height: 40, objectFit: 'cover', borderRadius: 8 }} />}
             <span style={{ flex: 1 }}>{name}<br /><small>{p ? 'Existing product' : 'Custom upload'}</small></span>
-            <button type="button" onClick={() => move(idx, -1)}>↑</button>
-            <button type="button" onClick={() => move(idx, 1)}>↓</button>
-            <button type="button" onClick={() => removeItem(it)}>বাদ</button>
+            <button type="button" disabled={busy || idx === 0} onClick={() => move(idx, -1)}>↑</button>
+            <button type="button" disabled={busy || idx === rows.length - 1} onClick={() => move(idx, 1)}>↓</button>
+            <button type="button" disabled={busy} onClick={() => removeItem(it)}>বাদ</button>
           </div>
         )
       })}
