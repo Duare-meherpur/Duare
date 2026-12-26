@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits } from '../lib/format.js'
 import OrderAccount from './cashflow/OrderAccount.jsx'
+import { OrderTimingLine, OrderTimingAverage, timingOf, timingAverage } from './OrderTiming.jsx'
 
 // DUARE আলাদা পেজ: রিপোর্ট / কাস্টমার / বিক্রি ও লাভ / 2-step ও ব্যাকআপ
 // ডাটা আসে RLS-এর ভেতর দিয়ে, শুধু অ্যাডমিনই সব অর্ডার পায়।
@@ -588,13 +589,29 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     PAY_STATUS[o.payment_status] || '', STATUS[o.status] || o.status || '',
     ({ app: 'অ্যাপ', phone: 'ফোন', whatsapp: 'WhatsApp', other: 'অন্য' })[accountOf(o)?.source] || '',
     paidOf(o), isTrackedOrder(o) ? (dueOf(o) ?? '') : 'আগের হিসাব',
+    ...timingCells(o),
   ])
-  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'এলাকা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি']
+  const stamp = (v) => (v ? `${dateLabel(v)} ${timeLabel(v)}` : '')
+  const timingCells = (o) => {
+    const t = timingOf(o)
+    return [
+      stamp(o.confirmed_at), t.confirm ?? '', stamp(o.delivered_at), t.delivery ?? '',
+      [t.confirmLate && 'Confirm', t.deliveryLate && 'Delivery'].filter(Boolean).join(', '),
+    ]
+  }
+  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'এলাকা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি', 'Confirm হয়েছে', 'Confirm হতে (মিনিট)', 'Delivery হয়েছে', 'Delivery হতে (মিনিট)', 'দেরি']
+
+  const averageText = () => {
+    const a = timingAverage(filtered)
+    const value = (v) => (v === null ? 'তথ্য নেই' : bn(v) + ' মিনিট')
+    return `গড় সময় — Confirm হতে: ${value(a.confirm)} (দেরি ${bn(a.confirmLate)}টা) · Delivery হতে: ${value(a.delivery)} (দেরি ${bn(a.deliveryLate)}টা)`
+  }
 
   const exportExcel = () => {
     const html = '<html><head><meta charset="utf-8"></head><body><table border="1"><tr>'
       + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
       + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
+      + `<tr><td colspan="${HEAD.length}"><b>${esc(averageText())}</b></td></tr>`
       + '</table></body></html>'
     downloadBlob(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }), 'duare-report-' + dateKey(new Date()) + '.xls')
   }
@@ -603,9 +620,9 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     const w = window.open('', '_blank')
     if (!w) { alert('পপআপ বন্ধ আছে। ব্রাউজারে পপআপ চালু করে আবার চাপুন।'); return }
     w.document.write('<html><head><meta charset="utf-8"><title>DUARE রিপোর্ট</title>'
-      + '<style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:11px}'
+      + '<style>@page{size:A4 landscape;margin:8mm}body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:9px}'
       + 'th,td{border:1px solid #999;padding:4px;text-align:left}</style></head><body>'
-      + '<h2>DUARE রিপোর্ট</h2><table><tr>' + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
+      + '<h2>DUARE রিপোর্ট</h2><p>' + esc(averageText()) + '</p><table><tr>' + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
       + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
       + '</table></body></html>')
     w.document.close(); w.focus(); setTimeout(() => w.print(), 400)
@@ -870,6 +887,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           </label>
           </details>
           <p style={S.small}>{bn(filtered.length)}টা অর্ডার দেখাচ্ছে (নতুন আগে)। কার্ডে চাপ দিলে বিস্তারিত খুলবে।</p>
+          <OrderTimingAverage orders={filtered} />
 
           {filtered.map((o) => {
             const d = drafts[o.public_uuid]
@@ -884,6 +902,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                     </span>
                   </div>
                   <div style={S.small}>{dateLabel(o.created_at)} · {timeLabel(o.created_at)}</div>
+                  <div style={S.small}><OrderTimingLine order={o} /></div>
                   <div style={{ fontWeight: 700, marginTop: 6 }}>{o.name} · {bn(o.phone_norm || o.phone || '')}</div>
                   <div style={S.small}>{o.address}{o.area ? ' · ' + o.area : ''}</div>
                   <div style={{ marginTop: 6 }}>{displayItems(o).map((i) => `${i.name} ×${bn(i.qty)}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join(', ')}</div>
