@@ -333,12 +333,20 @@ stable
 security definer
 set search_path = public, pg_temp
 as $$
-  select o.status, o.rider_name, o.rider_phone, o.status_updated_at
+  select
+    o.status,
+    case when o.status = 'out_for_delivery' then o.rider_name else null end,
+    case when o.status = 'out_for_delivery' then o.rider_phone else null end,
+    o.status_updated_at
   from (select 1 as one) s
   left join public.shop_orders o
     on o.order_no::text = btrim(coalesce(p_order_no, ''))
    and length(coalesce(p_token, '')) >= 32
-   and o.track_token = p_token;
+   and (
+     o.track_token = p_token
+     or o.tracking_token::text = p_token
+     or o.public_uuid::text = p_token
+   );
 $$;
 revoke all on function public.get_order_status(text, text) from public;
 grant execute on function public.get_order_status(text, text) to anon, authenticated;

@@ -119,7 +119,7 @@ export default function OrderTrack({ orderNo, token, phone, onHome }) {
             <TrackingAnimation status={data.status} />
           <>{/*tracking-list-off*/}</>
 
-            {(data.rider_name || data.rider_phone) && (
+            {data.status === 'out_for_delivery' && (data.rider_name || data.rider_phone) && (
               <div style={{ marginTop: 16, padding: 14, border: '1px solid #F1E4CC', borderRadius: 16, background: '#FFF8EF' }}>
                 <h3>🚴 রাইডার</h3>
                 {data.rider_name && <p style={{ marginTop: 6 }}>{data.rider_name}</p>}

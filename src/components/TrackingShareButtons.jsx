@@ -49,18 +49,18 @@ export default function TrackingShareButtons({ order }) {
     setError('')
     try {
       let row = order || {}
-      let token = row.public_uuid
+      let token = row.track_token
       let phone = pickPhone(row)
 
       if ((!token || !phone || !row.order_no) && row.id) {
         const { data, error: fetchError } = await supabase
           .from('shop_orders')
-          .select('*')
+          .select('id,order_no,track_token,phone,status')
           .eq('id', row.id)
           .single()
         if (fetchError) throw fetchError
         row = { ...row, ...data }
-        token = row.public_uuid
+        token = row.track_token
         phone = pickPhone(row)
       }
 
