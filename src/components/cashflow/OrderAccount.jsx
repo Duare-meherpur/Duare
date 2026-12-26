@@ -501,13 +501,9 @@ export default function OrderAccount({ order, onChanged }) {
             <input type="date" max={todayDhaka()} value={form.delivery_date} onChange={(e) => setForm({ ...form, delivery_date: e.target.value })} />
           </div>
           <details className="oa-more">
-            <summary>আরও তথ্য (এলাকা, ভাড়া, note, test order)</summary>
+            <summary>আরও তথ্য (ভাড়া, note, test order)</summary>
             <div>
           <div className="cf-grid2">
-            <div className="field">
-              <label>এলাকা</label>
-              <input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="যেমন: বড়বাজার" />
-            </div>
             <div className="field">
               <label>অর্ডার কোথা থেকে</label>
               <select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>
@@ -887,10 +883,6 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
         <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
       </div>
       <div className="cf-grid2">
-        <div className="field">
-          <label>এলাকা</label>
-          <input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
-        </div>
         <div className="field">
           <label>অর্ডারের অবস্থা</label>
           <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>

@@ -64,6 +64,12 @@ const normalizePhone = (p) => {
 const serialLabelOf = (o) => '#D' + String(o.serial_no || String(o.order_no || '').replace(/[^0-9]/g, '') || 0).padStart(5, '0')
 const labelOf = (o) => o.public_code || serialLabelOf(o)
 const itemsOf = (o) => (Array.isArray(o.items_snapshot) ? o.items_snapshot : Array.isArray(o.items) ? o.items : [])
+// ঠিকানার ঘরেই পুরো location: আগে আলাদা করে লেখা এলাকা থাকলে সাথে জুড়ে দেয়
+const fullAddress = (o) => {
+  const address = String(o.address || '').trim()
+  const area = String(o.area || '').trim()
+  return area && !address.includes(area) ? [address, area].filter(Boolean).join(', ') : address
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 function downloadBlob(blob, filename) {
@@ -130,7 +136,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [paymentF, setPaymentF] = useState('')
   const [accountF, setAccountF] = useState('')
   const [openAccountUuid, setOpenAccountUuid] = useState(null)
-  const [areaF, setAreaF] = useState('')
   const [monthF, setMonthF] = useState('')
   const [applyRange, setApplyRange] = useState(false)
   const [expanded, setExpanded] = useState(null)
@@ -377,8 +382,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     }
   }, [orders, range, accountByOrder, paidByOrder])
 
-  const areas = useMemo(() => [...new Set(orders.map((o) => (o.area || '').trim()).filter(Boolean))].sort(), [orders])
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d))
     const qDigits = q.replace(/[^0-9]/g, '')
@@ -390,8 +393,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       if (accountF === 'manual' && !['phone', 'whatsapp', 'other'].includes(accountOf(o)?.source)) return false
       if (applyRange && !inRange(o, range)) return false
       if (statusF && o.status !== statusF) return false
-      if (areaF === '__none' && (o.area || '').trim()) return false
-      if (areaF && areaF !== '__none' && (o.area || '').trim() !== areaF) return false
       if (monthF && dateKey(o.created_at).slice(0, 7) !== monthF) return false
       if (paymentF.startsWith('m:') && o.payment_method !== paymentF.slice(2)) return false
       if (paymentF.startsWith('s:') && o.payment_status !== paymentF.slice(2)) return false
@@ -402,7 +403,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       }
       return true
     })
-  }, [orders, search, statusF, paymentF, accountF, areaF, monthF, applyRange, range, accountByOrder, paidByOrder])
+  }, [orders, search, statusF, paymentF, accountF, monthF, applyRange, range, accountByOrder, paidByOrder])
 
   const customers = useMemo(() => {
     const map = new Map()
@@ -444,12 +445,8 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     const soldIds = new Set([...byProduct.keys()])
     const soldNames = new Set([...byProduct.values()].map((x) => x.name))
     const unsold = products.filter((p) => p.active !== false && !soldIds.has(String(p.id)) && !soldNames.has(p.name))
-    const byArea = new Map(); const byHour = Array(24).fill(0)
+    const byHour = Array(24).fill(0)
     inR.forEach((o) => {
-      const a = (o.area || '').trim() || 'এলাকা বসানো হয়নি'
-      const cur = byArea.get(a) || { area: a, orders: 0, sales: 0 }
-      cur.orders += 1; cur.sales += num(o.total_amount) || 0
-      byArea.set(a, cur)
       byHour[hourDhaka(o.created_at)] += 1
     })
     const custMap = new Map()
@@ -461,7 +458,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     })
     return {
       best: [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),
-      unsold, areas: [...byArea.values()].sort((a, b) => b.orders - a.orders),
+      unsold,
       hours: byHour.map((n, h) => ({ h, n })).sort((a, b) => b.n - a.n).slice(0, 6),
       topCust: [...custMap.values()].sort((a, b) => b.spent - a.spent).slice(0, 10),
       profit: inR.reduce((s, o) => s + (num(o.profit_amount) || 0), 0),
@@ -507,7 +504,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           cost_price: i.available === false ? (i.original_cost_price ?? '') : (i.cost_price ?? ''),
         })),
         delivery_charge: o.delivery_charge ?? 0, discount: o.discount ?? 0,
-        area: o.area || '', payment_method: o.payment_method || 'cod',
+        payment_method: o.payment_method || 'cod',
         payment_status: o.payment_status || 'unpaid', status: o.status || 'new',
       },
     }))
@@ -550,7 +547,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       }
       const patch = {
         items_snapshot: items, delivery_charge: deliveryCharge,
-        discount, area: d.area.trim() || null, status: d.status,
+        discount, status: d.status,
       }
       if (!isTrackedOrder(o) && paidOf(o) === 0) {
         patch.payment_method = d.payment_method
@@ -583,7 +580,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
 
   const exportRows = () => filtered.map((o) => [
     labelOf(o), dateLabel(o.created_at), timeLabel(o.created_at), o.name || '',
-    o.phone_norm || o.phone || '', o.address || '', o.area || '',
+    o.phone_norm || o.phone || '', fullAddress(o),
     displayItems(o).map((i) => `${i.name} x${i.qty}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join('; '),
     o.total_amount ?? '', PAY_METHOD[o.payment_method] || o.payment_method || '',
     PAY_STATUS[o.payment_status] || '', STATUS[o.status] || o.status || '',
@@ -599,7 +596,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       [t.confirmLate && 'Confirm', t.deliveryLate && 'Delivery'].filter(Boolean).join(', '),
     ]
   }
-  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'এলাকা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি', 'Confirm হয়েছে', 'Confirm হতে (মিনিট)', 'Delivery হয়েছে', 'Delivery হতে (মিনিট)', 'দেরি']
+  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি', 'Confirm হয়েছে', 'Confirm হতে (মিনিট)', 'Delivery হয়েছে', 'Delivery হতে (মিনিট)', 'দেরি']
 
   const averageText = () => {
     const a = timingAverage(filtered)
@@ -856,7 +853,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           <input style={{ ...S.input, marginTop: 10 }} placeholder="নাম, ফোন বা অর্ডার নম্বর খুঁজুন"
             value={search} onChange={(e) => setSearch(e.target.value)} />
           <details className="rp-fold">
-            <summary>ফিল্টার{[statusF, paymentF, areaF, monthF, accountF].filter(Boolean).length > 0 ? ' · ' + bn([statusF, paymentF, areaF, monthF, accountF].filter(Boolean).length) + 'টা চালু' : ''}</summary>
+            <summary>ফিল্টার{[statusF, paymentF, monthF, accountF].filter(Boolean).length > 0 ? ' · ' + bn([statusF, paymentF, monthF, accountF].filter(Boolean).length) + 'টা চালু' : ''}</summary>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
             <select style={S.input} value={statusF} onChange={(e) => setStatusF(e.target.value)}>
               <option value="">সব অবস্থা</option>
@@ -866,11 +863,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
               <option value="">সব পেমেন্ট</option>
               {Object.entries(PAY_METHOD).map(([k, v]) => <option key={k} value={'m:' + k}>{v}</option>)}
               {Object.entries(PAY_STATUS).map(([k, v]) => <option key={k} value={'s:' + k}>{v}</option>)}
-            </select>
-            <select style={S.input} value={areaF} onChange={(e) => setAreaF(e.target.value)}>
-              <option value="">সব এলাকা</option>
-              <option value="__none">এলাকা বসানো হয়নি</option>
-              {areas.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
             <input style={S.input} type="month" value={monthF} onChange={(e) => setMonthF(e.target.value)} />
             <select style={S.input} value={accountF} onChange={(e) => setAccountF(e.target.value)}>
@@ -904,7 +896,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                   <div style={S.small}>{dateLabel(o.created_at)} · {timeLabel(o.created_at)}</div>
                   <div style={S.small}><OrderTimingLine order={o} /></div>
                   <div style={{ fontWeight: 700, marginTop: 6 }}>{o.name} · {bn(o.phone_norm || o.phone || '')}</div>
-                  <div style={S.small}>{o.address}{o.area ? ' · ' + o.area : ''}</div>
+                  <div style={S.small}>{fullAddress(o)}</div>
                   <div style={{ marginTop: 6 }}>{displayItems(o).map((i) => `${i.name} ×${bn(i.qty)}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join(', ')}</div>
                   <div style={{ ...S.row, marginTop: 8 }}>
                     <b>{money(o.total_amount)}</b>
@@ -978,10 +970,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                       <label style={S.small}>ছাড়
                         <input style={S.input} inputMode="decimal" value={d.discount}
                           onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, discount: e.target.value } }))} />
-                      </label>
-                      <label style={S.small}>এলাকা
-                        <input style={S.input} value={d.area} placeholder="যেমন: বড়বাজার"
-                          onChange={(e) => setDrafts((p) => ({ ...p, [o.public_uuid]: { ...d, area: e.target.value } }))} />
                       </label>
                       <label style={S.small}>অবস্থা
                         <select style={S.input} value={d.status}
@@ -1123,15 +1111,6 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
             <div key={i} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
               <b>{c.name}</b> · {bn(c.phone || '')}
               <div style={S.small}>অর্ডার {bn(c.orders)} · কেনা {money(c.spent)}</div>
-            </div>
-          ))}
-          </details>
-          <details className="rp-fold">
-            <summary>এলাকা অনুযায়ী অর্ডার</summary>
-          {hisab.areas.map((a, i) => (
-            <div key={i} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
-              <b>{a.area}</b>
-              <div style={S.small}>অর্ডার {bn(a.orders)} · বিক্রি {money(a.sales)}</div>
             </div>
           ))}
           </details>
