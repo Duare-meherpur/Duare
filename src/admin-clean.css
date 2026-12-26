@@ -473,3 +473,12 @@ body.duare-admin-page .da-notify-more { display: contents; }
 body.duare-admin-page .da-notify-more > summary { list-style: none !important; width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 17px; color: #5b6b7c; }
 body.duare-admin-page .da-notify-more > summary::-webkit-details-marker { display: none; }
 body.duare-admin-page .da-notify-more > .da-notify-hint { flex: 0 0 100%; margin: 0 !important; }
+
+/* DUARE ধাপ ৪: পণ্যের জায়গা ও জনপ্রিয় বাক্স — চাপলে খোলে */
+body.duare-admin-page #da-position-panel:not(.da-panel-open) { padding: 4px 12px !important; margin-bottom: 10px !important; }
+body.duare-admin-page #da-position-panel:not(.da-panel-open) > :not(.da-panel-head),
+body.duare-admin-page #da-position-panel:not(.da-panel-open) .da-panel-refresh { display: none !important; }
+body.duare-admin-page #da-position-panel .da-panel-head h3 { flex: 1 1 auto !important; min-width: 0 !important; min-height: 0 !important; }
+body.duare-admin-page #da-position-panel button.da-panel-toggle { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; width: 100% !important; min-height: 44px !important; margin: 0 !important; padding: 4px 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: #102a4a !important; font-family: inherit !important; font-size: 14.5px !important; font-weight: 800 !important; text-align: left !important; }
+body.duare-admin-page #da-position-panel button.da-panel-toggle::after { content: "⌄"; font-size: 18px; color: #718093; }
+body.duare-admin-page #da-position-panel.da-panel-open button.da-panel-toggle::after { transform: rotate(180deg); }
