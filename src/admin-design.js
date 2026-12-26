@@ -959,7 +959,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
   function buildPositionPanel() {
     panelEl = make("section", "da-position-panel", "", "");
     panelEl.innerHTML =
-      '<div class="da-panel-head"><h3>পণ্যের জায়গা ও জনপ্রিয়</h3>' +
+      '<div class="da-panel-head"><h3><button type="button" class="da-panel-toggle" aria-expanded="false">পণ্যের জায়গা ও জনপ্রিয়</button></h3>' +
       '<button type="button" class="da-panel-refresh">↻ তালিকা নতুন করো</button></div>' +
       '<p class="da-panel-note">ক্যাটাগরি আর পণ্য বেছে নাও। তারপর ঠিক করো পণ্যটা ওই ক্যাটাগরির কোথায় থাকবে।</p>' +
       '<label class="da-panel-label">১. ক্যাটাগরি বাছুন</label>' +
@@ -978,6 +978,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       '<p class="da-panel-error"></p>' +
       '<p class="da-panel-note">নতুন পণ্য যোগ বা এডিট করার ফর্মের ভেতরেও জায়গা বেছে দেওয়া যায়। পরে বদলাতে চাইলে এখান থেকে বদলাও। জনপ্রিয়তে যে order-এ যোগ করবে, কাস্টমার সাইটে সেই order-এই দেখাবে।</p>';
 
+    /* বাক্সটা বন্ধ অবস্থায় এক লাইনের; শিরোনাম চাপলে খোলে/বন্ধ হয়। */
+    panelEl.querySelector(".da-panel-toggle").addEventListener("click", function (e) {
+      var open = panelEl.classList.toggle("da-panel-open");
+      e.currentTarget.setAttribute("aria-expanded", open ? "true" : "false");
+    });
     panelEl.querySelector(".da-panel-category").addEventListener("change", function (e) {
       selectedCategoryId = e.target.value;
       var list = panelProductsInCategory(selectedCategoryId);
