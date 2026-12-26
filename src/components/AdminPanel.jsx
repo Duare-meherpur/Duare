@@ -765,6 +765,21 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <div className="da-section-heading"><div><h2>ক্যাটাগরি ব্যবস্থাপনা</h2><p>নাম, আইকন, রঙ ও ক্যাটাগরির পণ্য সাজান।</p></div><span className="da-section-count">{toBnDigits(categories.length)}টি</span></div>
       <p className="da-page-hint">ক্যাটাগরির নাম, আইকন ও রঙ বদলালে কাস্টমার অ্যাপে দেখা যাবে।</p>
       <div className="da-list-head"><span>ক্যাটাগরি</span><span>{toBnDigits(categories.length)}টা</span></div>
+      <details className="admin-card da-new-cat">
+        <summary>+ নতুন ক্যাটাগরি</summary>
+        <div className="field"><label>ক্যাটাগরির নাম</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
+        <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
+        <div className="field"><label>নতুন ক্যাটাগরির আইকন (ঐচ্ছিক)</label>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <span style={{ width: 48, height: 48, borderRadius: '50%', background: newCat.bg || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{newCatIconPreview ? <img src={newCatIconPreview} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : '🛒'}</span>
+            <button type="button" className="btn btn-ghost" onClick={() => document.getElementById('new-cat-icon')?.click()}>{newCatIconFile ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
+            {newCatIconFile && <button type="button" className="btn btn-ghost" onClick={() => pickNewCatIcon(null)}>আইকন মুছুন</button>}
+          </div>
+          <input id="new-cat-icon" data-cat-icon="1" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0] || null; e.target.value = ''; if (f) pickNewCatIcon(f) }} />
+          <p className="note">আইকন সর্বোচ্চ ২৫৬px WebP হবে, স্বচ্ছ ব্যাকগ্রাউন্ড স্বচ্ছই থাকবে। না বাছলে ইমোজি দেখাবে।</p>
+        </div>
+        <button className="btn btn-navy" style={{ marginTop: 10 }} disabled={catIconBusy === 'new'} onClick={addCategory}>ক্যাটাগরি যোগ করুন</button>
+      </details>
       <div className="da-cat-list">
         {categories.map((c, idx) => {
           const letter = (c.short || c.label || 'ক').trim().charAt(0)
@@ -789,21 +804,6 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
             </div>
           )
         })}
-      </div>
-      <div className="admin-card da-new-cat">
-        <h3 className="da-block-title">নতুন ক্যাটাগরি</h3>
-        <div className="field"><label>ক্যাটাগরির নাম</label><input value={newCat.label} onChange={(e) => setNewCat({ ...newCat, label: e.target.value })} placeholder="ক্যাটাগরির নাম" /></div>
-        <div className="row"><div className="field"><label>ছোট নাম</label><input value={newCat.short} onChange={(e) => setNewCat({ ...newCat, short: e.target.value })} placeholder="যেমন: চাল" /></div><div className="field"><label>রঙ</label><input type="color" value={newCat.bg} onChange={(e) => setNewCat({ ...newCat, bg: e.target.value })} /></div></div>
-        <div className="field"><label>নতুন ক্যাটাগরির আইকন (ঐচ্ছিক)</label>
-          <div className="row" style={{ alignItems: 'center' }}>
-            <span style={{ width: 48, height: 48, borderRadius: '50%', background: newCat.bg || '#e8eff6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, overflow: 'hidden', flexShrink: 0 }}>{newCatIconPreview ? <img src={newCatIconPreview} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6, boxSizing: 'border-box' }} /> : '🛒'}</span>
-            <button type="button" className="btn btn-ghost" onClick={() => document.getElementById('new-cat-icon')?.click()}>{newCatIconFile ? 'আইকন বদলান' : 'আইকন বাছুন'}</button>
-            {newCatIconFile && <button type="button" className="btn btn-ghost" onClick={() => pickNewCatIcon(null)}>আইকন মুছুন</button>}
-          </div>
-          <input id="new-cat-icon" data-cat-icon="1" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0] || null; e.target.value = ''; if (f) pickNewCatIcon(f) }} />
-          <p className="note">আইকন সর্বোচ্চ ২৫৬px WebP হবে, স্বচ্ছ ব্যাকগ্রাউন্ড স্বচ্ছই থাকবে। না বাছলে ইমোজি দেখাবে।</p>
-        </div>
-        <button className="btn btn-navy" style={{ marginTop: 10 }} disabled={catIconBusy === 'new'} onClick={addCategory}>ক্যাটাগরি যোগ করুন</button>
       </div>
     </>}
 

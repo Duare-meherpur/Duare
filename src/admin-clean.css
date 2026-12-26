@@ -482,3 +482,17 @@ body.duare-admin-page #da-position-panel .da-panel-head h3 { flex: 1 1 auto !imp
 body.duare-admin-page #da-position-panel button.da-panel-toggle { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; width: 100% !important; min-height: 44px !important; margin: 0 !important; padding: 4px 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: #102a4a !important; font-family: inherit !important; font-size: 14.5px !important; font-weight: 800 !important; text-align: left !important; }
 body.duare-admin-page #da-position-panel button.da-panel-toggle::after { content: "⌄"; font-size: 18px; color: #718093; }
 body.duare-admin-page #da-position-panel.da-panel-open button.da-panel-toggle::after { transform: rotate(180deg); }
+
+/* DUARE ধাপ ৫: ক্যাটাগরি পেজ — নতুন ক্যাটাগরি ভাঁজ করা, কার্ড ছোট */
+body.duare-admin-page details.da-new-cat { padding: 0 12px !important; margin: 0 0 10px !important; }
+body.duare-admin-page details.da-new-cat > summary { display: flex !important; align-items: center !important; justify-content: space-between !important; min-height: 44px !important; margin: 0 !important; padding: 0 !important; list-style: none !important; cursor: pointer !important; color: #102a4a !important; font-size: 14.5px !important; font-weight: 800 !important; }
+body.duare-admin-page details.da-new-cat > summary::-webkit-details-marker { display: none !important; }
+body.duare-admin-page details.da-new-cat > summary::after { content: "⌄"; font-size: 18px; color: #718093; }
+body.duare-admin-page details.da-new-cat[open] > summary::after { transform: rotate(180deg); }
+body.duare-admin-page details.da-new-cat[open] { padding-bottom: 12px !important; }
+body.duare-admin-page .da-cat-list { gap: 6px !important; }
+body.duare-admin-page .da-cat-list .da-cat-card { padding: 8px 10px !important; margin: 0 !important; }
+body.duare-admin-page .da-cat-list .da-prod-avatar { width: 40px !important; height: 40px !important; min-width: 40px !important; font-size: 19px !important; }
+body.duare-admin-page .da-cat-list .da-cat-actions { margin-top: 6px !important; gap: 6px !important; }
+body.duare-admin-page .da-cat-list .da-cat-actions .btn { min-height: 34px !important; padding: 4px 8px !important; font-size: 12.5px !important; }
+body.duare-admin-page .da-cat-list .da-icon-btn { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
