@@ -790,6 +790,11 @@ export function ExpensePanel({ orders = [], onChanged }) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  useEffect(() => {
+    if (!msg) return undefined
+    const timer = setTimeout(() => setMsg(null), 5000)
+    return () => clearTimeout(timer)
+  }, [msg])
   const [expenses, setExpenses] = useState([])
   const [riders, setRiders] = useState([])
   const [formOpen, setFormOpen] = useState(false)
@@ -894,14 +899,14 @@ export function ExpensePanel({ orders = [], onChanged }) {
   }
 
   return (
-    <div className="cf-wrap" data-da-own="1">
+    <div className="cf-wrap cfo cfs" data-da-own="1">
       <style>{CF_CSS}</style>
-      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+      {msg && <div className={`msg cfs-msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">খরচের হিসাব আনা হচ্ছে…</p>}
 
       {!loading && (
         <>
-          <div style={styles.summaryGrid}>
+          <div className="cfo-summary" style={styles.summaryGrid}>
             <div style={styles.summaryCard}>
               <div style={styles.summaryLabel}>আজকের খরচ</div>
               <div style={styles.summaryValue}>{money(summary.todayTotal)}</div>
@@ -1015,7 +1020,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
 
           {!shown.length && <p className="note">এই সময়ে কোনো খরচ লেখা হয়নি।</p>}
           {shown.map((x) => (
-            <div key={x.id} style={{ ...styles.card, ...(x.cancelled_at ? styles.cancelled : {}) }}>
+            <div key={x.id} className="cfo-card" style={{ ...styles.card, ...(x.cancelled_at ? styles.cancelled : {}) }}>
               <div style={styles.cardHead}>
                 <div>
                   <div style={styles.title}>{catLabel(x.category)}</div>
@@ -1030,7 +1035,7 @@ export function ExpensePanel({ orders = [], onChanged }) {
                 <div style={styles.due}>{money(x.amount)}</div>
               </div>
               {!x.cancelled_at && (
-                <div style={styles.btnRow}>
+                <div className="cfs-actions" style={styles.btnRow}>
                   <button type="button" style={styles.dangerBtn} onClick={() => { setCancelBox({ id: x.id, reason: '' }); scrollToForm('cf-expense-cancel-form') }}>বাতিল</button>
                 </div>
               )}

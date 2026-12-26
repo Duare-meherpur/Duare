@@ -65,6 +65,12 @@ function downloadBlob(blob, filename) {
 export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState(null)
+  // সফল কাজ নয়, শুধু ভুলের বার্তাই আসে; তাই উপরে ভেসে থেকে কিছুক্ষণ পর সরে যায়
+  useEffect(() => {
+    if (!msg) return undefined
+    const timer = setTimeout(() => setMsg(null), 5000)
+    return () => clearTimeout(timer)
+  }, [msg])
   const [mode, setMode] = useState('today')
   const [customFrom, setCustomFrom] = useState(todayDhaka())
   const [customTo, setCustomTo] = useState(todayDhaka())
@@ -338,7 +344,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div data-da-own="1">
+    <div className="cfo cfs" data-da-own="1">
       <style>{CF_CSS}</style>
       <div style={styles.chipRow}>
         {[['today', 'আজ'], ['week', 'এই সপ্তাহ'], ['month', 'এই মাস'], ['custom', 'তারিখ বেছে']].map(([key, label]) => (
@@ -353,12 +359,12 @@ export default function Dashboard() {
         </div>
       )}
       <p style={styles.sub}>{range.label} · {dateText(range.from)} থেকে {dateText(range.to)} · সপ্তাহ শনিবার থেকে ধরা হয়।</p>
-      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+      {msg && <div className={`msg cfs-msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">হিসাব আনা হচ্ছে…</p>}
 
       {!loading && calc && (
         <>
-          <div style={styles.summaryGrid}>
+          <div className="cfo-summary" style={styles.summaryGrid}>
             <div style={styles.summaryCard}>
               <div style={styles.summaryLabel}>বিক্রি · {toBn(calc.delivered.length)}টা delivered</div>
               <div style={styles.summaryValue}>{money(calc.sales)}</div>
@@ -379,8 +385,8 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div style={styles.card}>
-            <div style={styles.title}>লাভের হিসাব</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>লাভের হিসাব · {money(calc.netProfit)}</summary>
             <div style={styles.line}><span>পণ্যের লাভ</span><b>{money(calc.profitKnown)}</b></div>
             <div style={styles.line}><span>+ Delivery আয়</span><b>{money(calc.deliveryIncome)}</b></div>
             <div style={styles.line}><span>− Rider মজুরি</span><b>{money(calc.wage)}</b></div>
@@ -388,10 +394,10 @@ export default function Dashboard() {
             <div style={styles.line}><span>− অন্য খরচ</span><b>{money(calc.expenseTotal)}</b></div>
             <div style={styles.line}><span><b>আসল লাভ{calc.profitMissing > 0 ? ' (অসম্পূর্ণ)' : ''}</b></span><b>{money(calc.netProfit)}</b></div>
             <p style={styles.sub}>রিকশা ভাড়া অর্ডারের হিসাবে লিখলে খরচে আবার লিখো না, তাহলে দুইবার কাটবে। ভাংতি আয়ও না, খরচও না।</p>
-          </div>
+          </details>
 
-          <div style={styles.card}>
-            <div style={styles.title}>হাতে আসা ও বেরোনো টাকা</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>হাতে আসা ও বেরোনো টাকা</summary>
             {METHODS.map(([k, label]) => (
               <div key={k} style={styles.line}>
                 <span>{label}</span>
@@ -400,26 +406,26 @@ export default function Dashboard() {
             ))}
             <div style={styles.line}><span>সব মিলিয়ে</span><span>এলো <b>{money(METHODS.reduce((s, [k]) => s + calc.cashIn[k], 0))}</b> · বের হলো <b>{money(METHODS.reduce((s, [k]) => s + calc.cashOut[k], 0))}</b></span></div>
             {calc.bkashToRider > 0 && <div style={styles.line}><span>bKash rider-এর নম্বরে এসেছে</span><b>{money(calc.bkashToRider)}</b></div>}
-          </div>
+          </details>
 
-          <div style={styles.card}>
-            <div style={styles.title}>বাকি ও পাওনা (সব মিলিয়ে)</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>বাকি ও পাওনা · customer {money(calc.customerDue)}</summary>
             <div style={styles.line}><span>customer বাকি · {toBn(calc.dueOrders)}টা অর্ডার</span><b>{money(calc.customerDue)}</b></div>
             <div style={styles.line}><span>দোকানে বাকি</span><b>{money(calc.supplierDue)}</b></div>
             <div style={styles.line}><span>Rider-এর পাওনা বাকি</span><b>{money(calc.riderDue)}</b></div>
             <div style={styles.line}><span>Rider-এর কাছে নগদ (আনুমানিক)</span><b>{money(calc.cashWithRider)}</b></div>
-          </div>
+          </details>
 
-          <div style={styles.card}>
-            <div style={styles.title}>বেশি বিক্রির পণ্য</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>বেশি বিক্রির পণ্য ({toBn(calc.topProducts.length)}টা)</summary>
             {calc.topProducts.length === 0 && <p style={styles.sub}>এই সময়ে delivered অর্ডার নেই।</p>}
             {calc.topProducts.map((p, i) => (
               <div key={i} style={styles.line}><span>{p.name}</span><span>{toBn(p.qty)} {p.unit} · <b>{money(p.revenue)}</b></span></div>
             ))}
-          </div>
+          </details>
 
-          <div style={styles.card}>
-            <div style={styles.title}>আবার অর্ডার করা customer</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>আবার অর্ডার করা customer ({toBn(calc.repeatCustomers.length)}জন)</summary>
             {calc.repeatCustomers.length === 0 && <p style={styles.sub}>এই সময়ে একই ফোন থেকে ২বার অর্ডার নেই।</p>}
             {calc.repeatCustomers.map((c) => (
               <div key={c.phone} style={styles.line}><span>{c.name || 'customer'} · {toBn(c.phone)}</span><span>{toBn(c.orders)}বার · <b>{money(c.spent)}</b></span></div>
@@ -430,10 +436,10 @@ export default function Dashboard() {
             ))}
             <div style={styles.line}><span>সমস্যা লেখা অর্ডার</span><b>{toBn(calc.problemCount)}টা</b></div>
             <p style={styles.sub}>কীভাবে জানল আর সমস্যা অর্ডারের হিসাব খুলে লিখতে পারবে।</p>
-          </div>
+          </details>
 
-          <div style={styles.card}>
-            <div style={styles.title}>সময়ের হিসাব (confirm → পৌঁছানো)</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>সময়ের হিসাব (confirm → পৌঁছানো)</summary>
             {calc.timeRows.length === 0 && <p style={styles.sub}>এই সময়ে সময়ের তথ্য নেই। ধাপ ৫-এর SQL চালানো হয়েছে কি না দেখো।</p>}
             {calc.timeRows.slice(0, 30).map(({ order, times }) => {
               const mins = minutesBetween(times.confirmed_at, times.delivered_at)
@@ -448,17 +454,17 @@ export default function Dashboard() {
               )
             })}
             {calc.timeRows.length > 30 && <p style={styles.sub}>আরো {toBn(calc.timeRows.length - 30)}টা অর্ডার আছে, তারিখ ছোট করে দেখো।</p>}
-          </div>
+          </details>
 
-          <div style={styles.card}>
-            <div style={styles.title}>হিসাব নামাও</div>
+          <details className="cfd-card" style={styles.card}>
+            <summary>হিসাব নামাও (CSV · Excel · PDF)</summary>
             <div style={styles.btnRow}>
               <button type="button" style={styles.smallBtn} onClick={downloadCsv}>CSV download</button>
               <button type="button" style={styles.smallBtn} onClick={downloadExcel}>Excel download</button>
               <button type="button" style={styles.smallBtn} onClick={printPdf}>PDF / Print</button>
             </div>
             <p style={styles.sub}>CSV বাংলা Excel-এ ঠিক দেখাবে।</p>
-          </div>
+          </details>
         </>
       )}
     </div>
