@@ -35,13 +35,13 @@ const money = (value) => {
 }
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
 const dhakaDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }) : '')
-const dateText = (value) => {
 const scrollToForm = (id) => {
   setTimeout(() => {
     const el = document.getElementById(id)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, 80)
 }
+const dateText = (value) => {
   if (!value) return ''
   const [y, m, d] = String(value).slice(0, 10).split('-')
   return toBn(`${d}/${m}/${y}`)
@@ -109,6 +109,11 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  useEffect(() => {
+    if (!msg) return undefined
+    const timer = setTimeout(() => setMsg(null), 5000)
+    return () => clearTimeout(timer)
+  }, [msg])
   const [riders, setRiders] = useState([])
   const [days, setDays] = useState([])
   const [entries, setEntries] = useState([])
@@ -594,14 +599,14 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
 
 
   return (
-    <div className="cf-wrap" data-da-own="1">
+    <div className="cf-wrap cfo cfs" data-da-own="1">
       <style>{CF_CSS}</style>
-      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+      {msg && <div className={`msg cfs-msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">Rider-এর হিসাব আনা হচ্ছে…</p>}
 
       {!loading && (
         <>
-          <div style={styles.summaryGrid}>
+          <div className="cfo-summary" style={styles.summaryGrid}>
             <div style={styles.summaryCard}>
               <div style={styles.summaryLabel}>Rider-দের মোট পাওনা</div>
               <div style={styles.summaryValue}>{money(totals.due)}</div>
@@ -652,7 +657,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
             const otherMethods = METHODS.filter(([k]) => k !== 'cash' && (c.byMethod[k] || 0) !== 0)
             const formHere = [riderForm, dayForm, entryForm, closeForm, closeCancelBox].some((f) => f?.anchor === r.id)
             return (
-              <div key={r.id} style={{ ...styles.card, ...(r.active === false && !formHere ? styles.cancelled : {}) }}>
+              <div key={r.id} className="cfo-card" style={{ ...styles.card, ...(r.active === false && !formHere ? styles.cancelled : {}) }}>
                 <div style={styles.cardHead}>
                   <div>
                     <div style={styles.title}>
@@ -671,7 +676,8 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                       ? <div style={styles.advance}>আগাম আছে {money(Math.abs(due))}</div>
                       : <div style={styles.clear}>পাওনা নেই ✓</div>}
                 </div>
-                <div style={{ marginTop: 8 }}>
+                <details className="cfs-items">
+                  <summary>{date === todayDhaka() ? 'আজ' : dateText(date)} {toBn(c.deliveries)}টা delivery · হাতে নগদ {money(c.byMethod.cash || 0)}</summary>
                   <div style={styles.line}><span>{date === todayDhaka() ? 'আজ' : dateText(date)} delivery</span><strong>{toBn(c.deliveries)}টা · মজুরি {money(c.wageDay)}</strong></div>
                   <div style={styles.line}><span>পৌঁছানো মালের মোট দাম</span><strong>{money(c.goodsTotal)}</strong></div>
                   <div style={styles.line}><span>ভাংতি দেওয়া</span><strong>{c.floatRow ? money(c.floatRow.float_given) + (c.floatRow.float_method ? ' · ' + methodLabel(c.floatRow.float_method) : '') : 'বসানো হয়নি'}</strong></div>
@@ -686,7 +692,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                     <div key={k} style={styles.line}><span>{label}-এ থাকার কথা</span><strong>{money(c.byMethod[k])}</strong></div>
                   ))}
                   {orderWage > 0 && <div style={styles.sub}>অর্ডার থেকে মোট মজুরি পাওনা {money(orderWage)} (delivered অর্ডারগুলো)</div>}
-                </div>
+                </details>
                 {dayClose && (
                   <div style={{ background: '#EEF7EE', border: '1px solid #BFE3BF', borderRadius: 12, padding: 10, marginTop: 10 }}>
                     <div style={styles.line}><span><strong>🔒 এই দিনের হিসাব বন্ধ</strong></span><strong>{money(dayClose.received_cash)} ফেরত পেয়েছি</strong></div>
@@ -701,7 +707,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 {cancelledCloses.map((cl) => (
                   <div key={cl.id} style={styles.sub}>বন্ধ বাতিল হয়েছিল: {cl.cancel_reason || ''}</div>
                 ))}
-                <div style={styles.btnRow}>
+                <div className="cfs-actions" style={styles.btnRow}>
                   <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => { setDayForm({ rider_id: r.id, work_date: date, float_given: c.floatRow ? String(c.floatRow.float_given) : '', float_method: c.floatRow?.float_method || 'cash', note: c.floatRow?.note || '', anchor: r.id }); scrollToForm('cf-day-form') }}>ভাংতি</button>
                   <button type="button" style={styles.smallBtn} disabled={!!dayClose} onClick={() => { setEntryForm({ rider_id: r.id, entry_date: date, kind: 'cash_returned', amount: '', method: 'cash', order_id: '', note: '', anchor: r.id }); scrollToForm('cf-entry-form') }}>টাকা ফেরত</button>
                   {!dayClose && <button type="button" style={styles.orangeBtn} onClick={() => { setCloseForm({ rider_id: r.id, work_date: date, received_cash: c.returnedCash ? String(c.returnedCash) : '', note: '', anchor: r.id }); scrollToForm('cf-close-form') }}>🔒 দিনের হিসাব বন্ধ করো</button>}
@@ -717,8 +723,10 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
             )
           })}
 
-          <div style={styles.card}>
-            <div style={styles.title}>🌙 দিন শেষের হিসাব · {dateText(date)}</div>
+          <div className="cfo-card" style={styles.card}>
+            <details className="cfs-items" style={{ marginTop: 0 }}>
+            <summary>🌙 দিন শেষের হিসাব · নিট {money(ownerDay.net)}</summary>
+            <div style={styles.title}>{dateText(date)}</div>
             <p style={styles.sub}>এটা ব্যাংকের balance না। শুধু এই দিনে টাকা আসা-যাওয়ার হিসাব।</p>
             <div style={{ marginTop: 8 }}>
               <div style={styles.line}><span>customer টাকা আমার হাতে এসেছে</span><strong>{money(ownerDay.ownerPay)}</strong></div>
@@ -730,6 +738,7 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 <span><strong>এই দিনে নিট হাতে বদল</strong></span><strong>{money(ownerDay.net)}</strong>
               </div>
             </div>
+            </details>
             {ownerDay.unassigned !== 0 && (
               <div className="msg err" style={{ marginTop: 10 }}>
                 এই দিনে rider বাছা হয়নি এমন অর্ডারে rider-এর হাতে {money(ownerDay.unassigned)} এসেছে। ওই অর্ডারের হিসাব থেকে rider বাছলে দিন শেষের হিসাবে যোগ হবে।
@@ -744,10 +753,12 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
           {!closeCancelBox?.anchor && closeCancelFormBox}
           {cancelEntryBox}
 
-          <h3 style={{ margin: '18px 0 10px' }}>Rider টাকার entry</h3>
+          <details className="cfs-items" style={{ marginBottom: 8 }}>
+          <summary>Rider টাকার entry ({toBn(Math.min(entries.length, 30))}টা)</summary>
+          <div style={{ height: 8 }} />
           {!entries.length && <p className="note">এখনো কোনো entry নেই।</p>}
           {entries.slice(0, 30).map((e) => (
-            <div key={e.id} style={{ ...styles.card, ...(e.cancelled_at ? styles.cancelled : {}) }}>
+            <div key={e.id} className="cfo-card" style={{ ...styles.card, ...(e.cancelled_at ? styles.cancelled : {}) }}>
               <div style={styles.cardHead}>
                 <div>
                   <div style={styles.title}>{kindLabel(e.kind)}</div>
@@ -762,12 +773,13 @@ export function RiderPanel({ orders = [], purchases = [], supplierEntries = [], 
                 <div style={styles.due}>{money(e.amount)}</div>
               </div>
               {!e.cancelled_at && (
-                <div style={styles.btnRow}>
+                <div className="cfs-actions" style={styles.btnRow}>
                   <button type="button" style={styles.dangerBtn} onClick={() => { setCancelBox({ id: e.id, reason: '' }); scrollToForm('cf-cancel-entry-form') }}>বাতিল</button>
                 </div>
               )}
             </div>
           ))}
+          </details>
         </>
       )}
     </div>
