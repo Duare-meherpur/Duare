@@ -734,28 +734,27 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const showSummary = tab === 'orders' || tab === 'hisab'
 
   return (
-    <div style={S.wrap}>
-      <div style={{ ...S.row, justifyContent: 'space-between' }}>
+    <div className="rp" style={S.wrap}>
+      <div className="rp-head" style={{ ...S.row, justifyContent: 'space-between' }}>
         <div>
           <h2 style={{ margin: 0, color: '#102A4A' }}>{PAGE[0]}</h2>
-          <p style={{ ...S.small, margin: '4px 0 0' }}>{PAGE[1]}</p>
         </div>
         <button style={S.btnGhost} onClick={() => fetchAll(true)}>↻ আবার আনুন</button>
       </div>
       {tab !== 'security' && (
-        <div style={S.chips}>
+        <div className="rp-chips" style={S.chips}>
           <button style={S.chip(tab === 'orders')} onClick={() => changePage('orders')}>রিপোর্ট</button>
           <button style={S.chip(tab === 'customers')} onClick={() => changePage('customers')}>কাস্টমার</button>
           <button style={S.chip(tab === 'hisab')} onClick={() => changePage('hisab')}>বিক্রি ও লাভ</button>
         </div>
       )}
-      {toast && <div style={{ background: '#102A4A', color: '#fff', padding: 12, borderRadius: 12, marginTop: 10, fontWeight: 700 }}>{toast}</div>}
+      {toast && <div className="rp-toast" style={{ background: '#102A4A', color: '#fff', padding: 12, borderRadius: 12, marginTop: 10, fontWeight: 700 }}>{toast}</div>}
       {error && <div style={{ background: '#fff3cd', padding: 12, borderRadius: 12, marginTop: 10 }}>{error}</div>}
       {dataWarning && <div style={{ background: '#fff8e8', border: '1px solid #f0dfb6', padding: 12, borderRadius: 12, marginTop: 10 }}>{dataWarning}</div>}
       {loading && <p>আনা হচ্ছে…</p>}
 
       {showSummary && (<>
-      <div style={S.chips}>
+      <div className="rp-chips" style={S.chips}>
         {presetBtn('today', 'আজ')}{presetBtn('week', 'এই সপ্তাহ')}{presetBtn('month', 'এই মাস')}
         {presetBtn('all', 'সব সময়')}{presetBtn('custom', 'তারিখ বেছে নিন')}
       </div>
@@ -766,10 +765,13 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           <input style={{ ...S.input, width: 'auto', flex: 1 }} type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
         </div>
       )}
+      <details className="rp-fold rp-note">
+        <summary>ⓘ সময় ও ডাটা নিয়ে</summary>
       <p style={S.small}>সময় বাংলাদেশের (Asia/Dhaka), সপ্তাহ শনিবার থেকে।</p>
       {!olderLoaded && <p style={S.small}>শেষ ১৩ মাসের অর্ডার আনা হয়েছে, যাতে ডাটা কম খরচ হয়। সব সময়, কাস্টমার বা পুরনো অর্ডার খুঁজলেই বাকিগুলো আসবে।</p>}
+      </details>
 
-      <div style={S.grid}>
+      <div className="rp-grid" style={S.grid}>
         <div style={S.card}><div style={S.small}>অর্ডার</div><div style={S.big}>{bn(summary.orders)}</div></div>
         <div style={S.card}><div style={S.small}>কাস্টমার</div><div style={S.big}>{bn(summary.uniq)}</div></div>
         <div style={S.card}><div style={S.small}>নতুন কাস্টমার</div><div style={S.big}>{bn(summary.newCust)}</div></div>
@@ -826,7 +828,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
 
       {tab === 'orders' && (
         <div>
-          <div style={S.row}>
+          <div className="rp-tools" style={S.row}>
             <button style={soundOn ? S.btn : S.btnGhost} onClick={() => {
               const next = !soundOn; setSoundOn(next)
               if (next) beep()
@@ -836,6 +838,8 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           </div>
           <input style={{ ...S.input, marginTop: 10 }} placeholder="নাম, ফোন বা অর্ডার নম্বর খুঁজুন"
             value={search} onChange={(e) => setSearch(e.target.value)} />
+          <details className="rp-fold">
+            <summary>ফিল্টার{[statusF, paymentF, areaF, monthF, accountF].filter(Boolean).length > 0 ? ' · ' + bn([statusF, paymentF, areaF, monthF, accountF].filter(Boolean).length) + 'টা চালু' : ''}</summary>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
             <select style={S.input} value={statusF} onChange={(e) => setStatusF(e.target.value)}>
               <option value="">সব অবস্থা</option>
@@ -864,13 +868,14 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
             <input type="checkbox" checked={applyRange} onChange={(e) => setApplyRange(e.target.checked)} />
             উপরের সময়ের হিসাব এই তালিকাতেও মানুন
           </label>
+          </details>
           <p style={S.small}>{bn(filtered.length)}টা অর্ডার দেখাচ্ছে (নতুন আগে)। কার্ডে চাপ দিলে বিস্তারিত খুলবে।</p>
 
           {filtered.map((o) => {
             const d = drafts[o.public_uuid]
             const open = expanded === o.public_uuid
             return (
-              <div key={o.public_uuid} style={{ ...S.card, marginBottom: 10 }}>
+              <div key={o.public_uuid} className="rp-card" style={{ ...S.card, marginBottom: 10 }}>
                 <div onClick={() => openOrder(o)} style={{ cursor: 'pointer' }}>
                   <div style={{ ...S.row, justifyContent: 'space-between' }}>
                     <b style={{ color: '#102A4A' }}>{labelOf(o)} <span style={{ color: '#888', fontSize: 12, fontWeight: 400 }}>{bn(serialLabelOf(o))}</span></b>
@@ -894,6 +899,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                   </div>
                 </div>
                 <button
+                  className="rp-account"
                   style={{ ...S.btnGhost, marginTop: 10 }}
                   onClick={() => setOpenAccountUuid(openAccountUuid === o.public_uuid ? null : o.public_uuid)}
                 >
@@ -1024,7 +1030,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           {customers
             .filter((c) => !custSearch || (c.name || '').toLowerCase().includes(custSearch.toLowerCase()) || c.phone.includes(custSearch.replace(/[^0-9]/g, '')))
             .map((c) => (
-              <div key={c.phone} style={{ ...S.card, marginBottom: 10 }}>
+              <div key={c.phone} className="rp-card" style={{ ...S.card, marginBottom: 10 }}>
                 <div onClick={() => setExpandedCust(expandedCust === c.phone ? null : c.phone)} style={{ cursor: 'pointer' }}>
                   <b>{c.name}</b> · {bn(c.phone)}
                   <div style={S.small}>{c.address}</div>
@@ -1050,7 +1056,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
 
       {tab === 'hisab' && (
         <div>
-          <div style={S.chips}>
+          <div className="rp-chips" style={S.chips}>
             <button style={S.chip(chartMode === 'daily')} onClick={() => setChartMode('daily')}>প্রতিদিন (৩০ দিন)</button>
             <button style={S.chip(chartMode === 'monthly')} onClick={() => setChartMode('monthly')}>প্রতি মাস (১২ মাস)</button>
           </div>
@@ -1068,7 +1074,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           </div>
           <p style={S.small}>নিচের হিসাবগুলো উপরে বেছে নেওয়া সময়ের, বাতিল অর্ডার বাদে।</p>
 
-          <div style={S.grid}>
+          <div className="rp-grid" style={S.grid}>
             <div style={S.card}><div style={S.small}>লাভ (কেনা দাম জানা অর্ডারে)</div><div style={S.big}>{money(hisab.profit)}</div>
               <div style={S.small}>{bn(hisab.profitOrders)}টা অর্ডারে হিসাব হয়েছে · {bn(hisab.costKnown)}/{bn(hisab.itemCount)} পণ্যে কেনা দাম আছে</div></div>
             <div style={S.card}><div style={S.small}>ডেলিভারি চার্জ পাওয়া</div><div style={S.big}>{money(hisab.delivery)}</div></div>
@@ -1078,40 +1084,46 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
             <div style={S.card}><div style={S.small}>ভাড়া বাদে লাভ</div><div style={S.big}>{money(hisab.profit - hisab.vehicleFare)}</div></div>
           </div>
 
-          <h3>বেশি বিক্রি হওয়া পণ্য</h3>
+          <details className="rp-fold">
+            <summary>বেশি বিক্রি হওয়া পণ্য</summary>
           {hisab.best.map((p, i) => (
-            <div key={i} style={{ ...S.card, marginBottom: 8 }}>
+            <div key={i} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
               <b>{bn(i + 1)}. {p.name}</b> {p.unit && <span style={S.small}>({p.unit})</span>}
               <div style={S.small}>পরিমাণ {bn(p.qty)} · বিক্রি {money(p.revenue)}</div>
             </div>
           ))}
           {hisab.best.length === 0 && <p style={S.small}>এই সময়ে বিক্রি নেই।</p>}
-
-          <h3>বিক্রি হয়নি এমন পণ্য</h3>
+          </details>
+          <details className="rp-fold">
+            <summary>বিক্রি হয়নি এমন পণ্য</summary>
           <p style={S.small}>{hisab.unsold.length ? hisab.unsold.map((p) => p.name).join(', ') : 'সব পণ্যই বিক্রি হয়েছে।'}</p>
-
-          <h3>বড় কাস্টমার</h3>
+          </details>
+          <details className="rp-fold">
+            <summary>বড় কাস্টমার</summary>
           {hisab.topCust.map((c, i) => (
-            <div key={i} style={{ ...S.card, marginBottom: 8 }}>
+            <div key={i} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
               <b>{c.name}</b> · {bn(c.phone || '')}
               <div style={S.small}>অর্ডার {bn(c.orders)} · কেনা {money(c.spent)}</div>
             </div>
           ))}
-
-          <h3>এলাকা অনুযায়ী অর্ডার</h3>
+          </details>
+          <details className="rp-fold">
+            <summary>এলাকা অনুযায়ী অর্ডার</summary>
           {hisab.areas.map((a, i) => (
-            <div key={i} style={{ ...S.card, marginBottom: 8 }}>
+            <div key={i} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
               <b>{a.area}</b>
               <div style={S.small}>অর্ডার {bn(a.orders)} · বিক্রি {money(a.sales)}</div>
             </div>
           ))}
-
-          <h3>ব্যস্ত সময়</h3>
+          </details>
+          <details className="rp-fold">
+            <summary>ব্যস্ত সময়</summary>
           {hisab.hours.map((x) => (
             <div key={x.h} style={S.small}>{bn(String(x.h).padStart(2, '0'))}:০০–{bn(String((x.h + 1) % 24).padStart(2, '0'))}:০০ · {bn(x.n)}টা অর্ডার</div>
           ))}
-
-          <h3>পণ্যের কেনা দাম বসান</h3>
+          </details>
+          <details className="rp-fold">
+            <summary>পণ্যের কেনা দাম বসান</summary>
           <p style={S.small}>এটা কাস্টমার দেখতে পাবে না। বসালে পরের অর্ডারে লাভ নিজে নিজে হিসাব হবে। পুরনো অর্ডারের দাম বদলাবে না।</p>
           <p style={S.small}><b>একক মিলিয়ে লিখুন:</b> ১ কেজি লেখা থাকলে ১ কেজির কেনা দাম, ৫ লিটার লেখা থাকলে পুরো ৫ লিটার বোতলের কেনা দাম।</p>
           <p style={S.small}>কেনা দাম বাকি আছে <b>{bn(products.filter((p) => p.active !== false && costs[String(p.id)] === undefined).length)}টা</b> · বসানো হয়েছে <b>{bn(products.filter((p) => p.active !== false && costs[String(p.id)] !== undefined).length)}টা</b></p>
@@ -1138,6 +1150,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                 <button style={S.btn} onClick={() => saveCost(p)}>সেভ</button>
               </div>
             ))}
+          </details>
         </div>
       )}
     </div>
