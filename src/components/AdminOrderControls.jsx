@@ -97,7 +97,7 @@ function AdminOrderControlsOriginal({ order, section, onUpdated, onMsg }) {
             .from('shop_orders')
             .update({ ...current.patch, status_updated_at: new Date().toISOString() })
             .eq('id', order.id)
-            .select('id,status,status_updated_at,rider_name,rider_phone,track_token')
+            .select('*')
             .single()
           data = result.data
           error = result.error
