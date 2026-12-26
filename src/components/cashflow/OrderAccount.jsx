@@ -93,11 +93,12 @@ body .oa-box .oa-tabs button.oa-tab{min-width:0!important;min-height:42px!import
 body .oa-box .oa-tabs button.oa-tab.on{background:#102a4a!important;color:#fff!important}
 body .oa-box .field{margin:0 0 8px!important}
 body .oa-box .field label{margin:0 0 2px!important;font-size:12px!important}
-body .oa-box .field input,body .oa-box .field select{min-height:40px!important;margin:0!important;padding:7px 9px!important;font-size:14px!important}
+body.duare-admin-page .oa-box .field input:not([type=checkbox]):not([type=radio]),body.duare-admin-page .oa-box .field select{min-height:40px!important;margin:0!important;padding:7px 9px!important;font-size:14px!important}
 body .oa-box label.toggle{margin:0!important;padding:6px 0!important;min-height:0!important}
-body .oa-box details.oa-more{margin:0 0 8px;border:1px solid #dce7f2;border-radius:12px;background:#fff}
-body .oa-box details.oa-more>summary{min-height:40px!important;margin:0!important;padding:10px 12px!important;list-style-position:inside;cursor:pointer;font-weight:800;font-size:13px;color:#102a4a}
+body.duare-admin-page .oa-box details.oa-more{padding:0!important;margin:0 0 8px!important;border:1px solid #dce7f2;border-radius:12px;background:#fff}
+body .oa-box details.oa-more>summary{min-height:40px!important;margin:0!important;padding:10px 12px!important;display:list-item!important;list-style-position:inside!important;line-height:20px;cursor:pointer;font-weight:800;font-size:13px;color:#102a4a}
 body .oa-box details.oa-more>div{padding:4px 10px 8px}
+body .oa-box .cf-grid2{margin-top:0!important;margin-bottom:0!important}
 body.duare-admin-page .da-order-management .oa-box{padding:0!important;border:0!important;background:transparent!important;margin-top:8px!important}
 `
 
@@ -848,10 +849,13 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
   }
 
   return (
-    <div style={styles.box} data-da-own="1">
-      <style>{CF_CSS}</style>
+    <div className="oa-box mo-box" style={styles.box} data-da-own="1">
+      <style>{CF_CSS + OA_CSS}</style>
       <div style={styles.title}>📞 ফোন/WhatsApp অর্ডার যোগ করুন</div>
-      <p style={styles.sub}>পুরনো দিনের অর্ডার যোগ করলে timer বা alert বাজবে না। আজকের নতুন অর্ডারেও Telegram alert যাবে না, কারণ তুমি নিজেই যোগ করছো।</p>
+      <details className="oa-more">
+        <summary>ⓘ timer ও alert নিয়ে</summary>
+        <div style={styles.sub}>পুরনো দিনের অর্ডার যোগ করলে timer বা alert বাজবে না। আজকের নতুন অর্ডারেও Telegram alert যাবে না, কারণ তুমি নিজেই যোগ করছো।</div>
+      </details>
       {msg && <div className={`msg ${msg.type}`} style={{ marginTop: 10 }}>{msg.text}</div>}
 
       <div className="cf-grid2" style={{ marginTop: 12 }}>
@@ -896,15 +900,19 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
           </select>
         </div>
       </div>
+
+      <details className="oa-more">
+        <summary>Note (ঐচ্ছিক)</summary>
+        <div>
       <div className="field">
         <label>Note (ঐচ্ছিক)</label>
         <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       </div>
-
-      <div style={{ ...styles.title, marginTop: 14 }}>পণ্য</div>
-      <div style={{ height: 8 }} />
+        </div>
+      </details>
+      <div style={{ ...styles.title, marginTop: 8, marginBottom: 6 }}>পণ্য</div>
       {items.map((item, index) => (
-        <div key={item.key} style={item.available ? styles.item : styles.itemOff}>
+        <div key={item.key} style={{ ...(item.available ? styles.item : styles.itemOff), padding: 10, marginBottom: 8 }}>
           <div className="field">
             <label>তালিকা থেকে পণ্য (ঐচ্ছিক)</label>
             <select value={item.product_id} onChange={(e) => pickProduct(index, e.target.value)}>
@@ -962,6 +970,9 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
           <input value={form.discount} onChange={(e) => setForm({ ...form, discount: cleanInput(e.target.value) })} inputMode="decimal" />
         </div>
       </div>
+      <details className="oa-more">
+        <summary>বাহন, rider, আগে পাওয়া টাকা, test order</summary>
+        <div>
       <div className="cf-grid2">
         <div className="field">
           <label>বাহন</label>
@@ -1036,7 +1047,9 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
         <input type="checkbox" checked={form.is_test} onChange={(e) => setForm({ ...form, is_test: e.target.checked })} />
       </label>
 
-      <div style={{ ...styles.card, marginTop: 12 }}>
+        </div>
+      </details>
+      <div style={{ ...styles.card, marginTop: 8 }}>
         <div style={styles.label}>মোট দিতে হবে</div>
         <div style={styles.value}>{money(totalPreview)}</div>
       </div>

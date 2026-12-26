@@ -496,3 +496,13 @@ body.duare-admin-page .da-cat-list .da-prod-avatar { width: 40px !important; hei
 body.duare-admin-page .da-cat-list .da-cat-actions { margin-top: 6px !important; gap: 6px !important; }
 body.duare-admin-page .da-cat-list .da-cat-actions .btn { min-height: 34px !important; padding: 4px 8px !important; font-size: 12.5px !important; }
 body.duare-admin-page .da-cat-list .da-icon-btn { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+
+/* DUARE ধাপ ৬: হিসাব খাতা › অর্ডারের হিসাব */
+body.duare-admin-page .cfo .cfo-summary { gap: 8px !important; margin-bottom: 8px !important; }
+body.duare-admin-page .cfo .cfo-summary > div { padding: 8px 10px !important; border-radius: 12px !important; }
+body.duare-admin-page .cfo .cfo-summary > div > div:nth-child(2) { font-size: 18px !important; margin-top: 0 !important; }
+body.duare-admin-page .cfo .field { margin: 8px 0 !important; }
+body.duare-admin-page .cfo .cfo-card { padding: 10px !important; margin-bottom: 8px !important; }
+body.duare-admin-page .cfo .cfo-card > .cfo-open { margin-top: 6px !important; }
+body.duare-admin-page .cfo .cfo-card > .cfo-open > button { width: 100% !important; min-height: 36px !important; padding: 5px 10px !important; font-size: 13px !important; }
+body.duare-admin-page .cfo .mo-box { padding: 10px !important; margin-top: 8px !important; }
