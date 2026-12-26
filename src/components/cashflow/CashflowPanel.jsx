@@ -547,9 +547,9 @@ export default function CashflowPanel({ products = [], orders = [] }) {
       {section === 'dashboard' && <Dashboard />}
 
       {section === 'order' && !loading && (
-        <>
+        <div className="cfo">
           {orderDataError && <div className="msg err">{orderDataError}</div>}
-          <div style={styles.summaryGrid}>
+          <div className="cfo-summary" style={styles.summaryGrid}>
             <div style={styles.summaryCard}>
               <div style={styles.summaryLabel}>customer বাকি</div>
               <div style={styles.summaryValue}>{money(orderSummary.customerDue)}</div>
@@ -586,7 +586,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
             const info = orderInfo(o)
             const open = selectedOrderId === String(o.id)
             return (
-              <div key={o.id} style={styles.card}>
+              <div key={o.id} className="cfo-card" style={styles.card}>
                 <div style={styles.cardHead}>
                   <div>
                     <div style={styles.title}>
@@ -607,7 +607,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                     <div style={styles.sub}>মোট {money(info.total)} · পাওয়া {money(info.paid)}</div>
                   </div>
                 </div>
-                <div style={styles.btnRow}>
+                <div className="cfo-open" style={styles.btnRow}>
                   <button type="button" style={open ? styles.orangeBtn : styles.smallBtn} onClick={() => setSelectedOrderId(open ? '' : String(o.id))}>
                     {open ? 'হিসাব বন্ধ করুন' : '🧾 হিসাব খুলুন'}
                   </button>
@@ -617,7 +617,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
             )
           })}
           {filteredOrders.length > 60 && <p style={styles.sub}>প্রথম ৬০টা দেখানো হচ্ছে। খুঁজে নির্দিষ্ট অর্ডার বের করো।</p>}
-        </>
+        </div>
       )}
 
       {section === 'supplier' && !loading && (
