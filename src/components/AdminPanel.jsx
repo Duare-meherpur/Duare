@@ -51,6 +51,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [orderActionBusy, setOrderActionBusy] = useState({})
   const [orderMgmtOpen, setOrderMgmtOpen] = useState({}) // নিজে খুললে/বন্ধ করলে সেই অবস্থা
   const [openAccountOrderId, setOpenAccountOrderId] = useState('')
+  const [orderSection, setOrderSection] = useState({}) // অর্ডার কার্ডে কোন ট্যাব খোলা
   const [loadingData, setLoadingData] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
@@ -851,18 +852,31 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           {o.status === 'new' && <button type="button" className="da-order-quick-confirm" disabled={!!orderActionBusy[o.id]} onClick={() => setOrderStatus(o, 'confirmed')}>{orderActionBusy[o.id] ? 'কনফার্ম হচ্ছে…' : '✓ অর্ডার কনফার্ম করুন'}</button>}
           <details className="da-order-management" open={isOrderMgmtOpen(o)}>
             <summary onClick={(e) => { e.preventDefault(); toggleOrderMgmt(o) }}><span>অর্ডার পরিচালনা</span><small>স্ট্যাটাস · রাইডার · WhatsApp · ট্র্যাকিং · হিসাব</small></summary>
-            <AdminOrderControls order={o} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              style={{ marginTop: 10 }}
-              onClick={() => setOpenAccountOrderId(openAccountOrderId === String(o.id) ? '' : String(o.id))}
-            >
-              {openAccountOrderId === String(o.id) ? '🧾 অর্ডারের হিসাব বন্ধ করুন' : '🧾 অর্ডারের হিসাব'}
-            </button>
-            {openAccountOrderId === String(o.id) && (
-              <OrderAccount order={o} onChanged={handleOrderUpdated} />
-            )}
+            {(() => {
+              const id = String(o.id)
+              const accountOpen = openAccountOrderId === id
+              const picked = orderSection[id] || 'status'
+              // অন্য অর্ডারের হিসাব খুললে এই কার্ড আবার স্ট্যাটাস ট্যাবে ফিরবে
+              const section = picked === 'account' && !accountOpen ? 'status' : picked
+              const pick = (key) => {
+                setOrderSection((prev) => ({ ...prev, [id]: key }))
+                if (key === 'account') setOpenAccountOrderId(id)
+              }
+              return (<>
+                <div className="oc-tabs">
+                  {[['status', 'স্ট্যাটাস'], ['rider', 'রাইডার'], ['track', 'ট্র্যাকিং'], ['account', 'হিসাব']].map(([key, label]) => (
+                    <button type="button" key={key} className={`oc-tab${section === key ? ' on' : ''}`} aria-pressed={section === key} onClick={() => pick(key)}>{label}</button>
+                  ))}
+                </div>
+                <AdminOrderControls order={o} section={section} onUpdated={handleOrderUpdated} onMsg={handleOrderMsg} />
+                {/* হিসাব একবার খুললে ট্যাব বদলালেও লেখা তথ্য থাকে */}
+                {accountOpen && (
+                  <div className={section === 'account' ? '' : 'oc-hide'}>
+                    <OrderAccount order={o} onChanged={handleOrderUpdated} />
+                  </div>
+                )}
+              </>)
+            })()}
             <div className="row da-order-call-row"><a className="btn btn-green" style={{ flex: 1 }} href={`tel:${cleanPhone(o.phone)}`}>📞 গ্রাহককে কল করুন</a></div>
           </details>
         </div>
