@@ -621,8 +621,8 @@ export default function CashflowPanel({ products = [], orders = [] }) {
       )}
 
       {section === 'supplier' && !loading && (
-        <>
-          <div style={styles.summaryGrid}>
+        <div className="cfo cfs">
+          <div className="cfo-summary" style={styles.summaryGrid}>
             <div style={styles.summaryCard}>
               <div style={styles.summaryLabel}>দোকানে মোট বাকি</div>
               <div style={styles.summaryValue}>{money(summary.totalDue)}</div>
@@ -883,7 +883,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
             const open = openSupplierId === s.id
             const supplierEntries = entries.filter((en) => en.supplier_id === s.id)
             return (
-              <div key={s.id} style={{ ...styles.card, ...(s.active === false ? styles.cancelled : {}) }}>
+              <div key={s.id} className="cfo-card" style={{ ...styles.card, ...(s.active === false ? styles.cancelled : {}) }}>
                 <div style={styles.cardHead}>
                   <div>
                     <div style={styles.title}>
@@ -901,7 +901,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                       ? <div style={styles.advance}>অগ্রিম {money(Math.abs(calc.due))}</div>
                       : <div style={styles.clear}>বাকি নেই ✓</div>}
                 </div>
-                <div style={styles.btnRow}>
+                <div className="cfs-actions" style={styles.btnRow}>
                   <button type="button" style={styles.smallBtn} onClick={() => openPurchaseForm(s.id)}>কেনা লিখুন</button>
                   <button type="button" style={styles.smallBtn} onClick={() => openEntryForm('payment', s.id, '')}>বাকি শোধ</button>
                   <button type="button" style={styles.smallBtn} onClick={() => openEntryForm('return', s.id, '')}>মাল ফেরত</button>
@@ -957,7 +957,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
             const due = purchaseDue(p)
             const pItems = itemsByPurchase[p.id] || []
             return (
-              <div key={p.id} style={{ ...styles.card, ...(p.cancelled_at ? styles.cancelled : {}) }}>
+              <div key={p.id} className="cfo-card" style={{ ...styles.card, ...(p.cancelled_at ? styles.cancelled : {}) }}>
                 <div style={styles.cardHead}>
                   <div>
                     <div style={styles.title}>
@@ -980,7 +980,8 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                         : <div style={styles.clear}>শোধ ✓</div>)}
                   </div>
                 </div>
-                <div style={{ marginTop: 10 }}>
+                <details className="cfs-items">
+                  <summary>পণ্য {toBn(pItems.length)}টা · দেওয়া {money(p.paid_amount)}</summary>
                   {pItems.map((it) => (
                     <div key={it.id} style={styles.line}>
                       <span>{it.product_name} · {qtyText(it.qty)} {it.unit} × {money(it.unit_cost)}</span>
@@ -991,9 +992,9 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                     <span>কেনার সময় দেওয়া{p.paid_method ? ' · ' + methodLabel(p.paid_method) : ''}</span>
                     <strong>{money(p.paid_amount)}</strong>
                   </div>
-                </div>
+                </details>
                 {!p.cancelled_at && (
-                  <div style={styles.btnRow}>
+                  <div className="cfs-actions" style={styles.btnRow}>
                     {due > 0 && <button type="button" style={styles.smallBtn} onClick={() => openEntryForm('payment', p.supplier_id, p.id)}>এই কেনার বাকি শোধ</button>}
                     <button type="button" style={styles.smallBtn} onClick={() => openEntryForm('return', p.supplier_id, p.id)}>মাল ফেরত</button>
                     <button type="button" style={styles.dangerBtn} onClick={() => setCancelBox({ type: 'purchase', id: p.id, reason: '' })}>বাতিল করুন</button>
@@ -1002,7 +1003,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
               </div>
             )
           })}
-        </>
+        </div>
       )}
     </div>
   )
