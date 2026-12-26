@@ -1938,7 +1938,8 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     if (order.status === 'cancelled') return -1;
     if (order.timer_step !== null && order.timer_step !== undefined && order.timer_step !== '') {
       var s = Number(order.timer_step);
-      if (isFinite(s)) return Math.max(0, Math.min(5, s));
+      /* status বাটন থেকে এগিয়ে দিলেও Timer 2 সেই ধাপে যাবে */
+      if (isFinite(s)) return Math.max(impliedStep(order.status), Math.max(0, Math.min(5, s)));
     }
     return impliedStep(order.status);
   }
@@ -1990,6 +1991,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var s = total % 60;
     var text = h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
     return (neg ? '-' : '') + bn(text);
+  }
+  /* Timer 2: এখনকার ধাপে কত মিনিট বাকি বা দেরি */
+  function stepLeft(start, deadline, now, waiting) {
+    if (waiting) return 'শুরু হতে ' + bn(Math.ceil((start - now) / 60000)) + ' মিনিট';
+    if (now < deadline) return bn(Math.ceil((deadline - now) / 60000)) + ' মিনিট বাকি';
+    var late = Math.floor((now - deadline) / 60000);
+    return late < 1 ? 'সময় শেষ' : bn(late) + ' মিনিট দেরি';
   }
   function followupPeriod(now) {
     var p = dhakaParts(now);
@@ -2222,13 +2230,13 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var stepName = step >= 0 && step < 5 ? STEPS[step].label : '';
       html += '<details class="da-v30-order da-v30-order-accordion ' + rowColor + '" data-v30-order-id="' + esc(idKey) + '"' + expanded + '>';
       html += '<summary class="da-v30-order-summary"><span class="da-v30-summary-main"><b>' + esc(orderLabel(o)) + '</b><span class="da-v30-summary-name">' + esc(o.name || '') + ' · ' + esc(o.phone || '') + '</span><span class="da-v30-badge">' + esc(STATUS_LABEL[o.status] || o.status) + '</span></span><span class="da-v30-summary-arrow">›</span>';
-      html += '<span class="da-v30-summary-timers"><span>মোট বাকি <b data-t1="' + esc(idKey) + '">--:--</b></span><span>' + esc(stepName) + ' · <b data-t2="' + esc(idKey) + '">বাকি --:--</b></span></span></summary>';
+      html += '<span class="da-v30-summary-timers"><span>মোট বাকি <b data-t1="' + esc(idKey) + '">--:--</b></span><span>' + esc(stepName) + ' · <b data-t2="' + esc(idKey) + '">--</b></span></span></summary>';
       html += '<div class="da-v30-order-body">';
       if (o.address) html += '<div class="da-v30-small">' + esc(o.address) + '</div>';
       html += '<div class="da-v30-timers">' +
         '<div class="da-v30-timerbox ' + c1 + '"><small>Timer 1, মোট বাকি</small><b data-t1="' + esc(idKey) + '">--:--</b><small>দরজায়: ' + esc(fmtDateTime(target)) + '</small></div>' +
-        '<div class="da-v30-timerbox ' + c2 + '"><small>Timer 2, এখনকার ধাপ</small><b>' + esc(stepName) + '</b>' +
-        '<span data-t2="' + esc(idKey) + '">বাকি --:--</span>' +
+        '<div class="da-v30-timerbox ' + c2 + '"><small>Timer 2, ' + esc(stepName) + '</small>' +
+        '<b data-t2="' + esc(idKey) + '">--</b>' +
         '<small>' + esc(step >= 0 && step < 5 ? STEPS[step].detail : '') + ' · শেষ: ' + esc(fmtTime(dl)) + '</small></div></div>';
       if (waiting) html += '<div class="da-v30-small">অপেক্ষা। কাজ শুরু হবে ' + esc(fmtDateTime(start)) + '।</div>';
       if (!waiting && now > dl) html += '<div class="da-v30-warn">' + (now - dl < 60000 ? '১ মিনিটের কম দেরি' : bn(Math.floor((now - dl) / 60000)) + ' মিনিট দেরি') + '</div>';
@@ -2639,9 +2647,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var c1 = colorState(target, now, 5);
       var c2 = waiting ? 'green' : colorState(dl, now, 1);
       var cls = 'da-v30-mini' + (c1 === 'red' || c2 === 'red' ? ' red' : (c1 === 'yellow' || c2 === 'yellow' ? ' yellow' : ''));
-      var stepText = waiting
-        ? STEPS[step].label + ' শুরু হতে বাকি ' + fmtDuration(start - now)
-        : STEPS[step].label + (now > dl ? ' দেরি ' + fmtDuration(now - dl) : ' বাকি ' + fmtDuration(dl - now));
+      var stepText = STEPS[step].label + ': ' + stepLeft(start, dl, now, waiting);
       var label = '⏱ Timer 1 বাকি ' + fmtDuration(target - now) + ' · ' + stepText;
       if (!mini) {
         mini = document.createElement('div');
@@ -2717,7 +2723,10 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var t1 = timerPanel.querySelectorAll('[data-t1="' + o.id + '"]');
       var t2 = timerPanel.querySelectorAll('[data-t2="' + o.id + '"]');
       Array.prototype.forEach.call(t1, function (el) { el.textContent = fmtDuration(target - now); });
-      Array.prototype.forEach.call(t2, function (el) { el.textContent = now < start && step > 0 ? 'শুরু হতে বাকি ' + fmtDuration(start - now) : 'বাকি ' + fmtDuration(dl - now); });
+      Array.prototype.forEach.call(t2, function (el) { var waiting = step > 0 && now < start;
+        el.textContent = stepLeft(start, dl, now, waiting);
+        el.style.color = !waiting && now >= dl ? '#C62828' : '';
+      });
     });
     syncMiniTimers();
   }
