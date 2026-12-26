@@ -828,7 +828,10 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <span>🔔 নতুন অর্ডারে আওয়াজ + নোটিফিকেশন</span>
           <input type="checkbox" checked={soundOn} onChange={async (e) => { const on = e.target.checked; setSoundOn(on); try { localStorage.setItem('duare-sound', on ? '1' : '0') } catch {} if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission() } catch {} } }} />
         </label>
-        <p className="da-notify-hint">Admin খোলা বা background-এ থাকলে আওয়াজ আসবে। ফোন বন্ধ থাকলে ntfy লাগবে।</p>
+        <details className="da-notify-more">
+          <summary aria-label="আওয়াজ কখন আসবে">ⓘ</summary>
+          <p className="da-notify-hint">Admin খোলা বা background-এ থাকলে আওয়াজ আসবে। ফোন বন্ধ থাকলে ntfy লাগবে।</p>
+        </details>
       </div>
       {filteredOrders.length === 0 && <div className="empty" style={{ marginTop: 12 }}>এই ফিল্টারে কোনো অর্ডার নেই।</div>}
       {visibleOrders.map((o) => (

@@ -454,3 +454,22 @@ body.duare-admin-page .da-order-card .oc-tabs button.oc-tab { min-width: 0 !impo
 body.duare-admin-page .da-order-card .oc-tabs button.oc-tab.on { background: #102a4a !important; color: #fff !important; }
 body.duare-admin-page .da-order-card .oc-pane { margin-top: 8px !important; }
 body.duare-admin-page .da-order-card .oc-status-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 8px !important; }
+
+/* DUARE ধাপ ৩: পেজের উপরের ফাঁকা জায়গা ও অর্ডার পেজের মাথা ছোট */
+body.duare-admin-page.da-has-tabs #root { padding: 0 !important; }
+body.duare-admin-page.da-has-tabs .admin { padding-top: 10px !important; padding-left: 10px !important; padding-right: 10px !important; }
+body.duare-admin-page .da-section-heading { margin: 0 0 8px !important; }
+body.duare-admin-page .da-section-heading p { display: none !important; }
+body.duare-admin-page .da-section-heading h2 { min-height: 0 !important; margin: 0 !important; }
+body.duare-admin-page .da-order-overview { gap: 6px !important; margin: 0 0 8px !important; }
+body.duare-admin-page .da-order-overview .da-overview-item { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: center !important; flex-wrap: wrap !important; gap: 0 5px !important; min-height: 40px !important; padding: 5px 4px !important; }
+body.duare-admin-page .da-order-overview .da-overview-item strong { font-size: 17px !important; margin: 0 !important; }
+body.duare-admin-page .da-order-overview .da-overview-item span { margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; min-height: 0 !important; width: auto !important; font-size: 11.5px !important; }
+body.duare-admin-page .da-order-filters { flex-wrap: nowrap !important; overflow-x: auto !important; gap: 6px !important; margin-bottom: 8px !important; }
+body.duare-admin-page .da-order-filters .da-chip { flex: 0 0 auto !important; }
+body.duare-admin-page .da-notify-row { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px !important; padding: 6px 10px !important; margin-bottom: 10px !important; }
+body.duare-admin-page .da-notify-row .da-notify-toggle { flex: 1 1 0 !important; min-width: 0 !important; font-size: 13px !important; }
+body.duare-admin-page .da-notify-more { display: contents; }
+body.duare-admin-page .da-notify-more > summary { list-style: none !important; width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 17px; color: #5b6b7c; }
+body.duare-admin-page .da-notify-more > summary::-webkit-details-marker { display: none; }
+body.duare-admin-page .da-notify-more > .da-notify-hint { flex: 0 0 100%; margin: 0 !important; }
