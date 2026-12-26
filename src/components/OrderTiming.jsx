@@ -24,6 +24,49 @@ const duration = (m) => {
 // হাতে যোগ করা ফোন/WhatsApp অর্ডার গড়ে ধরা হয় না
 const isManual = (o) => String(o.admin_note || '').includes('হাতে যোগ')
 
+// রিপোর্ট ও Excel/PDF-এর জন্য এক অর্ডারের সময় (মিনিটে); হিসাব না হলে null
+export const timingOf = (o) => {
+  const skip = isManual(o) || o.status === 'cancelled'
+  const confirm = skip ? null : minutes(o.created_at, o.confirmed_at)
+  const delivery = skip ? null : minutes(o.confirmed_at, o.delivered_at)
+  return {
+    confirm,
+    delivery,
+    confirmLate: confirm !== null && confirm > CONFIRM_LIMIT,
+    deliveryLate: delivery !== null && delivery > DELIVERY_LIMIT,
+  }
+}
+
+export const timingAverage = (orders) => {
+  const list = orders.map(timingOf)
+  return {
+    confirm: average(list.map((x) => x.confirm)),
+    delivery: average(list.map((x) => x.delivery)),
+    confirmCount: list.filter((x) => x.confirm !== null).length,
+    deliveryCount: list.filter((x) => x.delivery !== null).length,
+    confirmLate: list.filter((x) => x.confirmLate).length,
+    deliveryLate: list.filter((x) => x.deliveryLate).length,
+  }
+}
+
+// রিপোর্ট পেজে তালিকার উপরে গড় সময়
+export function OrderTimingAverage({ orders }) {
+  const a = timingAverage(orders)
+  const row = (label, value, count, late, limit) => (
+    <div>
+      {label}: <b style={{ color: value !== null && value > limit ? RED : undefined }}>{duration(value)}</b>
+      {count > 0 && <span> · {toBnDigits(count)}টা অর্ডার, দেরি {toBnDigits(late)}টা</span>}
+    </div>
+  )
+  return (
+    <div style={{ background: '#fff', border: '1px solid #d7e1ec', borderRadius: 16, padding: 12, marginBottom: 10, fontSize: 14 }}>
+      <strong>⏱ এই তালিকার গড় সময়</strong>
+      {row('Confirm হতে', a.confirm, a.confirmCount, a.confirmLate, CONFIRM_LIMIT)}
+      {row('Delivery হতে', a.delivery, a.deliveryCount, a.deliveryLate, DELIVERY_LIMIT)}
+    </div>
+  )
+}
+
 function Line({ label, value, limit }) {
   const color = value === null ? '#667' : value > limit ? RED : GREEN
   return <div>{label}: <b style={{ color }}>{duration(value)}</b></div>
