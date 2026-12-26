@@ -39,7 +39,7 @@ function messageFor(order, riderName, riderPhone) {
   return text
 }
 
-function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
+function AdminOrderControlsOriginal({ order, section, onUpdated, onMsg }) {
   const [riderName, setRiderName] = useState(order.rider_name || '')
   const [riderPhone, setRiderPhone] = useState(order.rider_phone || '')
   const [busy, setBusy] = useState(false)
@@ -168,7 +168,8 @@ function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
   }
 
   return (
-    <div style={{ marginTop: 12 }}>
+    <div className={section === 'status' || section === 'rider' ? 'oc-pane' : 'oc-hide'}>
+      <div className={section === 'rider' ? '' : 'oc-hide'}>
       <div className="row">
         <div className="field">
           <label>রাইডারের নাম</label>
@@ -196,14 +197,15 @@ function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
       >
         রাইডার সেভ করুন
       </button>
+      </div>
 
-      <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+      <div className={section === 'status' ? '' : 'oc-hide'}>
+      <div className="row oc-status-grid">
         {STATUS.map(([key, label]) => (
           <button
             key={key}
             type="button"
             className={`btn ${order.status === key ? 'btn-navy' : 'btn-ghost'}`}
-            style={{ flex: '1 1 30%' }}
             disabled={order.status === key}
             aria-pressed={order.status === key}
             onClick={() => changeStatus(key)}
@@ -213,7 +215,6 @@ function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
         ))}
       </div>
 
-      {busy && <p className="note" style={{ marginTop: 8 }}>সেভ হচ্ছে…</p>}
       <button
         type="button"
         className="btn btn-green btn-block"
@@ -222,6 +223,8 @@ function AdminOrderControlsOriginal({ order, onUpdated, onMsg }) {
       >
         💬 গ্রাহককে WhatsApp-এ জানান
       </button>
+      </div>
+      {busy && <p className="note" style={{ marginTop: 8 }}>সেভ হচ্ছে…</p>}
     </div>
   )
 }
@@ -232,7 +235,9 @@ export default function AdminOrderControls(props) {
   return (
     <>
       <AdminOrderControlsOriginal {...props} />
-      <TrackingShareButtons order={order} />
+      <div className={props.section === 'track' ? 'oc-pane' : 'oc-hide'}>
+        <TrackingShareButtons order={order} />
+      </div>
     </>
   )
 }
