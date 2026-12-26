@@ -83,11 +83,20 @@ const styles = {
   badge: { display: 'inline-block', background: '#FDECEC', color: '#B91C1C', borderRadius: 999, padding: '2px 8px', fontSize: 12, fontWeight: 800, marginLeft: 6 },
 }
 
+// ফর্ম তালিকার উপরে খোলে, তাই খোলার পর স্ক্রিন সেখানে নিয়ে যাওয়া হয়
+const jumpTo = (id) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+
 export default function CashflowPanel({ products = [], orders = [] }) {
   const [section, setSection] = useState('order')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  // বার্তাটা স্ক্রিনের উপরে ভেসে থাকে, কিছুক্ষণ পর নিজে সরে যায়
+  useEffect(() => {
+    if (!msg) return undefined
+    const timer = setTimeout(() => setMsg(null), 5000)
+    return () => clearTimeout(timer)
+  }, [msg])
   const [suppliers, setSuppliers] = useState([])
   const [purchases, setPurchases] = useState([])
   const [items, setItems] = useState([])
@@ -365,6 +374,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   }
 
   const openSupplierForm = (supplier) => {
+    jumpTo('cfs-supplier-form')
     if (supplier) {
       setEditingSupplier(supplier)
       setSupplierForm({ name: supplier.name || '', phone: supplier.phone || '', note: supplier.note || '', opening_due: '', opening_date: todayDhaka(), active: supplier.active !== false })
@@ -401,6 +411,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   }
 
   const openPurchaseForm = (supplierId) => {
+    jumpTo('cfs-purchase-form')
     setPurchaseForm({
       supplier_id: supplierId || (suppliers.find((s) => s.active !== false) || {}).id || '',
       purchase_date: todayDhaka(),
@@ -457,6 +468,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
   }
 
   const openEntryForm = (kind, supplierId, purchaseId) => {
+    jumpTo('cfs-entry-form')
     setEntryForm({
       kind,
       supplier_id: supplierId,
@@ -533,7 +545,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
         ))}
       </div>
 
-      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+      {msg && <div className={`msg cfs-msg ${msg.type}`}>{msg.text}</div>}
       {loading && <p className="note">হিসাব আনা হচ্ছে…</p>}
 
       {section === 'rider' && (
@@ -642,7 +654,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
           <div style={{ height: 12 }} />
 
           {supplierFormOpen && (
-            <div style={styles.card}>
+            <div id="cfs-supplier-form" className="cfs-form" style={styles.card}>
               <div style={styles.title}>{editingSupplier ? 'দোকানের তথ্য বদলান' : 'নতুন দোকান যোগ করুন'}</div>
               <div className="field" style={{ marginTop: 12 }}>
                 <label>দোকানের নাম *</label>
@@ -684,7 +696,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
           )}
 
           {purchaseFormOpen && (
-            <div style={styles.card}>
+            <div id="cfs-purchase-form" className="cfs-form" style={styles.card}>
               <div style={styles.title}>কেনা লিখুন</div>
               <div className="cf-grid2" style={{ marginTop: 12 }}>
                 <div className="field">
@@ -813,7 +825,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
           )}
 
           {entryForm && (
-            <div style={styles.card}>
+            <div id="cfs-entry-form" className="cfs-form" style={styles.card}>
               <div style={styles.title}>
                 {entryForm.kind === 'payment' ? 'বাকি শোধ লিখুন' : 'মাল ফেরত লিখুন'} · {supplierName(entryForm.supplier_id)}
               </div>
@@ -857,7 +869,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
           )}
 
           {cancelBox && (
-            <div style={styles.card}>
+            <div id="cfs-cancel-form" className="cfs-form" style={styles.card}>
               <div style={styles.title}>বাতিলের কারণ লিখুন</div>
               <p style={styles.sub}>Entry মুছে যাবে না, বাতিল হিসেবে থেকে যাবে। হিসাব থেকে বাদ যাবে।</p>
               <div className="field" style={{ marginTop: 10 }}>
@@ -932,7 +944,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                             <button
                               type="button"
                               style={{ ...styles.dangerBtn, padding: '4px 8px', marginLeft: 8, fontSize: 12 }}
-                              onClick={() => setCancelBox({ type: 'entry', id: en.id, reason: '' })}
+                              onClick={() => { setCancelBox({ type: 'entry', id: en.id, reason: '' }); jumpTo('cfs-cancel-form') }}
                             >
                               বাতিল
                             </button>
@@ -997,7 +1009,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                   <div className="cfs-actions" style={styles.btnRow}>
                     {due > 0 && <button type="button" style={styles.smallBtn} onClick={() => openEntryForm('payment', p.supplier_id, p.id)}>এই কেনার বাকি শোধ</button>}
                     <button type="button" style={styles.smallBtn} onClick={() => openEntryForm('return', p.supplier_id, p.id)}>মাল ফেরত</button>
-                    <button type="button" style={styles.dangerBtn} onClick={() => setCancelBox({ type: 'purchase', id: p.id, reason: '' })}>বাতিল করুন</button>
+                    <button type="button" style={styles.dangerBtn} onClick={() => { setCancelBox({ type: 'purchase', id: p.id, reason: '' }); jumpTo('cfs-cancel-form') }}>বাতিল করুন</button>
                   </div>
                 )}
               </div>

@@ -515,3 +515,7 @@ body.duare-admin-page .cfs details.cfs-items { margin: 8px 0 0 !important; paddi
 body.duare-admin-page .cfs details.cfs-items > summary { display: list-item !important; list-style-position: inside !important; min-height: 34px !important; margin: 0 !important; padding: 7px 8px !important; border-radius: 10px !important; background: #f4f8fc !important; cursor: pointer !important; color: #102a4a !important; font-size: 13px !important; font-weight: 800 !important; line-height: 20px !important; }
 body.duare-admin-page .cfs .field input:not([type=checkbox]):not([type=radio]), body.duare-admin-page .cfs .field select { min-height: 40px !important; margin: 0 !important; padding: 7px 9px !important; font-size: 14px !important; }
 body.duare-admin-page .cfs .cf-grid2, body.duare-admin-page .cfs .cf-grid3 { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+/* DUARE: হিসাব খাতার ফর্ম ও বার্তা যেন চোখে পড়ে */
+body.duare-admin-page .cfs-form { scroll-margin-top: 66px; }
+body.duare-admin-page .cfs-msg { position: fixed !important; top: 62px; left: 10px; right: 10px; z-index: 60; box-shadow: 0 6px 18px rgba(16,42,74,.18); }
