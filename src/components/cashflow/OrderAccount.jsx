@@ -85,6 +85,22 @@ const styles = {
   cancelled: { opacity: 0.62 },
 }
 
+// অর্ডারের হিসাব: ৩ ভাগের ট্যাব আর ছোট মাপ (শুধু .oa-box-এর ভেতরে)
+const OA_CSS = `
+body .oa-box .oa-hide{display:none!important}
+body .oa-box .oa-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:8px 0 10px;background:#e8eff6;border-radius:12px}
+body .oa-box .oa-tabs button.oa-tab{min-width:0!important;min-height:42px!important;margin:0!important;padding:5px 2px!important;border:0!important;border-radius:9px!important;background:transparent!important;box-shadow:none!important;color:#102a4a!important;font-family:inherit!important;font-size:13px!important;font-weight:800!important;line-height:1.25!important}
+body .oa-box .oa-tabs button.oa-tab.on{background:#102a4a!important;color:#fff!important}
+body .oa-box .field{margin:0 0 8px!important}
+body .oa-box .field label{margin:0 0 2px!important;font-size:12px!important}
+body .oa-box .field input,body .oa-box .field select{min-height:40px!important;margin:0!important;padding:7px 9px!important;font-size:14px!important}
+body .oa-box label.toggle{margin:0!important;padding:6px 0!important;min-height:0!important}
+body .oa-box details.oa-more{margin:0 0 8px;border:1px solid #dce7f2;border-radius:12px;background:#fff}
+body .oa-box details.oa-more>summary{min-height:40px!important;margin:0!important;padding:10px 12px!important;list-style-position:inside;cursor:pointer;font-weight:800;font-size:13px;color:#102a4a}
+body .oa-box details.oa-more>div{padding:4px 10px 8px}
+body.duare-admin-page .da-order-management .oa-box{padding:0!important;border:0!important;background:transparent!important;margin-top:8px!important}
+`
+
 function snapshotOf(order) {
   if (Array.isArray(order?.items_snapshot)) return order.items_snapshot
   if (Array.isArray(order?.items)) return order.items
@@ -142,6 +158,7 @@ export default function OrderAccount({ order, onChanged }) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [part, setPart] = useState('items') // কোন ভাগ খোলা: items | delivery | money
   const onChangedRef = useRef(onChanged)
   useEffect(() => { onChangedRef.current = onChanged }, [onChanged])
 
@@ -356,8 +373,8 @@ export default function OrderAccount({ order, onChanged }) {
   if (!localOrder) return null
 
   return (
-    <div style={styles.box} data-da-own="1">
-      <style>{CF_CSS}</style>
+    <div className="oa-box" style={styles.box} data-da-own="1">
+      <style>{CF_CSS + OA_CSS}</style>
       <div style={styles.row}>
         <div>
           <div style={styles.title}>🧾 অর্ডারের হিসাব · {orderCode(localOrder)}</div>
@@ -374,7 +391,7 @@ export default function OrderAccount({ order, onChanged }) {
 
       {!loading && (
         <>
-          <div style={styles.grid}>
+          <div style={{ ...styles.grid, margin: '8px 0 0' }}>
             <div style={styles.dark}>
               <div style={styles.label}>মোট দিতে হবে</div>
               <div style={styles.value}>{money(preview.total)}</div>
@@ -389,53 +406,28 @@ export default function OrderAccount({ order, onChanged }) {
             </div>
           </div>
 
-          {!tracked && (
-            <div style={styles.warn}>
-              <strong>এটা ধাপ ২ চালুর আগের অর্ডার।</strong>
-              <div>তাই নিজে থেকে customer বাকিতে যোগ হয়নি। টাকা আগেই পেয়ে থাকলে নিচের বোতাম চাপো। সত্যিই বাকি থাকলে টাকা পাওয়ার entry দিলেই বাকি হিসাব শুরু হবে।</div>
-              <div className="cf-grid2" style={{ marginTop: 10 }}>
-                <div className="field">
-                  <label>আগে টাকা কীভাবে পেয়েছিলে</label>
-                  <select value={legacyMethod} onChange={(e) => setLegacyMethod(e.target.value)}>
-                    <option value="other">মনে নেই / অন্য</option>
-                    {METHODS.filter(([k]) => k !== 'other').map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-                  </select>
-                </div>
-                <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
-                  <button type="button" style={styles.orangeBtn} disabled={busy} onClick={markLegacy}>টাকা আগেই পেয়েছি</button>
-                </div>
-              </div>
-              <label className="toggle" style={{ marginTop: 8 }}>
-                <span>এই অর্ডারের বাকি হিসাব এখন থেকে ধরব</span>
-                <input
-                  type="checkbox"
-                  checked={form.start_tracking}
-                  onChange={(e) => setForm({ ...form, start_tracking: e.target.checked })}
-                />
-              </label>
-            </div>
-          )}
+          <div className="oa-tabs">
+            {[['items', 'পণ্য ও দাম'], ['delivery', 'ডেলিভারি'], ['money', tracked ? 'টাকা' : 'টাকা •']].map(([key, label]) => (
+              <button type="button" key={key} className={`oa-tab${part === key ? ' on' : ''}`} aria-pressed={part === key} onClick={() => setPart(key)}>{label}</button>
+            ))}
+          </div>
 
-          <div style={styles.title}>পণ্য পাওয়া গেছে কি না</div>
-          <p style={styles.sub}>“পাওয়া যায়নি” করলে পণ্যটা record-এ থাকবে, কিন্তু মোট টাকা থেকে বাদ যাবে। আগের দামও থেকে যাবে।</p>
-          <div style={{ height: 8 }} />
+          <div className={part === 'items' ? '' : 'oa-hide'}>
+          <details className="oa-more">
+            <summary>ⓘ পণ্য না পাওয়া গেলে কী হবে</summary>
+            <div style={styles.sub}>“পাওয়া যায়নি” করলে পণ্যটা record-এ থাকবে, কিন্তু মোট টাকা থেকে বাদ যাবে। আগের দামও থেকে যাবে।</div>
+          </details>
           {items.map((item, index) => (
-            <div key={index} style={item.available ? styles.item : styles.itemOff}>
-              <div style={styles.row}>
+            <div key={index} style={{ ...(item.available ? styles.item : styles.itemOff), padding: 10, marginBottom: 8 }}>
+              <div style={{ ...styles.row, marginBottom: 6 }}>
                 <div>
                   <strong>{item.name || 'পণ্য'}</strong>
                   <div style={styles.sub}>{qtyText(item.qty)} × {item.unit || ''}{item.brand ? ' · ' + item.brand : ''}</div>
                 </div>
-                {!item.available && <span style={styles.badge}>পাওয়া যায়নি</span>}
+                {item.available
+                  ? <strong style={{ whiteSpace: 'nowrap' }}>{money(item.unit_price === '' ? null : num(item.unit_price) * Number(item.qty || 0))}</strong>
+                  : <span style={styles.badge}>বাদ</span>}
               </div>
-              <label className="toggle" style={{ marginTop: 8 }}>
-                <span>{item.available ? 'পাওয়া গেছে' : 'পাওয়া যায়নি'}</span>
-                <input
-                  type="checkbox"
-                  checked={!!item.available}
-                  onChange={(e) => setItems(items.map((x, i) => i === index ? { ...x, available: e.target.checked } : x))}
-                />
-              </label>
               <div className="cf-grid2">
                 <div className="field">
                   <label>{item.available ? 'বিক্রির দাম' : 'আগের বিক্রির দাম'}</label>
@@ -456,14 +448,20 @@ export default function OrderAccount({ order, onChanged }) {
                   />
                 </div>
               </div>
-              <div style={styles.sub}>
-                {item.available
-                  ? 'এই পণ্যের মোট: ' + money(item.unit_price === '' ? null : num(item.unit_price) * Number(item.qty || 0))
-                  : 'মোট টাকায় ধরা হবে না।'}
-              </div>
+              <label className="toggle">
+                <span>{item.available ? 'পাওয়া গেছে' : 'পাওয়া যায়নি (মোটে ধরা হবে না)'}</span>
+                <input
+                  type="checkbox"
+                  checked={!!item.available}
+                  onChange={(e) => setItems(items.map((x, i) => i === index ? { ...x, available: e.target.checked } : x))}
+                />
+              </label>
             </div>
           ))}
 
+          </div>
+
+          <div className={part === 'delivery' ? '' : 'oa-hide'}>
           <div className="cf-grid2">
             <div className="field">
               <label>Delivery charge</label>
@@ -474,6 +472,36 @@ export default function OrderAccount({ order, onChanged }) {
               <input value={form.discount} onChange={(e) => setForm({ ...form, discount: cleanInput(e.target.value) })} inputMode="decimal" />
             </div>
           </div>
+          <div className="cf-grid2">
+            <div className="field">
+              <label>Rider কে দিলো</label>
+              <select value={form.rider_id} onChange={(e) => {
+                const rider = riders.find((r) => r.id === e.target.value)
+                setForm({
+                  ...form,
+                  rider_id: e.target.value,
+                  wage_amount: rider && !rider.is_owner && Number(rider.rate_per_delivery || 0) > 0
+                    ? String(rider.rate_per_delivery) : '',
+                })
+              }}>
+                <option value="">Rider বাছা হয়নি</option>
+                {riders.filter((r) => r.active !== false || r.id === form.rider_id).map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}{r.is_owner ? ' (আমি নিজে)' : ''}{r.active === false ? ' (বন্ধ)' : ''}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>এই অর্ডারের মজুরি</label>
+              <input value={form.wage_amount} onChange={(e) => setForm({ ...form, wage_amount: cleanInput(e.target.value) })} placeholder="না থাকলে ফাঁকা" inputMode="decimal" />
+            </div>
+          </div>
+          <div className="field">
+            <label>Delivery-র তারিখ</label>
+            <input type="date" max={todayDhaka()} value={form.delivery_date} onChange={(e) => setForm({ ...form, delivery_date: e.target.value })} />
+          </div>
+          <details className="oa-more">
+            <summary>আরও তথ্য (এলাকা, ভাড়া, note, test order)</summary>
+            <div>
           <div className="cf-grid2">
             <div className="field">
               <label>এলাকা</label>
@@ -509,34 +537,6 @@ export default function OrderAccount({ order, onChanged }) {
           )}
           <div className="cf-grid2">
             <div className="field">
-              <label>Rider কে দিলো</label>
-              <select value={form.rider_id} onChange={(e) => {
-                const rider = riders.find((r) => r.id === e.target.value)
-                setForm({
-                  ...form,
-                  rider_id: e.target.value,
-                  wage_amount: rider && !rider.is_owner && Number(rider.rate_per_delivery || 0) > 0
-                    ? String(rider.rate_per_delivery) : '',
-                })
-              }}>
-                <option value="">Rider বাছা হয়নি</option>
-                {riders.filter((r) => r.active !== false || r.id === form.rider_id).map((r) => (
-                  <option key={r.id} value={r.id}>{r.name}{r.is_owner ? ' (আমি নিজে)' : ''}{r.active === false ? ' (বন্ধ)' : ''}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>এই অর্ডারের মজুরি</label>
-              <input value={form.wage_amount} onChange={(e) => setForm({ ...form, wage_amount: cleanInput(e.target.value) })} placeholder="না থাকলে ফাঁকা" inputMode="decimal" />
-            </div>
-          </div>
-          <div className="field">
-            <label>Delivery-র তারিখ</label>
-            <input type="date" max={todayDhaka()} value={form.delivery_date} onChange={(e) => setForm({ ...form, delivery_date: e.target.value })} />
-            <div style={styles.sub}>Rider বাছলে মজুরি তার rate থেকে নিজে বসবে আর tracking-এ rider-এর নাম-ফোন দেখাবে। Delivered করলেই তারিখ নিজে বসবে। মজুরি পাওনায় নিজে যোগ হবে, আলাদা করে আর মজুরি entry দিও না।</div>
-          </div>
-          <div className="cf-grid2">
-            <div className="field">
               <label>customer কীভাবে জানল (ঐচ্ছিক)</label>
               <select value={form.discovery} onChange={(e) => setForm({ ...form, discovery: e.target.value })}>
                 <option value="">বাছা হয়নি</option>
@@ -561,6 +561,15 @@ export default function OrderAccount({ order, onChanged }) {
             <span>এটা test order, আসল হিসাবে ধরবে না</span>
             <input type="checkbox" checked={form.is_test} onChange={(e) => setForm({ ...form, is_test: e.target.checked })} />
           </label>
+            </div>
+          </details>
+          <details className="oa-more">
+            <summary>ⓘ Rider ও মজুরি কীভাবে কাজ করে</summary>
+            <div style={styles.sub}>Rider বাছলে মজুরি তার rate থেকে নিজে বসবে আর tracking-এ rider-এর নাম-ফোন দেখাবে। Delivered করলেই তারিখ নিজে বসবে। মজুরি পাওনায় নিজে যোগ হবে, আলাদা করে আর মজুরি entry দিও না।</div>
+          </details>
+          </div>
+
+          <div className={part !== 'money' || !tracked ? '' : 'oa-hide'}>
           <div style={styles.btnRow}>
             <button type="button" className="btn btn-navy" disabled={busy} onClick={saveAccount}>
               {busy ? 'সেভ হচ্ছে…' : 'অর্ডারের হিসাব সেভ করুন'}
@@ -568,7 +577,36 @@ export default function OrderAccount({ order, onChanged }) {
             <button type="button" style={styles.smallBtn} disabled={busy} onClick={() => load(false)}>↻ আবার আনুন</button>
           </div>
 
-          <div style={{ height: 18 }} />
+          </div>
+
+          <div className={part === 'money' ? '' : 'oa-hide'}>
+          {!tracked && (
+            <div style={styles.warn}>
+              <strong>এটা ধাপ ২ চালুর আগের অর্ডার।</strong>
+              <div>তাই নিজে থেকে customer বাকিতে যোগ হয়নি। টাকা আগেই পেয়ে থাকলে নিচের বোতাম চাপো। সত্যিই বাকি থাকলে টাকা পাওয়ার entry দিলেই বাকি হিসাব শুরু হবে।</div>
+              <div className="cf-grid2" style={{ marginTop: 10 }}>
+                <div className="field">
+                  <label>আগে টাকা কীভাবে পেয়েছিলে</label>
+                  <select value={legacyMethod} onChange={(e) => setLegacyMethod(e.target.value)}>
+                    <option value="other">মনে নেই / অন্য</option>
+                    {METHODS.filter(([k]) => k !== 'other').map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  </select>
+                </div>
+                <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
+                  <button type="button" style={styles.orangeBtn} disabled={busy} onClick={markLegacy}>টাকা আগেই পেয়েছি</button>
+                </div>
+              </div>
+              <label className="toggle" style={{ marginTop: 8 }}>
+                <span>এই অর্ডারের বাকি হিসাব এখন থেকে ধরব</span>
+                <input
+                  type="checkbox"
+                  checked={form.start_tracking}
+                  onChange={(e) => setForm({ ...form, start_tracking: e.target.checked })}
+                />
+              </label>
+            </div>
+          )}
+
           <div style={styles.title}>customer-এর টাকা</div>
           <p style={styles.sub}>একাধিকবার টাকা পেলে প্রতিবার আলাদা entry দাও। পরিশোধের অবস্থা নিজে নিজে বদলাবে।</p>
           <div className="cf-grid2" style={{ marginTop: 10 }}>
@@ -658,6 +696,7 @@ export default function OrderAccount({ order, onChanged }) {
               ))}
             </div>
           )}
+          </div>
         </>
       )}
     </div>
