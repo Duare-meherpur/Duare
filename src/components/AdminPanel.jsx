@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
 import AdminOrderControls from './AdminOrderControls.jsx'
+import { OrderTimingLine, OrderTimingSummary } from './OrderTiming.jsx'
 
 import ReportPanel from './ReportPanel.jsx'
 import CashflowPanel from './cashflow/CashflowPanel.jsx'
@@ -228,6 +229,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       if (manualOrder) return
       if (soundOn) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); const title = '🔔 নতুন DUARE অর্ডার #' + (payload.new.order_no || ''); const body = (payload.new.name || '') + ' · ' + (payload.new.phone || ''); if ('Notification' in window && Notification.permission === 'granted') { if (navigator.serviceWorker && navigator.serviceWorker.ready) { navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: 'duare-order-' + payload.new.id })).catch(() => { try { new Notification(title, { body }) } catch {} }) } else { try { new Notification(title, { body }) } catch {} } } const ctx = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.45, 0.9].forEach((delay) => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + 0.35) }) } catch {} }
       setMsg({ type: 'ok', text: '🔔 নতুন অর্ডার এসেছে: #' + (payload.new.order_no || '') })
+    }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'shop_orders' }, (payload) => {
+      // অন্য ফোন বা টাইমার থেকে status বদলালে সময়ও সাথে সাথে দেখাবে
+      setOrders((prev) => prev.map((x) => x.id === payload.new.id ? { ...x, ...payload.new } : x))
     }).subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [adminState, soundOn])
@@ -817,6 +821,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         <div className="da-overview-item"><strong>{toBnDigits(orders.filter((o) => o.status === 'new').length)}</strong><span>নতুন</span></div>
         <div className="da-overview-item"><strong>{toBnDigits(orders.filter((o) => o.status === 'delivered').length)}</strong><span>ডেলিভারড</span></div>
       </div>
+      <OrderTimingSummary refreshKey={orders.map((o) => o.id + o.status).join()} />
       <div className="da-chip-row da-order-filters">
         <button type="button" className={`da-chip ${orderFilter === 'all' ? 'on' : ''}`} onClick={() => changeOrderFilter('all')}>সব</button>
         {STATUS_KEYS.map((k) => (
@@ -842,6 +847,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           </div>
           <div className="da-order-meta">{o.name} · {o.address}</div>
           <div className="da-order-meta"><a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · {new Date(o.created_at).toLocaleString('bn-BD')}</div>
+          <OrderTimingLine order={o} />
           {o.note && <div className="da-order-note">মন্তব্য: {o.note}</div>}
           <details className="da-order-items da-order-items-disclosure">
             <summary>পণ্যের তালিকা · {toBnDigits((o.items_snapshot || o.items || []).length)}টি{(o.items_snapshot || o.items)?.[0]?.name ? ' · ' + (o.items_snapshot || o.items)[0].name : ''}</summary>
