@@ -68,6 +68,29 @@ export function useBakeryData() {
   return { ...data, reload: load }
 }
 
+// অ্যাডমিনের রিপোর্ট/হিসাবে কোন পণ্য কোন বেকারির, তার নাম। বেকারির না হলে ফাঁকা।
+export function useBakeryNames() {
+  const [names, setNames] = useState({})
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const [shops, products] = await Promise.all([
+          supabase.from('bakery_shops').select('id,name'),
+          supabase.from('products').select('*'),
+        ])
+        if (!alive || shops.error || products.error) return
+        const shopName = new Map((shops.data || []).map((s) => [s.id, s.name]))
+        const map = {}
+        ;(products.data || []).forEach((p) => { if (shopName.has(p.shop_id)) map[String(p.id)] = shopName.get(p.shop_id) })
+        setNames(map)
+      } catch { /* নাম ছাড়াই হিসাব চলবে */ }
+    })()
+    return () => { alive = false }
+  }, [])
+  return useCallback((item) => names[String(item?.product_id ?? item?.id)] || '', [names])
+}
+
 export async function uploadBakeryImage(file, prefix, maxPx) {
   const blob = await fileToWebP(file, maxPx)
   const path = `bakery/${prefix}-${Date.now()}.webp`

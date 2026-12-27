@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { useBakeryNames } from '../../lib/bakery.js'
 import { CF_CSS } from './RiderExpense.jsx'
 
 // DUARE হিসাব খাতা ধাপ ৪: Dashboard, report, CSV/Excel/PDF।
@@ -63,6 +64,7 @@ function downloadBlob(blob, filename) {
 }
 
 export default function Dashboard() {
+  const bakeryNameOf = useBakeryNames()
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState(null)
   // সফল কাজ নয়, শুধু ভুলের বার্তাই আসে; তাই উপরে ভেসে থেকে কিছুক্ষণ পর সরে যায়
@@ -241,7 +243,7 @@ export default function Dashboard() {
     const byProduct = new Map()
     delivered.forEach((o) => itemsOf(o).filter((i) => i.available !== false).forEach((i) => {
       const key = String(i.product_id ?? i.id ?? i.name)
-      const cur = byProduct.get(key) || { name: i.name, unit: i.unit || '', qty: 0, revenue: 0 }
+      const cur = byProduct.get(key) || { id: i.product_id ?? i.id, name: i.name, unit: i.unit || '', qty: 0, revenue: 0 }
       cur.qty += Number(i.qty || 0)
       cur.revenue += Number(i.unit_price ?? i.price ?? 0) * Number(i.qty || 0)
       byProduct.set(key, cur)
@@ -420,7 +422,7 @@ export default function Dashboard() {
             <summary>বেশি বিক্রির পণ্য ({toBn(calc.topProducts.length)}টা)</summary>
             {calc.topProducts.length === 0 && <p style={styles.sub}>এই সময়ে delivered অর্ডার নেই।</p>}
             {calc.topProducts.map((p, i) => (
-              <div key={i} style={styles.line}><span>{p.name}</span><span>{toBn(p.qty)} {p.unit} · <b>{money(p.revenue)}</b></span></div>
+              <div key={i} style={styles.line}><span>{p.name}{bakeryNameOf(p) ? ' · 🏪 ' + bakeryNameOf(p) : ''}</span><span>{toBn(p.qty)} {p.unit} · <b>{money(p.revenue)}</b></span></div>
             ))}
           </details>
 

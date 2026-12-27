@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { useBakeryNames } from '../../lib/bakery.js'
 import { CF_CSS } from './RiderExpense.jsx'
 
 // DUARE হিসাব খাতা ধাপ ২+৩: একটা অর্ডারের হিসাব, rider ও মজুরি।
@@ -130,6 +131,7 @@ function draftItems(order, account) {
 
 export default function OrderAccount({ order, onChanged }) {
   const [localOrder, setLocalOrder] = useState(order)
+  const bakeryNameOf = useBakeryNames()
   const [account, setAccount] = useState(null)
   const [payments, setPayments] = useState([])
   const [items, setItems] = useState(() => draftItems(order, null))
@@ -422,7 +424,7 @@ export default function OrderAccount({ order, onChanged }) {
             <div key={index} style={{ ...(item.available ? styles.item : styles.itemOff), padding: 10, marginBottom: 8 }}>
               <div style={{ ...styles.row, marginBottom: 6 }}>
                 <div>
-                  <strong>{item.name || 'পণ্য'}</strong>
+                  <strong>{item.name || 'পণ্য'}</strong>{bakeryNameOf(item) && <span style={styles.sub}> · 🏪 {bakeryNameOf(item)}</span>}
                   <div style={styles.sub}>{qtyText(item.qty)} × {item.unit || ''}{item.brand ? ' · ' + item.brand : ''}</div>
                 </div>
                 {item.available
@@ -721,6 +723,13 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
     rider_id: '', wage_amount: '', is_test: false,
   })
   const [items, setItems] = useState([emptyManualItem()])
+  const bakeryNameOf = useBakeryNames()
+  const [costs, setCosts] = useState({})
+  useEffect(() => {
+    supabase.from('product_costs').select('*').then(({ data }) => {
+      setCosts(Object.fromEntries((data || []).map((c) => [String(c.product_id), c.cost_price])))
+    })
+  }, [])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
 
@@ -744,7 +753,7 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
     const product = products.find((p) => String(p.id) === String(productId))
     setItems(items.map((item, i) => {
       if (i !== index) return item
-      if (!product) return { ...item, product_id: '' }
+      if (!product) return { ...item, product_id: '', cost_price: '' }
       return {
         ...item,
         product_id: String(product.id),
@@ -752,6 +761,7 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
         brand: product.brand || '',
         unit: product.unit || item.unit,
         unit_price: product.price === null || product.price === undefined ? '' : String(product.price),
+        cost_price: costs[String(product.id)] == null ? '' : String(costs[String(product.id)]),
       }
     }))
   }
@@ -910,7 +920,7 @@ export function ManualOrderForm({ products = [], riders = [], onCreated, onCance
             <select value={item.product_id} onChange={(e) => pickProduct(index, e.target.value)}>
               <option value="">হাতে লিখব</option>
               {products.map((p) => (
-                <option key={p.id} value={String(p.id)}>{p.name}{p.unit ? ' · ' + p.unit : ''}</option>
+                <option key={p.id} value={String(p.id)}>{p.name}{p.unit ? ' · ' + p.unit : ''}{bakeryNameOf(p) ? ' · ' + bakeryNameOf(p) : ''}</option>
               ))}
             </select>
           </div>

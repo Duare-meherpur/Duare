@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useBakeryNames } from '../lib/bakery.js'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits } from '../lib/format.js'
 import OrderAccount from './cashflow/OrderAccount.jsx'
@@ -101,6 +102,8 @@ const S = {
 }
 
 let reportCache = null
+// অন্য পাতায় পণ্য/কেনা দাম বদলালে পুরোনো রিপোর্ট যেন না দেখায়
+export function resetReportCache() { reportCache = null }
 const reportCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - 13); return d.toISOString() }
 
 export default function ReportPanel({ initialTab = 'orders', initialSection = '', onPageChange } = {}) {
@@ -109,6 +112,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [costs, setCosts] = useState({})
   const [orderAccounts, setOrderAccounts] = useState([])
   const [orderPayments, setOrderPayments] = useState([])
+  const bakeryNameOf = useBakeryNames()
   const [loading, setLoading] = useState(true)
   const [backupLoading, setBackupLoading] = useState(false)
   const [error, setError] = useState('')
@@ -245,7 +249,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       setOrders(merged); ordersRef.current = merged
       setOlderLoaded(wasOlder)
       knownIds.current = new Set(merged.map((o) => o.public_uuid))
-      const { data: prods, error: prodError } = await supabase.from('products').select('id,name,unit,price,active,category')
+      const { data: prods, error: prodError } = await supabase.from('products').select('*')
       if (prodError) throw prodError
       setProducts(prods || [])
       const { data: cs, error: costError } = await supabase.from('product_costs').select('*')
@@ -437,7 +441,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       const price = num(i.unit_price ?? i.price); const cost = num(i.cost_price)
       if (price !== null && cost !== null) costKnown += 1
       const key = String(i.product_id ?? i.id ?? i.name)
-      const cur = byProduct.get(key) || { name: i.name, unit: i.unit || '', qty: 0, revenue: 0 }
+      const cur = byProduct.get(key) || { name: i.name, unit: i.unit || '', shop: bakeryNameOf(i), qty: 0, revenue: 0 }
       cur.qty += Number(i.qty || 0)
       cur.revenue += (price || 0) * Number(i.qty || 0)
       byProduct.set(key, cur)
@@ -470,7 +474,26 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       discount: inR.reduce((s, o) => s + (num(o.discount) || 0), 0),
       itemCount, costKnown,
     }
-  }, [orders, range, products, accountByOrder])
+  }, [orders, range, products, accountByOrder, bakeryNameOf])
+
+  // বেকারি অনুযায়ী বিক্রি ও পণ্যের লাভ (উপরের হিসাবের মতো একই অর্ডারগুলো থেকে)
+  const bakeryHisab = useMemo(() => {
+    const map = new Map()
+    orders.filter((o) => !isTestOrder(o) && inRange(o, range) && o.status !== 'cancelled').forEach((o) => {
+      displayItems(o).filter((i) => i.available !== false).forEach((i) => {
+        const shop = bakeryNameOf(i)
+        if (!shop) return
+        const cur = map.get(shop) || { shop, orders: new Set(), sales: 0, cost: 0, profit: 0, missing: 0 }
+        const price = num(i.unit_price ?? i.price); const cost = num(i.cost_price); const qty = Number(i.qty || 0)
+        cur.orders.add(o.public_uuid || o.id)
+        cur.sales += (price || 0) * qty
+        if (price === null || cost === null) cur.missing += 1
+        else { cur.cost += cost * qty; cur.profit += (price - cost) * qty }
+        map.set(shop, cur)
+      })
+    })
+    return [...map.values()].sort((a, b) => b.sales - a.sales)
+  }, [orders, range, accountByOrder, bakeryNameOf])
 
   const chart = useMemo(() => {
     const live = orders.filter((o) => !isTestOrder(o) && o.status !== 'cancelled')
@@ -581,7 +604,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const exportRows = () => filtered.map((o) => [
     labelOf(o), dateLabel(o.created_at), timeLabel(o.created_at), o.name || '',
     o.phone_norm || o.phone || '', fullAddress(o),
-    displayItems(o).map((i) => `${i.name} x${i.qty}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join('; '),
+    displayItems(o).map((i) => `${i.name}${bakeryNameOf(i) ? ' (' + bakeryNameOf(i) + ')' : ''} x${i.qty}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join('; '),
     o.total_amount ?? '', PAY_METHOD[o.payment_method] || o.payment_method || '',
     PAY_STATUS[o.payment_status] || '', STATUS[o.status] || o.status || '',
     ({ app: 'অ্যাপ', phone: 'ফোন', whatsapp: 'WhatsApp', other: 'অন্য' })[accountOf(o)?.source] || '',
@@ -630,12 +653,14 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     setBackupLoading(true)
     try {
       const allOrders = await fetchOlder(true)
-      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses', 'cf_rider_day_closes']
+      const tableNames = ['products', 'categories', 'app_settings', 'banners', 'home_sections', 'home_section_products', 'product_costs', 'cf_suppliers', 'cf_purchases', 'cf_purchase_items', 'cf_supplier_entries', 'cf_order_accounts', 'cf_order_payments', 'cf_riders', 'cf_rider_days', 'cf_rider_entries', 'cf_expenses', 'cf_rider_day_closes', 'bakery_shops', 'bakery_highlights']
       const tables = {}
       for (const table of tableNames) {
         let rows = []
         for (let from = 0; ; from += 1000) {
           const { data, error: tableError } = await supabase.from(table).select('*').range(from, from + 999)
+          // বেকারির SQL না চালানো থাকলে বাকি ব্যাকআপ আটকাবে না
+          if (tableError && table.startsWith('bakery_') && /does not exist|schema cache/i.test(tableError.message)) break
           if (tableError) throw new Error(`${table}: ${tableError.message}`)
           rows = rows.concat(data || [])
           if (!data || data.length < 1000) break
@@ -835,7 +860,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         <div style={{ ...S.row, marginTop: 10 }}>
           <button style={S.btnGhost} disabled={backupLoading} onClick={downloadBackup}>{backupLoading ? 'ব্যাকআপ তৈরি হচ্ছে…' : 'সম্পূর্ণ ব্যাকআপ ডাউনলোড'}</button>
         </div>
-        <p style={S.small}>ব্যাকআপে অর্ডার, কাস্টমারের নাম-ফোন, পণ্য, ক্যাটাগরি, হোম সেটিংস, কেনা দাম ও হিসাব খাতার তথ্য থাকে। ফাইলটি গোপন রাখুন, কাউকে পাঠাবেন না।</p>
+        <p style={S.small}>ব্যাকআপে অর্ডার, কাস্টমারের নাম-ফোন, পণ্য, ক্যাটাগরি, হোম সেটিংস, বেকারি, কেনা দাম ও হিসাব খাতার তথ্য থাকে। ফাইলটি গোপন রাখুন, কাউকে পাঠাবেন না।</p>
       </details>
       )}
 
@@ -939,7 +964,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
                     <span style={S.label}>পণ্য, পরিমাণ, দাম, কেনা দাম</span>
                     {d.items.map((i, idx) => (
                       <div key={idx} style={{ background: '#ffffff', borderRadius: 12, padding: 10, marginBottom: 8 }}>
-                        <b>{i.name}</b> <span style={S.small}>{i.unit} · পরিমাণ {bn(i.qty)}</span>{i.available === false && <span style={S.badge('#fdecec')}>পাওয়া যায়নি</span>}
+                        <b>{i.name}</b> <span style={S.small}>{bakeryNameOf(i) ? '🏪 ' + bakeryNameOf(i) + ' · ' : ''}{i.unit} · পরিমাণ {bn(i.qty)}</span>{i.available === false && <span style={S.badge('#fdecec')}>পাওয়া যায়নি</span>}
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
                           <label style={S.small}>{i.available === false ? 'আগের একক দাম' : 'একক দাম (টাকা)'}
                             <input style={S.input} inputMode="decimal" value={i.unit_price} disabled={i.available === false}
@@ -1091,11 +1116,24 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
             <div style={S.card}><div style={S.small}>ভাড়া বাদে লাভ</div><div style={S.big}>{money(hisab.profit - hisab.vehicleFare)}</div></div>
           </div>
 
+          {bakeryHisab.length > 0 && (
+            <details className="rp-fold" open>
+              <summary>বেকারি অনুযায়ী বিক্রি ও লাভ</summary>
+              <p style={S.small}>শুধু পণ্যের লাভ। ডেলিভারি চার্জ, ছাড় ও ভাড়া এখানে ধরা হয়নি।</p>
+              {bakeryHisab.map((b) => (
+                <div key={b.shop} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
+                  <b>🏪 {b.shop}</b>
+                  <div style={S.small}>অর্ডার {bn(b.orders.size)} · বিক্রি {money(b.sales)} · কেনা {money(b.cost)} · লাভ <b>{money(b.profit)}</b></div>
+                  {b.missing > 0 && <div style={S.small}>⚠️ {bn(b.missing)}টা আইটেমে দাম বা কেনা দাম নেই, তাই লাভে ধরা হয়নি।</div>}
+                </div>
+              ))}
+            </details>
+          )}
           <details className="rp-fold">
             <summary>বেশি বিক্রি হওয়া পণ্য</summary>
           {hisab.best.map((p, i) => (
             <div key={i} className="rp-card" style={{ ...S.card, marginBottom: 8 }}>
-              <b>{bn(i + 1)}. {p.name}</b> {p.unit && <span style={S.small}>({p.unit})</span>}
+              <b>{bn(i + 1)}. {p.name}</b> {p.unit && <span style={S.small}>({p.unit})</span>}{p.shop && <span style={S.small}> · 🏪 {p.shop}</span>}
               <div style={S.small}>পরিমাণ {bn(p.qty)} · বিক্রি {money(p.revenue)}</div>
             </div>
           ))}
@@ -1103,7 +1141,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           </details>
           <details className="rp-fold">
             <summary>বিক্রি হয়নি এমন পণ্য</summary>
-          <p style={S.small}>{hisab.unsold.length ? hisab.unsold.map((p) => p.name).join(', ') : 'সব পণ্যই বিক্রি হয়েছে।'}</p>
+          <p style={S.small}>{hisab.unsold.length ? hisab.unsold.map((p) => p.name + (bakeryNameOf(p) ? ' (' + bakeryNameOf(p) + ')' : '')).join(', ') : 'সব পণ্যই বিক্রি হয়েছে।'}</p>
           </details>
           <details className="rp-fold">
             <summary>বড় কাস্টমার</summary>
@@ -1129,7 +1167,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           <button style={{ ...S.btn, width: '100%', marginTop: 10, padding: '12px 14px' }} onClick={saveAllCosts}>লেখা সব কেনা দাম একসঙ্গে সেভ করুন</button>
           {products
             .filter((p) => p.active !== false)
-            .filter((p) => !costSearch || (p.name || '').toLowerCase().includes(costSearch.toLowerCase()))
+            .filter((p) => !costSearch || ((p.name || '') + ' ' + bakeryNameOf(p)).toLowerCase().includes(costSearch.toLowerCase()))
             .sort((a, b) => {
               const am = costs[String(a.id)] === undefined ? 0 : 1
               const bm = costs[String(b.id)] === undefined ? 0 : 1
@@ -1140,7 +1178,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
               <div key={String(p.id)} style={{ ...S.row, marginTop: 8 }}>
                 <div style={{ flex: 1, minWidth: 140 }}>
                   <b>{p.name}</b>
-                  <div style={S.small}>{p.unit} · বিক্রির দাম {money(p.price)} · কেনা দাম {costs[String(p.id)] !== undefined ? money(costs[String(p.id)]) : 'বসানো হয়নি'}</div>
+                  <div style={S.small}>{bakeryNameOf(p) ? '🏪 ' + bakeryNameOf(p) + ' · ' : ''}{p.unit} · বিক্রির দাম {money(p.price)} · কেনা দাম {costs[String(p.id)] !== undefined ? money(costs[String(p.id)]) : 'বসানো হয়নি'}</div>
                 </div>
                 <input style={{ ...S.input, width: 120 }} inputMode="decimal" placeholder="কেনা দাম"
                   value={costDraft[String(p.id)] ?? costs[String(p.id)] ?? ''}

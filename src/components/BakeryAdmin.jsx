@@ -7,6 +7,7 @@ import {
   BAKERY_CATEGORIES, BAKERY_TITLE, BAKERY_TYPES, MIXED_KEY,
   bakeryOrder, isBakeryProduct, normalizeMixed, uploadBakeryImage,
 } from '../lib/bakery.js'
+import { resetReportCache } from './ReportPanel.jsx'
 
 const CSS = `
 .bka-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
@@ -27,7 +28,7 @@ body .bka-acts button.off{background:#fdecec!important;border-color:#f3b4b4!impo
 
 const UNITS = ['১টি', '১ পাউন্ড', '২ পাউন্ড', '৫০০ গ্রাম', '২৫০ গ্রাম', '১ প্যাকেট', '১ বক্স', '১ ডজন', 'কেজি দরে']
 const EMPTY_SHOP = { id: null, name: '', tagline: '', logo_url: '' }
-const EMPTY_PRODUCT = { id: null, shop_id: '', name: '', price: '', unit: '১টি', subcategory: '', description: '', image_url: '' }
+const EMPTY_PRODUCT = { id: null, shop_id: '', name: '', price: '', cost_price: '', search_keywords: '', unit: '১টি', subcategory: '', description: '', image_url: '' }
 const EMPTY_HIGHLIGHT = { id: null, title: '', image_url: '', link_type: 'none', product_ids: [], shop_id: '' }
 
 // তালিকার i নম্বরটা উপরে (-1), নিচে (+1) বা একদম উপরে ('top')
@@ -56,6 +57,13 @@ function Moves({ i, count, onMove, top }) {
   )
 }
 
+// ফর্মে লিখতে লিখতেই প্রতি এককে লাভ দেখায়
+function profitText(price, cost) {
+  const [p, c] = [price, cost].map((v) => toEnDigits(String(v)).trim())
+  if (p === '' || c === '' || !Number.isFinite(Number(p) - Number(c))) return ''
+  return 'প্রতি এককে লাভ ' + toBnPrice(Math.round((Number(p) - Number(c)) * 100) / 100) + '। '
+}
+
 const Thumb = ({ src, fallback }) => src ? <img src={src} alt="" loading="lazy" /> : <span className="bka-ph">{fallback}</span>
 
 export default function BakeryAdmin({ onSaved }) {
@@ -71,15 +79,21 @@ export default function BakeryAdmin({ onSaved }) {
   const [shopFilter, setShopFilter] = useState('all')
   const [newSection, setNewSection] = useState('')
   const mixedQueue = useRef(Promise.resolve())
+  const [costs, setCosts] = useState({})
+  const [costError, setCostError] = useState('')
 
   const load = useCallback(async () => {
-    const [sh, pr, hi, mx, ct] = await Promise.all([
+    const [sh, pr, hi, mx, ct, cs] = await Promise.all([
       supabase.from('bakery_shops').select('*').order('sort'),
       supabase.from('products').select('*').order('sort'),
       supabase.from('bakery_highlights').select('*').order('sort'),
       supabase.from('app_settings').select('value').eq('key', MIXED_KEY).maybeSingle(),
       supabase.from('categories').select('*').order('sort'),
+      supabase.from('product_costs').select('*'),
     ])
+    // কেনা দাম কাস্টমার দেখতে পারে না এমন আলাদা টেবিলে থাকে
+    setCostError(cs.error?.message || '')
+    if (!cs.error) setCosts(Object.fromEntries((cs.data || []).map((c) => [String(c.product_id), c.cost_price])))
     const error = sh.error || pr.error || hi.error || mx.error || ct.error
     if (error) { setState((s) => ({ ...s, loading: false, missing: error.message })); return }
     setState({ loading: false, missing: '', shops: sh.data || [], products: pr.data || [], highlights: hi.data || [], categories: ct.data || [] })
@@ -160,7 +174,12 @@ export default function BakeryAdmin({ onSaved }) {
     const priceText = toEnDigits(String(prodForm.price)).trim()
     const price = priceText === '' ? null : Number(priceText)
     if (price != null && !(price >= 0)) return setMsg({ type: 'err', text: 'দামটা ঠিকমতো লিখুন, যেমন ১২০' })
-    const ok = await run(() => saveWithImage(prodForm.image_url, 'item', 600, async (url) => {
+    const costText = toEnDigits(String(prodForm.cost_price)).trim()
+    const cost = costText === '' ? null : Number(costText)
+    if (cost != null && !(cost >= 0)) return setMsg({ type: 'err', text: 'কেনা দামটা ঠিকমতো লিখুন, যেমন ৯০' })
+    const id = prodForm.id || 'bk-' + Date.now().toString(36)
+    let costWarning = ''
+    const ok = await run(async () => { await saveWithImage(prodForm.image_url, 'item', 600, async (url) => {
       const isKg = prodForm.unit === 'কেজি দরে'
       const row = {
         shop_id: prodForm.shop_id,
@@ -172,27 +191,53 @@ export default function BakeryAdmin({ onSaved }) {
         description: prodForm.description.trim() || null,
         image_url: url,
       }
+      // search_keywords কলাম থাকলেই পাঠানো হয় (পুরোনো database-এ না-ও থাকতে পারে)
+      const keywords = prodForm.search_keywords.trim()
+      if (keywords || (products[0] && 'search_keywords' in products[0])) row.search_keywords = keywords || null
       if (prodForm.id) await must(supabase.from('products').update(row).eq('id', prodForm.id))
       else {
         const category = BAKERY_CATEGORIES.find((c) => categories.some((x) => x.label === c)) || BAKERY_TITLE
         await must(supabase.from('products').insert({
-          ...row, id: 'bk-' + Date.now().toString(36), category, icon: 'bread', color: '#FFEEDD', active: true,
+          ...row, id, category, icon: 'bread', color: '#FFEEDD', active: true,
           sort: products.reduce((m, p) => Math.max(m, Number(p.sort) || 0), 0) + 1,
           bakery_sort: products.filter((p) => p.shop_id === prodForm.shop_id).length + 1,
         }))
       }
-    }), 'পণ্য সেভ হয়েছে।')
-    if (ok) { setProdForm({ ...EMPTY_PRODUCT, shop_id: prodForm.shop_id }); setFile(null) }
+    })
+      costWarning = await saveCost(id, cost)
+      resetReportCache()
+    }, 'পণ্য সেভ হয়েছে।')
+    if (ok) {
+      setProdForm({ ...EMPTY_PRODUCT, shop_id: prodForm.shop_id }); setFile(null)
+      if (costWarning) setMsg({ type: 'err', text: 'পণ্য সেভ হয়েছে, কিন্তু কেনা দাম সেভ হয়নি: ' + costWarning + '। “বদলান” চেপে আবার দিন।' })
+    }
+  }
+  // ফাঁকা রাখলে আগের কেনা দাম মুছে যায়। ফেরত দেয় সমস্যার লেখা, সফল হলে ফাঁকা।
+  const saveCost = async (productId, cost) => {
+    if (costError) return cost == null ? '' : costError
+    if (cost == null) {
+      if (costs[String(productId)] === undefined) return ''
+      const { error } = await supabase.from('product_costs').delete().eq('product_id', String(productId))
+      return error?.message || ''
+    }
+    const { data: userData } = await supabase.auth.getUser()
+    const { error } = await supabase.from('product_costs').upsert({
+      product_id: String(productId), cost_price: cost,
+      updated_by: userData?.user?.id, updated_at: new Date().toISOString(),
+    })
+    return error?.message || ''
   }
   const editProduct = (p) => toForm(setProdForm, {
+    cost_price: costs[String(p.id)] != null ? String(costs[String(p.id)]) : '', search_keywords: p.search_keywords || '',
     id: p.id, shop_id: p.shop_id || '', name: p.name || '', price: p.price != null ? String(p.price) : '',
     unit: p.sell_mode === 'kg' ? 'কেজি দরে' : (p.unit || '১টি'), subcategory: p.subcategory || '',
     description: p.description || '', image_url: p.image_url || '',
   })
   const deleteProduct = (p) => {
-    if (!window.confirm('ডিলিট করবেন? ' + p.name)) return
+    if (!window.confirm('ডিলিট করবেন? ' + p.name + '\n\nআগে বিক্রি হয়ে থাকলে ডিলিট না করে “বন্ধ” করুন, নাহলে পুরোনো বিক্রি বেকারির হিসাবে আর দেখাবে না।')) return
     run(async () => {
       await must(supabase.from('products').delete().eq('id', p.id))
+      resetReportCache()
       if (p.image_url) await deleteProductImage(p.image_url).catch(() => {})
     }, 'পণ্য ডিলিট হয়েছে।')
   }
@@ -323,7 +368,12 @@ export default function BakeryAdmin({ onSaved }) {
           </div>
           <div className="field"><label>পণ্যের নাম *</label><input value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} /></div>
           <div className="row">
-            <div className="field"><label>দাম (৳)</label><input inputMode="decimal" value={prodForm.price} onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })} /></div>
+            <div className="field"><label>বিক্রির দাম (৳)</label><input inputMode="decimal" value={prodForm.price} onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })} /></div>
+            <div className="field"><label>কেনা দাম (৳)</label><input inputMode="decimal" value={prodForm.cost_price} onChange={(e) => setProdForm({ ...prodForm, cost_price: e.target.value })} /></div>
+          </div>
+          <p className="note">{profitText(prodForm.price, prodForm.cost_price)}কেনা দাম কাস্টমার দেখতে পায় না। নিচে যে “পরিমাণ” বাছবেন, তার দাম দিন (কেজি দরে হলে ১ কেজির)।</p>
+          {costError && <div className="msg err">কেনা দামের টেবিল পাওয়া যাচ্ছে না ({costError})। Supabase-এ supabase-product-costs.sql চালান।</div>}
+          <div className="row">
             <div className="field"><label>পরিমাণ</label>
               <select value={prodForm.unit} onChange={(e) => setProdForm({ ...prodForm, unit: e.target.value })}>
                 {[...new Set([...UNITS, prodForm.unit])].map((u) => <option key={u} value={u}>{u}</option>)}
@@ -334,6 +384,7 @@ export default function BakeryAdmin({ onSaved }) {
             <input list="bka-types" value={prodForm.subcategory} onChange={(e) => setProdForm({ ...prodForm, subcategory: e.target.value })} />
             <datalist id="bka-types">{[...new Set([...BAKERY_TYPES, ...bakeryProducts.map((p) => p.subcategory).filter(Boolean)])].map((t) => <option key={t} value={t} />)}</datalist>
           </div>
+          <div className="field"><label>খোঁজার শব্দ (ঐচ্ছিক)</label><input value={prodForm.search_keywords} onChange={(e) => setProdForm({ ...prodForm, search_keywords: e.target.value })} placeholder="যেমন: cake, birthday" /></div>
           <div className="field"><label>বিবরণ</label><textarea value={prodForm.description} onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })} /></div>
           {fileField('পণ্যের ছবি', prodForm.image_url)}
           {formButtons(prodForm.id, () => setProdForm(EMPTY_PRODUCT))}
@@ -347,11 +398,15 @@ export default function BakeryAdmin({ onSaved }) {
               <option value="">দোকান বাছা হয়নি</option>
             </select>
           </div>
+          {!costError && filtered.some((p) => costs[String(p.id)] === undefined) && (
+            <p className="note">⚠️ {toBnDigits(filtered.filter((p) => costs[String(p.id)] === undefined).length)}টা পণ্যে কেনা দাম নেই। “বদলান” চেপে বসান।</p>
+          )}
           {!canSort && <p className="note">দোকানের ভেতরের ক্রম বদলাতে উপরে একটা দোকান বেছে নিন।</p>}
           {filtered.map((p, i) => (
             <div className="bka-row" key={p.id}>
               <Thumb src={p.image_url} fallback="🍞" />
-              <div className="bka-name">{p.name}<small>{shopName(p.shop_id)} · {p.price != null ? toBnPrice(p.price) : 'দাম নেই'}{p.active === false ? ' · বন্ধ' : ''}</small></div>
+              <div className="bka-name">{p.name}<small>{shopName(p.shop_id)} · {p.price != null ? 'বিক্রি ' + toBnPrice(p.price) : 'দাম নেই'}{p.active === false ? ' · বন্ধ' : ''}</small>
+                <small>{costs[String(p.id)] === undefined ? '⚠️ কেনা দাম নেই' : 'কেনা ' + toBnPrice(costs[String(p.id)]) + (p.price != null ? ' · লাভ ' + toBnPrice(Math.round((p.price - costs[String(p.id)]) * 100) / 100) : '')}</small></div>
               <div className="bka-acts">
                 {canSort && <Moves i={i} count={filtered.length} top onMove={(n, d) => reorder('products', filtered, n, d, 'bakery_sort')} />}
                 <button type="button" className={p.active === false ? 'off' : ''} onClick={() => toggle('products', p, 'active', 'পণ্যের অবস্থা বদলেছে।')}>{p.active === false ? 'বন্ধ' : 'চালু'}</button>

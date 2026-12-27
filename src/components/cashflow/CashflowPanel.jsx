@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { useBakeryNames } from '../../lib/bakery.js'
 import OrderAccount, { ManualOrderForm } from './OrderAccount.jsx'
 import { RiderPanel, ExpensePanel, CF_CSS } from './RiderExpense.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -87,6 +88,9 @@ const styles = {
 const jumpTo = (id) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
 
 export default function CashflowPanel({ products = [], orders = [] }) {
+  const bakeryNameOf = useBakeryNames()
+  // দুই বেকারিতে একই নামের পণ্য থাকলে যেন আলাদা বোঝা যায়
+  const purchaseName = (p) => (bakeryNameOf(p) ? `${p.name} (${bakeryNameOf(p)})` : p.name)
   const [section, setSection] = useState('order')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -726,7 +730,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
               </div>
 
               <datalist id="cf-product-names">
-                {products.map((p) => <option key={p.id} value={p.name} />)}
+                {products.map((p) => <option key={p.id} value={purchaseName(p)} />)}
               </datalist>
               <datalist id="cf-units">
                 {UNITS.map((u) => <option key={u} value={u} />)}
@@ -757,7 +761,7 @@ export default function CashflowPanel({ products = [], orders = [] }) {
                         list="cf-product-names"
                         onChange={(e) => {
                           const name = e.target.value
-                          const found = products.find((p) => p.name === name)
+                          const found = products.find((p) => purchaseName(p) === name)
                           updateItem(it.key, {
                             product_name: name,
                             product_id: found ? found.id : '',
