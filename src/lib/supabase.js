@@ -8,7 +8,7 @@ if (!url || !anon) {
 }
 
 export const supabase = createClient(url || 'https://placeholder.supabase.co', anon || 'placeholder', {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }, // Google থেকে ফেরা শুধু customerAuth.js সামলায়
 })
 
 export const BUCKET = 'product-images'

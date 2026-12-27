@@ -13,6 +13,8 @@ import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPast
 import './index.css'
 
 import { placeOrderRpc } from './lib/customerSession.js'
+import { customerClient, useCustomerAccount } from './lib/customerAuth.js'
+import { AccountSheet, CartLoginHint } from './components/CustomerAccount.jsx'
 
 function __duareSignalCatalogReady() {
   try {
@@ -235,6 +237,20 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   useEffect(() => { loadCatalog() }, [])
   useEffect(() => { saveCart(cart) }, [cart])
   useEffect(() => { saveCustomer(customer) }, [customer])
+  const account = useCustomerAccount()
+  const [accountOpen, setAccountOpen] = useState(false)
+  // লগইন করলে ফাঁকা ঘরগুলো অ্যাকাউন্টের তথ্য দিয়ে ভরা (লেখা থাকলে বদলায় না)
+  useEffect(() => {
+    const u = account.user
+    if (!u) return
+    const saved = u.user_metadata?.duare || {}
+    setCustomer((c) => ({
+      ...c,
+      name: c.name || saved.name || u.user_metadata?.full_name || '',
+      phone: c.phone || saved.phone || '',
+      address: c.address || saved.address || '',
+    }))
+  }, [account.user?.id])
 
   // PWA: service worker register + install prompt
   useEffect(() => {
@@ -336,11 +352,13 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
     const cust = { ...customer, phone: cleanPhone(customer.phone) }
     const items = orderItems.map(fixWeightItem).map((i) => ({ id: i.id, name: i.name, unit: i.unit, qty: i.qty, price: i.price ?? null, sell_mode: sellModeOf(i) }))
     try {
-      const { data, error } = await placeOrderRpc(supabase, {
+      const args = {
         p_name: cust.name.trim(), p_phone: normalizePhone(cust.phone), p_address: cust.address.trim(),
         p_note: cust.note?.trim() || '', p_items: items,
-      })
+      }
+      const { data, error } = account.user ? await customerClient.rpc('place_order', args) : await placeOrderRpc(supabase, args)
       if (error) throw error
+      account.saveProfile({ name: cust.name.trim(), phone: cust.phone, address: cust.address.trim() })
       let orderNo = ''
       let trackToken = ''
       const row = Array.isArray(data) ? data[0] : data
@@ -372,7 +390,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
   const browsing = activeCat !== 'সব' || query !== ''
-  const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute
+  const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute || accountOpen
   useEffect(() => { if (pageCat !== BAKERY_TITLE) setBakeryView(null) }, [pageCat])
   useEffect(() => { if (!cartOpen) setShopWarn(null) }, [cartOpen])
   const depth = (bakeryView ? 1 : 0) + (sheetOpen ? 1 : 0) + (selected ? 1 : 0) + (pageCat ? 1 : 0) + (sectionPage ? 1 : 0) + (catGridOpen ? 1 : 0) + ((query.trim() && !pageCat && !catGridOpen && !sectionPage) ? 1 : 0)
@@ -400,7 +418,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       const now = layersRef.current
       let extra = now.depth - (e.state?.duare || 0)
       if (extra <= 0) { syncHistory(); return }
-      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); extra-- }
+      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); setAccountOpen(false); extra-- }
       if (extra > 0 && now.selected) { setSelected(null); extra-- }
       if (extra > 0 && now.bakeryView) { setBakeryView(null); extra-- }
       if (extra > 0 && now.pageCat) { setPageCat(null); setActiveCat('সব'); if (window.location.hash.startsWith('#/category/')) window.history.replaceState({ duare: e.state?.duare || 0 }, '', window.location.pathname + window.location.search); extra-- }
@@ -469,6 +487,13 @@ return (
                 : 'ব্রাউজারের ⋮ মেনু চাপুন → "Add to Home screen" বা "Install app" বেছে নিন। Facebook বা Messenger থেকে খুললে আগে Chrome-এ খুলুন।'}
             </p>
           )}
+        </div>
+      )}
+
+      {/* ঐচ্ছিক Google লগইন (উপরের topbar লুকানো, তাই এখানে) */}
+      {(account.enabled || account.user || account.error) && (
+        <div className="section" style={{ paddingBottom: 0, textAlign: 'right' }}>
+          <button type="button" className="btn btn-ghost" onClick={() => setAccountOpen(true)}>👤 {account.user ? 'আমার অ্যাকাউন্ট ✓' : 'লগইন (ঐচ্ছিক)'}</button>
         </div>
       )}
 
@@ -571,6 +596,8 @@ return (
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
 
+      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
+
       {/* ওষুধ অর্ডারের নিয়ম */}
       {medOpen && (
         <div className="overlay" onClick={() => setMedOpen(false)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -625,6 +652,7 @@ return (
                 </div>
               ))}
             </div>
+            {!buyNow && <CartLoginHint account={account} />}
             <div className="field"><label>আপনার নাম *</label><input value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} placeholder="আপনার নাম" className={formErrors.name ? 'invalid' : ''} />{formErrors.name && <div className="err">{formErrors.name}</div>}</div>
             <div className="field"><label>ফোন *</label><input value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} placeholder="০১XXXXXXXXX" inputMode="tel" className={formErrors.phone ? 'invalid' : ''} />{formErrors.phone && <div className="err">{formErrors.phone}</div>}<div className="note">বাংলা বা ইংরেজি — যেকোনো সংখ্যায় লিখতে পারেন।</div></div>
             <div className="field"><label>ঠিকানা *</label><input value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} placeholder="বাসা / রোড / এলাকা, মেহেরপুর সদর" className={formErrors.address ? 'invalid' : ''} />{formErrors.address && <div className="err">{formErrors.address}</div>}</div>
