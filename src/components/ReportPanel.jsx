@@ -101,6 +101,8 @@ const S = {
   label: { fontSize: 13, fontWeight: 700, color: '#444', display: 'block', margin: '10px 0 4px' },
 }
 
+const PRINT_CSS = '<style>@page{size:A4 landscape;margin:8mm}body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:9px}th,td{border:1px solid #999;padding:4px;text-align:left}</style>'
+
 let reportCache = null
 // অন্য পাতায় পণ্য/কেনা দাম বদলালে পুরোনো রিপোর্ট যেন না দেখায়
 export function resetReportCache() { reportCache = null }
@@ -432,6 +434,45 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     }).sort((a, b) => new Date(b.last) - new Date(a.last))
   }, [orders, accountByOrder, paidByOrder])
 
+  // Repeat কাস্টমার = একই ফোনে বাতিল বাদে ২ বা তার বেশি অর্ডার (test অর্ডার আগেই বাদ)
+  const repeatCustomers = useMemo(() => customers
+    .filter((c) => c.phone !== 'অজানা')
+    .map((c) => {
+      const valid = c.list.filter((o) => o.status !== 'cancelled')
+      const dates = valid.map((o) => o.created_at).sort()
+      const qty = new Map()
+      valid.forEach((o) => displayItems(o).filter((i) => i.available !== false)
+        .forEach((i) => qty.set(i.name, (qty.get(i.name) || 0) + Number(i.qty || 0))))
+      return {
+        ...c, count: valid.length, first: dates[0], last: dates[dates.length - 1],
+        favourite: [...qty].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name).join(', '),
+      }
+    })
+    .filter((c) => c.count >= 2)
+    .sort((a, b) => b.count - a.count || b.spent - a.spent), [customers, accountByOrder])
+  const [repeatOnly, setRepeatOnly] = useState(false)
+  const repeatByPhone = useMemo(() => new Map(repeatCustomers.map((c) => [c.phone, c.count])), [repeatCustomers])
+
+  const REPEAT_HEAD = ['ক্রম', 'নাম', 'ফোন', 'ঠিকানা', 'কতবার অর্ডার', 'মোট কেনা (টাকা)', 'গড় অর্ডার', 'প্রথম অর্ডার', 'শেষ অর্ডার', 'বাকি', 'বেশি কেনেন']
+  const repeatRows = () => repeatCustomers.map((c, i) => [
+    i + 1, c.name || '', c.phone, c.address || '', c.count, c.spent, Math.round(c.spent / c.count),
+    dateLabel(c.first), dateLabel(c.last), c.due, c.favourite,
+  ])
+  const tableHtml = (head, rows) => '<table border="1"><tr>' + head.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
+    + rows.map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') + '</table>'
+  const exportRepeatExcel = () => {
+    const html = '<html><head><meta charset="utf-8"></head><body>' + tableHtml(REPEAT_HEAD, repeatRows()) + '</body></html>'
+    downloadBlob(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }), 'duare-repeat-customer-' + dateKey(new Date()) + '.xls')
+  }
+  const exportRepeatPdf = () => {
+    const w = window.open('', '_blank')
+    if (!w) { alert('পপআপ বন্ধ আছে। ব্রাউজারে পপআপ চালু করে আবার চাপুন।'); return }
+    w.document.write('<html><head><meta charset="utf-8"><title>DUARE Repeat কাস্টমার</title>' + PRINT_CSS + '</head><body>'
+      + '<h2>DUARE Repeat কাস্টমার</h2><p>মোট ' + bn(repeatCustomers.length) + ' জন · তৈরি ' + esc(dateLabel(new Date().toISOString())) + '</p>'
+      + tableHtml(REPEAT_HEAD, repeatRows()) + '</body></html>')
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 400)
+  }
+
   const hisab = useMemo(() => {
     const inR = orders.filter((o) => !isTestOrder(o) && inRange(o, range) && o.status !== 'cancelled')
     const byProduct = new Map()
@@ -601,9 +642,29 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     finally { setSaving('') }
   }
 
-  const exportRows = () => filtered.map((o) => [
+  // প্রতিটি অর্ডার সেই কাস্টমারের কততম অর্ডার
+  const ordinalsOf = (list) => {
+    const seen = {}
+    const map = {}
+    ;[...list].filter((o) => !isTestOrder(o) && o.status !== 'cancelled')
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+      .forEach((o) => {
+        const ph = o.phone_norm || normalizePhone(o.phone)
+        if (!ph) return
+        seen[ph] = (seen[ph] || 0) + 1
+        map[o.public_uuid || o.id] = seen[ph]
+      })
+    return map
+  }
+  const ordinalText = (n) => (!n ? '' : n === 1 ? '১ম (নতুন)' : bn(n) + ' নম্বর (Repeat)')
+  const repeatText = (ordinals) => {
+    const n = filtered.filter((o) => ordinals[o.public_uuid || o.id] > 1).length
+    return `Repeat অর্ডার: ${bn(n)}টা (মোট ${bn(filtered.length)}টা অর্ডারের মধ্যে)`
+  }
+
+  const exportRows = (ordinals) => filtered.map((o) => [
     labelOf(o), dateLabel(o.created_at), timeLabel(o.created_at), o.name || '',
-    o.phone_norm || o.phone || '', fullAddress(o),
+    o.phone_norm || o.phone || '', ordinalText(ordinals[o.public_uuid || o.id]), fullAddress(o),
     displayItems(o).map((i) => `${i.name}${bakeryNameOf(i) ? ' (' + bakeryNameOf(i) + ')' : ''} x${i.qty}${i.available === false ? ' (পাওয়া যায়নি)' : ''}`).join('; '),
     o.total_amount ?? '', PAY_METHOD[o.payment_method] || o.payment_method || '',
     PAY_STATUS[o.payment_status] || '', STATUS[o.status] || o.status || '',
@@ -619,7 +680,7 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
       [t.confirmLate && 'Confirm', t.deliveryLate && 'Delivery'].filter(Boolean).join(', '),
     ]
   }
-  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'ঠিকানা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি', 'Confirm হয়েছে', 'Confirm হতে (মিনিট)', 'Delivery হয়েছে', 'Delivery হতে (মিনিট)', 'দেরি']
+  const HEAD = ['অর্ডার', 'তারিখ', 'সময়', 'নাম', 'ফোন', 'কততম অর্ডার', 'ঠিকানা', 'পণ্য', 'মোট (টাকা)', 'পেমেন্ট', 'পরিশোধ', 'অবস্থা', 'উৎস', 'পাওয়া টাকা', 'বাকি', 'Confirm হয়েছে', 'Confirm হতে (মিনিট)', 'Delivery হয়েছে', 'Delivery হতে (মিনিট)', 'দেরি']
 
   const averageText = () => {
     const a = timingAverage(filtered)
@@ -627,23 +688,30 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
     return `গড় সময় — Confirm হতে: ${value(a.confirm)} (দেরি ${bn(a.confirmLate)}টা) · Delivery হতে: ${value(a.delivery)} (দেরি ${bn(a.deliveryLate)}টা)`
   }
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    // কততম অর্ডার গুনতে পুরোনো সব অর্ডার লাগে
+    let all
+    try { all = await fetchOlder(true) } catch { alert('পুরোনো অর্ডার আনা যায়নি। আবার চেষ্টা করুন।'); return }
+    const ordinals = ordinalsOf(all)
     const html = '<html><head><meta charset="utf-8"></head><body><table border="1"><tr>'
       + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
-      + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
+      + exportRows(ordinals).map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
       + `<tr><td colspan="${HEAD.length}"><b>${esc(averageText())}</b></td></tr>`
+      + `<tr><td colspan="${HEAD.length}"><b>${esc(repeatText(ordinals))}</b></td></tr>`
       + '</table></body></html>'
     downloadBlob(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }), 'duare-report-' + dateKey(new Date()) + '.xls')
   }
 
-  const exportPdf = () => {
+  const exportPdf = async () => {
     const w = window.open('', '_blank')
     if (!w) { alert('পপআপ বন্ধ আছে। ব্রাউজারে পপআপ চালু করে আবার চাপুন।'); return }
+    let all
+    try { all = await fetchOlder(true) } catch { w.close(); alert('পুরোনো অর্ডার আনা যায়নি। আবার চেষ্টা করুন।'); return }
+    const ordinals = ordinalsOf(all)
     w.document.write('<html><head><meta charset="utf-8"><title>DUARE রিপোর্ট</title>'
-      + '<style>@page{size:A4 landscape;margin:8mm}body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:9px}'
-      + 'th,td{border:1px solid #999;padding:4px;text-align:left}</style></head><body>'
-      + '<h2>DUARE রিপোর্ট</h2><p>' + esc(averageText()) + '</p><table><tr>' + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
-      + exportRows().map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
+      + PRINT_CSS + '</head><body>'
+      + '<h2>DUARE রিপোর্ট</h2><p>' + esc(averageText()) + '</p><p>' + esc(repeatText(ordinals)) + '</p><table><tr>' + HEAD.map((h) => `<th>${esc(h)}</th>`).join('') + '</tr>'
+      + exportRows(ordinals).map((r) => '<tr>' + r.map((c) => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
       + '</table></body></html>')
     w.document.close(); w.focus(); setTimeout(() => w.print(), 400)
   }
@@ -872,8 +940,8 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
               const next = !soundOn; setSoundOn(next)
               if (next) beep()
             }}>{soundOn ? '🔊 শব্দ চালু' : '🔇 নতুন অর্ডারে শব্দ বাজান'}</button>
-            <button style={S.btnGhost} onClick={exportExcel}>Excel</button>
-            <button style={S.btnGhost} onClick={exportPdf}>PDF</button>
+            <button style={S.btnGhost} disabled={loading} onClick={exportExcel}>Excel</button>
+            <button style={S.btnGhost} disabled={loading} onClick={exportPdf}>PDF</button>
           </div>
           <input style={{ ...S.input, marginTop: 10 }} placeholder="নাম, ফোন বা অর্ডার নম্বর খুঁজুন"
             value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -1058,13 +1126,23 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
         <div>
           <input style={S.input} placeholder="নাম বা ফোন খুঁজুন" value={custSearch}
             onChange={(e) => setCustSearch(e.target.value)} />
-          <p style={S.small}>এক ফোন নম্বরে এক সারি, সব সময়ের হিসাব। কার্ডে চাপ দিলে পুরো ইতিহাস।</p>
+          <div className="rp-chips" style={S.chips}>
+            <button style={S.chip(!repeatOnly)} onClick={() => setRepeatOnly(false)}>{repeatOnly ? '' : '✓ '}সব কাস্টমার</button>
+            <button style={S.chip(repeatOnly)} onClick={() => setRepeatOnly(true)}>{repeatOnly ? '✓ ' : ''}🔁 Repeat ({bn(repeatCustomers.length)}জন)</button>
+          </div>
+          <div style={S.row}>
+            <button style={S.btn} disabled={loading || !repeatCustomers.length} onClick={exportRepeatPdf}>Repeat কাস্টমার PDF</button>
+            <button style={S.btnGhost} disabled={loading || !repeatCustomers.length} onClick={exportRepeatExcel}>Excel</button>
+          </div>
+          <p style={S.small}>এক ফোন নম্বরে এক সারি, সব সময়ের হিসাব। বাতিল বাদে ২ বা বেশি অর্ডার হলে Repeat। কার্ডে চাপ দিলে পুরো ইতিহাস।</p>
           {customers
+            .filter((c) => !repeatOnly || repeatByPhone.has(c.phone))
             .filter((c) => !custSearch || (c.name || '').toLowerCase().includes(custSearch.toLowerCase()) || c.phone.includes(custSearch.replace(/[^0-9]/g, '')))
             .map((c) => (
               <div key={c.phone} className="rp-card" style={{ ...S.card, marginBottom: 10 }}>
                 <div onClick={() => setExpandedCust(expandedCust === c.phone ? null : c.phone)} style={{ cursor: 'pointer' }}>
                   <b>{c.name}</b> · {bn(c.phone)}
+                  {repeatByPhone.has(c.phone) && <> <span style={S.badge('#FFF0D6')}>🔁 Repeat · {bn(repeatByPhone.get(c.phone))} বার</span></>}
                   <div style={S.small}>{c.address}</div>
                   <div style={{ marginTop: 6 }}>
                     অর্ডার <b>{bn(c.total)}</b> · মোট কেনা <b>{money(c.spent)}</b>{c.due > 0 && <> · বাকি <b>{money(c.due)}</b></>}

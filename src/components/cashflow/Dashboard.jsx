@@ -251,16 +251,25 @@ export default function Dashboard() {
     const topProducts = [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 10)
 
     const rangeOrders = data.orders.filter((o) => o.status !== 'cancelled' && !isTest(o) && inRange(dhakaDate(o.created_at)))
+    // Repeat = এই সময়ে অর্ডার করেছেন, আর সব মিলিয়ে ২ বা তার বেশি অর্ডার
+    const phoneOf = (o) => {
+      const d = String(o.phone_norm || o.phone || '').replace(/\D/g, '')
+      return d.startsWith('880') && d.length === 13 ? '0' + d.slice(3) : d
+    }
     const custMap = new Map()
-    rangeOrders.forEach((o) => {
-      const phone = String(o.phone_norm || o.phone || '').replace(/\D/g, '')
+    data.orders.filter((o) => o.status !== 'cancelled' && !isTest(o)).forEach((o) => {
+      const phone = phoneOf(o)
       if (!phone) return
-      const cur = custMap.get(phone) || { name: o.name, phone, orders: 0, spent: 0 }
+      const cur = custMap.get(phone) || { name: o.name, phone, orders: 0, inRange: 0, spent: 0, last: '' }
+      const day = dhakaDate(o.created_at)
       cur.orders += 1
       cur.spent += Number(o.total_amount || 0)
+      if (inRange(day)) cur.inRange += 1
+      if (day > cur.last) { cur.last = day; cur.name = o.name }
       custMap.set(phone, cur)
     })
-    const repeatCustomers = [...custMap.values()].filter((c) => c.orders >= 2).sort((a, b) => b.orders - a.orders).slice(0, 10)
+    const repeatCustomers = [...custMap.values()].filter((c) => c.orders >= 2 && c.inRange > 0)
+      .sort((a, b) => b.orders - a.orders || b.spent - a.spent)
 
     const discoveryCounts = {}
     let problemCount = 0
@@ -310,8 +319,17 @@ export default function Dashboard() {
     rows.push(['দোকানে বাকি (সব মিলিয়ে)', Math.round(calc.supplierDue * 100) / 100])
     rows.push(['Rider-এর পাওনা বাকি', Math.round(calc.riderDue * 100) / 100])
     rows.push(['Rider-এর কাছে নগদ (আনুমানিক)', Math.round(calc.cashWithRider * 100) / 100])
+    rows.push(['Repeat customer (জন)', calc.repeatCustomers.length])
     return rows
   }
+
+  const REPEAT_HEAD = ['নাম', 'ফোন', 'মোট অর্ডার', 'এই সময়ে', 'মোট কেনা', 'শেষ অর্ডার']
+  const repeatRows = () => calc.repeatCustomers.map((c) => [c.name || '', c.phone, c.orders, c.inRange, Math.round(c.spent * 100) / 100, c.last])
+  // কাস্টমারের লেখা নাম HTML হিসেবে যেন না চলে
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+  const repeatTable = () => (calc.repeatCustomers.length === 0 ? '<p>Repeat customer নেই।</p>'
+    : '<table border="1" style="border-collapse:collapse;width:100%;font-size:12px"><tr>' + REPEAT_HEAD.map((h) => `<th>${h}</th>`).join('') + '</tr>'
+      + repeatRows().map((r) => '<tr>' + r.map((c) => `<td style="padding:4px">${esc(c)}</td>`).join('') + '</tr>').join('') + '</table>')
 
   const csvCell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
   const downloadCsv = () => {
@@ -324,13 +342,17 @@ export default function Dashboard() {
         o.total_amount ?? '', o.delivery_charge ?? '', o.profit_amount ?? '',
         calc.wageOf(o), calc.fareOf(o)].map(csvCell).join(','))
     })
+    lines.push('')
+    lines.push(csvCell('Repeat customer'))
+    lines.push(REPEAT_HEAD.map(csvCell).join(','))
+    repeatRows().forEach((r) => lines.push(r.map(csvCell).join(',')))
     downloadBlob(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
       'duare-hisab-' + range.from + '-to-' + range.to + '.csv')
   }
   const downloadExcel = () => {
     if (!calc) return
     const rows = summaryRows().map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('')
-    const html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table border="1">' + rows + '</table></body></html>'
+    const html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table border="1">' + rows + '</table><br><h3>Repeat customer</h3>' + repeatTable() + '</body></html>'
     downloadBlob(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' }),
       'duare-hisab-' + range.from + '-to-' + range.to + '.xls')
   }
@@ -339,7 +361,7 @@ export default function Dashboard() {
     const rows = summaryRows().map((r) => '<tr><td style="padding:6px 10px;border-bottom:1px solid #ddd">' + r[0] + '</td><td style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:right;font-weight:700">' + r[1] + '</td></tr>').join('')
     const w = window.open('', '_blank')
     if (!w) { setMsg({ type: 'err', text: 'PDF-র পেজ খোলা যায়নি। Browser-এ popup বন্ধ আছে কি না দেখো।' }); return }
-    w.document.write('<html><head><meta charset="utf-8"><title>DUARE হিসাব</title></head><body style="font-family:sans-serif;color:#102A4A"><h2>DUARE হিসাব খাতা</h2><table style="border-collapse:collapse;width:100%">' + rows + '</table><p>PDF করতে Print থেকে Save as PDF বাছো।</p></body></html>')
+    w.document.write('<html><head><meta charset="utf-8"><title>DUARE হিসাব</title></head><body style="font-family:sans-serif;color:#102A4A"><h2>DUARE হিসাব খাতা</h2><table style="border-collapse:collapse;width:100%">' + rows + '</table><h3>Repeat customer</h3>' + repeatTable() + '<p>PDF করতে Print থেকে Save as PDF বাছো।</p></body></html>')
     w.document.close()
     w.focus()
     setTimeout(() => w.print(), 400)
@@ -428,9 +450,9 @@ export default function Dashboard() {
 
           <details className="cfd-card" style={styles.card}>
             <summary>আবার অর্ডার করা customer ({toBn(calc.repeatCustomers.length)}জন)</summary>
-            {calc.repeatCustomers.length === 0 && <p style={styles.sub}>এই সময়ে একই ফোন থেকে ২বার অর্ডার নেই।</p>}
+            {calc.repeatCustomers.length === 0 && <p style={styles.sub}>এই সময়ে কোনো repeat customer অর্ডার করেননি।</p>}
             {calc.repeatCustomers.map((c) => (
-              <div key={c.phone} style={styles.line}><span>{c.name || 'customer'} · {toBn(c.phone)}</span><span>{toBn(c.orders)}বার · <b>{money(c.spent)}</b></span></div>
+              <div key={c.phone} style={styles.line}><span>{c.name || 'customer'} · {toBn(c.phone)}</span><span>মোট {toBn(c.orders)}বার (এই সময়ে {toBn(c.inRange)}) · <b>{money(c.spent)}</b></span></div>
             ))}
             <div style={styles.line}><span>সময়ে পৌঁছানো</span><b>{calc.timedCount > 0 ? toBn(calc.onTime) + '/' + toBn(calc.timedCount) + 'টা' : 'তথ্য নেই'}</b></div>
             {Object.entries(calc.discoveryCounts).map(([k, n]) => (
