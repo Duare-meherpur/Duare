@@ -5,6 +5,7 @@ import BannerAdmin from './BannerAdmin.jsx'
 import AdminHomeLayout from './AdminHomeLayout.jsx'
 import { AdminSections } from './DuareV28.jsx'
 import VendorCardAdmin from './VendorCardAdmin.jsx'
+import BakeryAdmin from './BakeryAdmin.jsx'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
@@ -48,6 +49,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
   const [msg, setMsg] = useState(null)
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
+  const [bakeryShops, setBakeryShops] = useState([])
   const [orders, setOrders] = useState([])
   const [orderActionBusy, setOrderActionBusy] = useState({})
   const [orderMgmtOpen, setOrderMgmtOpen] = useState({}) // নিজে খুললে/বন্ধ করলে সেই অবস্থা
@@ -127,7 +129,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       const curIndex = window.history.state && window.history.state.duareAdminIndex
       if (typeof curIndex === 'number' && e.state && typeof e.state.duareAdminIndex === 'number' && curIndex !== e.state.duareAdminIndex) return
       const route = e.state && e.state.duareAdmin
-      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow'].includes(route.tab)) return
+      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery'].includes(route.tab)) return
       const next = { tab: route.tab, reportPage: ['orders', 'customers', 'hisab', 'security'].includes(route.reportPage) ? route.reportPage : 'orders' }
       if (typeof e.state.duareAdminIndex === 'number') {
         navIndexRef.current = e.state.duareAdminIndex
@@ -218,6 +220,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     }
   }
   useEffect(() => { if (adminState === 'ok') loadAll() }, [adminState])
+  // অর্ডারের তালিকায় বেকারির নাম দেখাতে; টেবিল না থাকলে কিছু দেখাবে না
+  useEffect(() => {
+    if (adminState !== 'ok') return
+    supabase.from('bakery_shops').select('id,name').then(({ data }) => setBakeryShops(data || []))
+  }, [adminState, tab])
 
   // Realtime: নতুন অর্ডার এলে তালিকা রিফ্রেশ + (ঐচ্ছিক) আওয়াজ
   useEffect(() => {
@@ -607,6 +614,11 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     return matchQ && matchC
   })
 
+  const bakeryOfItem = (i) => {
+    const shopId = products.find((p) => String(p.id) === String(i.id))?.shop_id
+    return shopId ? (bakeryShops.find((s) => s.id === shopId)?.name || '') : ''
+  }
+
   return <div className="admin">
     <div className="da-react-chrome">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h1>DUARE — অ্যাডমিন</h1><button className="btn btn-ghost" onClick={onClose}>হোম</button></div>
@@ -617,7 +629,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => goTo('products')}>পণ্য</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => goTo('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => goTo('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
+      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
     {loadError && <div className="msg err">ডাটা লোডে সমস্যা: {loadError} <button type="button" className="btn btn-ghost" onClick={loadAll}>আবার চেষ্টা</button></div>}
@@ -680,6 +692,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <section className="da-more-section" aria-labelledby="da-more-store">
         <div className="da-more-section-head"><span>৩</span><div><h3 id="da-more-store">দোকানের ডিজাইন ও অ্যাকাউন্ট</h3><p>কাস্টমার অ্যাপে কীভাবে দোকান দেখাবে</p></div></div>
         <div className="da-more-grid">
+          <button type="button" className="da-more-tile" onClick={() => goTo('bakery')}>
+            <span className="da-more-tile-icon">🍰</span><span className="da-more-tile-copy"><strong>বেকারি ও মিষ্টি</strong><small>দোকান, সাজানো ও হাইলাইট</small></span><span className="da-more-arrow">›</span>
+          </button>
           <button type="button" className="da-more-tile" onClick={() => goTo('design')}>
             <span className="da-more-tile-icon">🎨</span><span className="da-more-tile-copy"><strong>পেজ ডিজাইন</strong><small>হিরো, যোগাযোগ ও দৃশ্যমান অংশ</small></span><span className="da-more-arrow">›</span>
           </button>
@@ -689,6 +704,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
         </div>
       </section>
     </>}
+    {tab === 'bakery' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><BakeryAdmin onSaved={() => { loadAll(); onSaved?.() }} /></>}
     {tab === 'design' && <>
       <button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button>
       <div className="da-section-heading"><div><h2>কাস্টমার পেজ ডিজাইন</h2><p>কাস্টমার অ্যাপের হিরো, যোগাযোগ ও দৃশ্যমান অংশ নিয়ন্ত্রণ করুন।</p></div></div>
@@ -853,7 +869,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
             <summary>পণ্যের তালিকা · {toBnDigits((o.items_snapshot || o.items || []).length)}টি{(o.items_snapshot || o.items)?.[0]?.name ? ' · ' + (o.items_snapshot || o.items)[0].name : ''}</summary>
             {(o.items_snapshot || o.items || []).map((i, idx) => (
               <div className="da-order-item" key={idx}>
-                <span>{i.name}{i.available === false ? ' · পাওয়া যায়নি' : ''}</span>
+                <span>{i.name}{bakeryOfItem(i) ? ' · 🏪 ' + bakeryOfItem(i) : ''}{i.available === false ? ' · পাওয়া যায়নি' : ''}</span>
                 <span>{toBnDigits(i.qty)} × {i.unit}</span>
               </div>
             ))}
