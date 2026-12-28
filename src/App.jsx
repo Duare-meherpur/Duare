@@ -9,7 +9,7 @@ import { smartSearchProducts, hasExactMatch } from './lib/smartSearch.js'
 import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
-import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder } from './lib/storage.js'
+import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder, forgetPastCustomers } from './lib/storage.js'
 import './index.css'
 
 import { placeOrderRpc } from './lib/customerSession.js'
@@ -596,7 +596,7 @@ return (
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
 
-      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
+      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); forgetPastCustomers(); setPastOrders(loadPastOrders()); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
 
       {/* ওষুধ অর্ডারের নিয়ম */}
       {medOpen && (

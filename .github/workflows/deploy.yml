@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: কাস্টমারের তথ্য ঢুকেছে কিনা যাচাই
+        run: node scripts/check-private-data.mjs
       - name: Install
         run: npm install
         env:

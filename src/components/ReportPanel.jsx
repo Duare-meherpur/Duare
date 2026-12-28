@@ -72,7 +72,9 @@ const fullAddress = (o) => {
   const area = String(o.area || '').trim()
   return area && !address.includes(area) ? [address, area].filter(Boolean).join(', ') : address
 }
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+// কাস্টমারের লেখা (=, @ ইত্যাদি দিয়ে শুরু) Excel-এ ফর্মুলা হিসেবে যেন না চলে
+const noFormula = (v) => (typeof v === 'string' && /^\s*([=@]|[+-](?![\d\s]*$))/.test(v) ? "'" + v : v)
+const esc = (s) => String(noFormula(s) ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)

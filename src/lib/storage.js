@@ -17,6 +17,8 @@ export const loadCustomer = () => read(CUSTOMER_KEY, { name: '', phone: '', addr
 export const saveCustomer = (c) => write(CUSTOMER_KEY, c)
 export const clearCustomer = () => { try { localStorage.removeItem(CUSTOMER_KEY) } catch {} }
 export const loadPastOrders = () => read(ORDERS_KEY, [])
+// অর্ডারের তালিকা ও ট্র্যাকিং থাকবে, শুধু ব্যক্তিগত তথ্য মোছা হবে
+export const forgetPastCustomers = () => write(ORDERS_KEY, loadPastOrders().map(({ customer, ...rest }) => rest))
 export const addPastOrder = (order) => {
   const list = loadPastOrders()
   list.unshift(order)

@@ -63,6 +63,9 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000)
 }
 
+// কাস্টমারের লেখা (=, @ ইত্যাদি দিয়ে শুরু) Excel-এ ফর্মুলা হিসেবে যেন না চলে
+const noFormula = (v) => (typeof v === 'string' && /^\s*([=@]|[+-](?![\d\s]*$))/.test(v) ? "'" + v : v)
+
 export default function Dashboard() {
   const bakeryNameOf = useBakeryNames()
   const [loading, setLoading] = useState(true)
@@ -326,12 +329,12 @@ export default function Dashboard() {
   const REPEAT_HEAD = ['নাম', 'ফোন', 'মোট অর্ডার', 'এই সময়ে', 'মোট কেনা', 'শেষ অর্ডার']
   const repeatRows = () => calc.repeatCustomers.map((c) => [c.name || '', c.phone, c.orders, c.inRange, Math.round(c.spent * 100) / 100, c.last])
   // কাস্টমারের লেখা নাম HTML হিসেবে যেন না চলে
-  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+  const esc = (v) => String(noFormula(v) ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
   const repeatTable = () => (calc.repeatCustomers.length === 0 ? '<p>Repeat customer নেই।</p>'
     : '<table border="1" style="border-collapse:collapse;width:100%;font-size:12px"><tr>' + REPEAT_HEAD.map((h) => `<th>${h}</th>`).join('') + '</tr>'
       + repeatRows().map((r) => '<tr>' + r.map((c) => `<td style="padding:4px">${esc(c)}</td>`).join('') + '</tr>').join('') + '</table>')
 
-  const csvCell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
+  const csvCell = (v) => '"' + String(noFormula(v) ?? '').replace(/"/g, '""') + '"'
   const downloadCsv = () => {
     if (!calc) return
     const lines = summaryRows().map((r) => r.map(csvCell).join(','))

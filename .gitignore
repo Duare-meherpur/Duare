@@ -4,3 +4,19 @@ dist/
 .env.local
 .DS_Store
 old-index.html
+
+# কাস্টমারের তথ্য থাকতে পারে এমন ফাইল কখনো commit নয়
+.env.*
+!.env.example
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.pdf
+*.zip
+*.sqlite
+*.dump
+duare-backup*
+duare-report*
+duare-hisab*
+duare-repeat*
