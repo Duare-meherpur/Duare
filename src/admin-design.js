@@ -1997,12 +1997,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     var text = h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
     return (neg ? '-' : '') + bn(text);
   }
-  /* Timer 2: এখনকার ধাপে কত মিনিট বাকি বা দেরি */
+  /* Timer 2: এখনকার ধাপে কত সময় (মিনিট:সেকেন্ড) বাকি বা দেরি */
   function stepLeft(start, deadline, now, waiting) {
-    if (waiting) return 'শুরু হতে ' + bn(Math.ceil((start - now) / 60000)) + ' মিনিট';
-    if (now < deadline) return bn(Math.ceil((deadline - now) / 60000)) + ' মিনিট বাকি';
-    var late = Math.floor((now - deadline) / 60000);
-    return late < 1 ? 'সময় শেষ' : bn(late) + ' মিনিট দেরি';
+    if (waiting) return 'শুরু হতে ' + fmtDuration(start - now);
+    if (now < deadline) return 'বাকি ' + fmtDuration(deadline - now);
+    return 'দেরি ' + fmtDuration(now - deadline);
   }
   function followupPeriod(now) {
     var p = dhakaParts(now);
@@ -2652,14 +2651,15 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       var c1 = colorState(target, now, 5);
       var c2 = waiting ? 'green' : colorState(dl, now, 1);
       var cls = 'da-v30-mini' + (c1 === 'red' || c2 === 'red' ? ' red' : (c1 === 'yellow' || c2 === 'yellow' ? ' yellow' : ''));
-      var stepText = STEPS[step].label + ': ' + stepLeft(start, dl, now, waiting);
-      var label = '⏱ Timer 1 বাকি ' + fmtDuration(target - now) + ' · ' + stepText;
+      var stepText = 'Timer 2, ' + STEPS[step].label + ': ' + stepLeft(start, dl, now, waiting);
+      var label = '⏱ Timer 1, মোট বাকি ' + fmtDuration(target - now) + '\n⏳ ' + stepText;
       if (!mini) {
         mini = document.createElement('div');
         mini.setAttribute('data-mini-id', String(order.id));
         card.insertBefore(mini, card.firstChild);
       }
       if (mini.className !== cls) mini.className = cls;
+      if (mini.style.whiteSpace !== 'pre-line') mini.style.whiteSpace = 'pre-line';
       if (mini.textContent !== label) mini.textContent = label;
     });
   }
