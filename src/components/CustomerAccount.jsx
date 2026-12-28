@@ -38,7 +38,7 @@ export function AccountSheet({ account, onClose, onLogout }) {
       ) : (
         <>
           <p style={{ marginTop: 12, lineHeight: 1.7 }}>লগইন <b>ঐচ্ছিক</b>। লগইন ছাড়াও আগের মতো অর্ডার করতে পারবেন।</p>
-          <p className="note" style={{ marginTop: 8 }}>লগইন করলে আপনার নাম, ইমেইল, ফোন ও ঠিকানা আমাদের সুরক্ষিত ডাটাবেসে থাকবে, যাতে পরের বার আবার লিখতে না হয়।</p>
+          <p className="note" style={{ marginTop: 8 }}>লগইন করলে আপনার নাম, ইমেইল, ফোন ও ঠিকানা আমাদের সুরক্ষিত ডাটাবেসে থাকবে, যাতে পরের বার আবার লিখতে না হয়। দোকানের অ্যাডমিন এই তথ্য ও আপনার অর্ডার দেখতে পারবেন।</p>
           <GoogleButton account={account} />
         </>
       )}

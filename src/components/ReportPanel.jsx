@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import GoogleCustomers from './GoogleCustomers.jsx'
 import { useBakeryNames } from '../lib/bakery.js'
 import { supabase } from '../lib/supabase.js'
 import { toBnDigits } from '../lib/format.js'
@@ -138,6 +139,16 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
   const [customTo, setCustomTo] = useState(dateKey(new Date()))
   const [search, setSearch] = useState('')
   const [custSearch, setCustSearch] = useState('')
+  const [googleOnly, setGoogleOnly] = useState(false)
+  const [google, setGoogle] = useState({ accounts: null, error: '' })
+  useEffect(() => {
+    if (tab !== 'customers') return
+    let alive = true
+    supabase.rpc('admin_google_customers').then(({ data, error: e }) => {
+      if (alive) setGoogle({ accounts: e ? null : (data || []), error: e ? e.message : '' })
+    })
+    return () => { alive = false }
+  }, [tab])
   const [statusF, setStatusF] = useState('')
   const [paymentF, setPaymentF] = useState('')
   const [accountF, setAccountF] = useState('')
@@ -1127,15 +1138,20 @@ export default function ReportPanel({ initialTab = 'orders', initialSection = ''
           <input style={S.input} placeholder="নাম বা ফোন খুঁজুন" value={custSearch}
             onChange={(e) => setCustSearch(e.target.value)} />
           <div className="rp-chips" style={S.chips}>
-            <button style={S.chip(!repeatOnly)} onClick={() => setRepeatOnly(false)}>{repeatOnly ? '' : '✓ '}সব কাস্টমার</button>
-            <button style={S.chip(repeatOnly)} onClick={() => setRepeatOnly(true)}>{repeatOnly ? '✓ ' : ''}🔁 Repeat ({bn(repeatCustomers.length)}জন)</button>
+            <button style={S.chip(!repeatOnly && !googleOnly)} onClick={() => { setRepeatOnly(false); setGoogleOnly(false) }}>{repeatOnly || googleOnly ? '' : '✓ '}সব কাস্টমার</button>
+            <button style={S.chip(repeatOnly && !googleOnly)} onClick={() => { setRepeatOnly(true); setGoogleOnly(false) }}>{repeatOnly && !googleOnly ? '✓ ' : ''}🔁 Repeat ({bn(repeatCustomers.length)}জন)</button>
+            <button style={S.chip(googleOnly)} onClick={() => setGoogleOnly(true)}>{googleOnly ? '✓ ' : ''}🔑 Google লগইন{google.accounts ? ` (${bn(google.accounts.length)}জন)` : ''}</button>
           </div>
           <div style={S.row}>
             <button style={S.btn} disabled={loading || !repeatCustomers.length} onClick={exportRepeatPdf}>Repeat কাস্টমার PDF</button>
             <button style={S.btnGhost} disabled={loading || !repeatCustomers.length} onClick={exportRepeatExcel}>Excel</button>
           </div>
-          <p style={S.small}>এক ফোন নম্বরে এক সারি, সব সময়ের হিসাব। বাতিল বাদে ২ বা বেশি অর্ডার হলে Repeat। কার্ডে চাপ দিলে পুরো ইতিহাস।</p>
-          {customers
+          {googleOnly && (
+            <GoogleCustomers accounts={google.accounts} error={google.error} phoneRows={customers} search={custSearch} S={S}
+              h={{ bn, money, dateLabel, timeLabel, labelOf, STATUS, displayItems, normalizePhone }} />
+          )}
+          <p style={{ ...S.small, display: googleOnly ? 'none' : undefined }}>এক ফোন নম্বরে এক সারি, সব সময়ের হিসাব। বাতিল বাদে ২ বা বেশি অর্ডার হলে Repeat। কার্ডে চাপ দিলে পুরো ইতিহাস।</p>
+          {!googleOnly && customers
             .filter((c) => !repeatOnly || repeatByPhone.has(c.phone))
             .filter((c) => !custSearch || (c.name || '').toLowerCase().includes(custSearch.toLowerCase()) || c.phone.includes(custSearch.replace(/[^0-9]/g, '')))
             .map((c) => (

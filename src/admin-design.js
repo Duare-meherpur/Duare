@@ -257,6 +257,11 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     return hasTabs;
   }
 
+  /* কাস্টমারের email (Google লগইন তালিকা) অ্যাডমিনের নিজের email ধরে নিয়ে লুকানো যাবে না */
+  function keepsEmail(el) {
+    return !!(el.closest("[data-keep-email]") || el.querySelector("[data-keep-email]"));
+  }
+
   function findHeaderPieces() {
     if (headerPiecesDone && logoutButton && document.contains(logoutButton) && emailText) {
       setText(menuEmail, emailText);
@@ -275,7 +280,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
     emailText = "";
     /* Real markup: <p class="note">লগইন: email · <button>লগআউট</button></p> */
     all("p, div, span, small, li").forEach(function (el) {
-      if (isOwn(el) || el.children.length > 2) return;
+      if (isOwn(el) || el.children.length > 2 || keepsEmail(el)) return;
       var whole = textOf(el);
       if (whole.length > 90) return;
       var wholeMatch = whole.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
@@ -290,7 +295,7 @@ import { supabase as daSupabaseClient } from "./lib/supabase.js";
       }
     });
     all("p, div, span, small, li").forEach(function (el) {
-      if (isOwn(el) || el.children.length > 0) return;
+      if (isOwn(el) || el.children.length > 0 || keepsEmail(el)) return;
       var t = textOf(el);
       var match = t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
       if (match && t.length <= 90) {
