@@ -371,7 +371,8 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       setOrderResult({ orderNo, trackToken, items, customer: cust })
       if (buyNow) { setBuyNow(null) } else { setCart([]); saveCart([]) }
     } catch (e) {
-      setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। কারণ: ' + ((e && (e.message || e.code)) || 'জানা যায়নি') + '। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
+      if (String(e?.message || '').includes('DUARE_BLOCKED')) setOrderResult({ orderNo: '', items, customer: cust, blocked: true, error: 'দুঃখিত, এই নম্বর থেকে অনলাইনে অর্ডার নেওয়া যাচ্ছে না। ভুল মনে হলে ' + settings.phone + ' নম্বরে কল করুন।' })
+      else setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। কারণ: ' + ((e && (e.message || e.code)) || 'জানা যায়নি') + '। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
     } finally { setPlacing(false); setReviewOpen(false) }
   }
 
@@ -701,7 +702,7 @@ return (
       {/* অর্ডার রেজাল্ট */}
       {orderResult && (
         <div className="overlay" onClick={() => { setOrderResult(null); setCartOpen(false) }}><div className="sheet" onClick={(e) => e.stopPropagation()}>
-          <div className="sheet-head"><h2>{orderResult.error ? 'WhatsApp দিয়ে পাঠান' : 'অর্ডার পাওয়া গেছে ✅'}</h2><button className="close-btn" onClick={() => { setOrderResult(null); setCartOpen(false) }}>✕</button></div>
+          <div className="sheet-head"><h2>{orderResult.blocked ? 'অর্ডার নেওয়া যায়নি' : orderResult.error ? 'WhatsApp দিয়ে পাঠান' : 'অর্ডার পাওয়া গেছে ✅'}</h2><button className="close-btn" onClick={() => { setOrderResult(null); setCartOpen(false) }}>✕</button></div>
           {orderResult.orderNo && <p style={{ marginTop: 12 }}><b>অর্ডার #{orderResult.orderNo}</b></p>}
           {orderResult.error && <div className="msg err" style={{ marginTop: 12 }}>{orderResult.error}</div>}
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -709,8 +710,8 @@ return (
           </div>
           <p className="note" style={{ marginTop: 12 }}>নাম: {orderResult.customer.name} · ফোন: {orderResult.customer.phone} · ঠিকানা: {orderResult.customer.address}</p>
           {orderResult.trackToken && <button type="button" className="btn btn-navy btn-block" style={{ marginTop: 12 }} onClick={() => { const r = { orderNo: orderResult.orderNo, token: orderResult.trackToken }; setOrderResult(null); setCartOpen(false); setTrackRoute(r) }}>📍 অর্ডার ট্র্যাক করুন</button>}
-      {orderResult.error && <button type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }} onClick={() => { setOrderResult(null); { setBuyNow(null); setCartOpen(true) } }}>🔁 আবার চেষ্টা করুন</button>}
-      <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>
+      {orderResult.error && !orderResult.blocked && <button type="button" className="btn btn-orange btn-block" style={{ marginTop: 12 }} onClick={() => { setOrderResult(null); { setBuyNow(null); setCartOpen(true) } }}>🔁 আবার চেষ্টা করুন</button>}
+      {!orderResult.blocked && <a className="btn btn-green btn-block" style={{ marginTop: 12 }} href={waLink(buildWaText(orderResult.orderNo, orderResult.items, orderResult.customer))}>WhatsApp-এ অর্ডার পাঠান</a>}
           <button className="btn btn-navy btn-block" style={{ marginTop: 8 }} onClick={() => { setOrderResult(null); setCartOpen(false) }}>আরও কেনাকাটা করুন</button>
         </div></div>
       )}

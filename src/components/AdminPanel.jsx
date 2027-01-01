@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
 import AdminOrderControls from './AdminOrderControls.jsx'
+import BlockPanel, { OrderBlockControls, useBlockList } from './BlockNumbers.jsx'
 import { OrderTimingLine, OrderTimingSummary } from './OrderTiming.jsx'
 
 import ReportPanel from './ReportPanel.jsx'
@@ -73,6 +74,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     setOrders((prev) => prev.map((x) => x.id === u.id ? { ...x, ...u } : x))
   }, [orders])
   const handleOrderMsg = useCallback((m) => setMsg(m), [])
+  const blockList = useBlockList(adminState === 'ok', handleOrderMsg)
   const showMoreOrders = useCallback(() => {
     setVisibleOrderCount((count) => count + 20)
   }, [])
@@ -129,7 +131,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       const curIndex = window.history.state && window.history.state.duareAdminIndex
       if (typeof curIndex === 'number' && e.state && typeof e.state.duareAdminIndex === 'number' && curIndex !== e.state.duareAdminIndex) return
       const route = e.state && e.state.duareAdmin
-      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery'].includes(route.tab)) return
+      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery', 'block'].includes(route.tab)) return
       const next = { tab: route.tab, reportPage: ['orders', 'customers', 'hisab', 'security'].includes(route.reportPage) ? route.reportPage : 'orders' }
       if (typeof e.state.duareAdminIndex === 'number') {
         navIndexRef.current = e.state.duareAdminIndex
@@ -559,7 +561,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       else {
         setOrders((prev) => prev.map((x) => x.id === o.id ? { ...x, ...result.data } : x))
         setOrderMgmtOpen((prev) => { if (!(o.id in prev)) return prev; const next = { ...prev }; delete next[o.id]; return next })
-        setMsg({ type: 'ok', text: 'অর্ডার কনফার্ম হয়েছে ✅' })
+        setMsg({ type: 'ok', text: status === 'cancelled' ? 'অর্ডার বাতিল হয়েছে' : 'অর্ডার কনফার্ম হয়েছে ✅' })
       }
     } catch (error) {
       setMsg({ type: 'err', text: 'স্ট্যাটাস বদলানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' })
@@ -629,7 +631,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => goTo('products')}>পণ্য</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => goTo('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => goTo('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
+      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery', 'block'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
     {loadError && <div className="msg err">ডাটা লোডে সমস্যা: {loadError} <button type="button" className="btn btn-ghost" onClick={loadAll}>আবার চেষ্টা</button></div>}
@@ -681,6 +683,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <section className="da-more-section" aria-labelledby="da-more-security">
         <div className="da-more-section-head"><span>২</span><div><h3 id="da-more-security">নিরাপত্তা ও ব্যাকআপ</h3><p>অ্যাকাউন্ট সুরক্ষা এবং ডেটা সংরক্ষণ</p></div></div>
         <div className="da-more-grid">
+          <button type="button" className="da-more-tile" onClick={() => goTo('block')}>
+            <span className="da-more-tile-icon">⛔</span><span className="da-more-tile-copy"><strong>ফেক অর্ডার ও ব্লক</strong><small>নম্বর ব্লক ও রেকর্ড</small></span><span className="da-more-arrow">›</span>
+          </button>
           <button type="button" className="da-more-tile" onClick={() => openReport('security')}>
             <span className="da-more-tile-icon">🛡️</span><span className="da-more-tile-copy"><strong>2-step ও ব্যাকআপ</strong><small>Authenticator ও backup download</small></span><span className="da-more-arrow">›</span>
           </button>
@@ -705,6 +710,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       </section>
     </>}
     {tab === 'bakery' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><BakeryAdmin onSaved={() => { loadAll(); onSaved?.() }} /></>}
+    {tab === 'block' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><div className="da-section-heading"><div><h2>ফেক অর্ডার ও ব্লক</h2><p>ব্লক করা নম্বর থেকে সাইটে অর্ডার করা যাবে না।</p></div></div><BlockPanel store={blockList} /></>}
     {tab === 'design' && <>
       <button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button>
       <div className="da-section-heading"><div><h2>কাস্টমার পেজ ডিজাইন</h2><p>কাস্টমার অ্যাপের হিরো, যোগাযোগ ও দৃশ্যমান অংশ নিয়ন্ত্রণ করুন।</p></div></div>
@@ -864,6 +870,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <div className="da-order-meta">{o.name} · {o.address}</div>
           <div className="da-order-meta"><a href={`tel:${cleanPhone(o.phone)}`}>{o.phone}</a> · {new Date(o.created_at).toLocaleString('bn-BD')}</div>
           <OrderTimingLine order={o} />
+          <OrderBlockControls order={o} store={blockList} onCancelOrder={(x) => setOrderStatus(x, 'cancelled')} />
           {o.note && <div className="da-order-note">মন্তব্য: {o.note}</div>}
           <details className="da-order-items da-order-items-disclosure">
             <summary>পণ্যের তালিকা · {toBnDigits((o.items_snapshot || o.items || []).length)}টি{(o.items_snapshot || o.items)?.[0]?.name ? ' · ' + (o.items_snapshot || o.items)[0].name : ''}</summary>
