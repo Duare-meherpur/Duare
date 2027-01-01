@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase.js'
 import { toBnDigits, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone } from '../lib/format.js'
 import { uploadProductImage, deleteProductImage, uploadCategoryIcon, deleteCategoryIcon } from '../lib/image.js'
 import AdminOrderControls from './AdminOrderControls.jsx'
+import SubscriptionAdmin from './SubscriptionAdmin.jsx'
 import BlockPanel, { OrderBlockControls, useBlockList } from './BlockNumbers.jsx'
 import { OrderTimingLine, OrderTimingSummary } from './OrderTiming.jsx'
 
@@ -131,7 +132,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       const curIndex = window.history.state && window.history.state.duareAdminIndex
       if (typeof curIndex === 'number' && e.state && typeof e.state.duareAdminIndex === 'number' && curIndex !== e.state.duareAdminIndex) return
       const route = e.state && e.state.duareAdmin
-      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery', 'block'].includes(route.tab)) return
+      if (!route || !['orders', 'products', 'settings', 'home', 'more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery', 'block', 'subs'].includes(route.tab)) return
       const next = { tab: route.tab, reportPage: ['orders', 'customers', 'hisab', 'security'].includes(route.reportPage) ? route.reportPage : 'orders' }
       if (typeof e.state.duareAdminIndex === 'number') {
         navIndexRef.current = e.state.duareAdminIndex
@@ -631,7 +632,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
       <button className={`tab ${tab === 'products' ? 'active' : ''}`} onClick={() => goTo('products')}>পণ্য</button>
       <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => goTo('settings')}>ক্যাটাগরি</button>
       <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => goTo('home')}>হোম সাজানো</button>
-      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery', 'block'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
+      <button className={`tab ${['more', 'report', 'password', 'design', 'follow', 'cashflow', 'bakery', 'block', 'subs'].includes(tab) ? 'active' : ''}`} onClick={() => goTo('more')}>আরও</button>
     </div>
     {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
     {loadError && <div className="msg err">ডাটা লোডে সমস্যা: {loadError} <button type="button" className="btn btn-ghost" onClick={loadAll}>আবার চেষ্টা</button></div>}
@@ -675,6 +676,9 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
           <button type="button" className="da-more-tile" onClick={() => goTo('cashflow')}>
             <span className="da-more-tile-icon">🧮</span><span className="da-more-tile-copy"><strong>হিসাব খাতা</strong><small>দোকান, কেনা ও বাকি</small></span><span className="da-more-arrow">›</span>
           </button>
+          <button type="button" className="da-more-tile" onClick={() => goTo('subs')}>
+            <span className="da-more-tile-icon">⭐</span><span className="da-more-tile-copy"><strong>Subscription</strong><small>নম্বর বা Google বেছে চালু করুন</small></span><span className="da-more-arrow">›</span>
+          </button>
           <button type="button" className="da-more-tile" onClick={() => goTo('follow')}>
             <span className="da-more-tile-icon">📞</span><span className="da-more-tile-copy"><strong>আজকের খোঁজ নেওয়া</strong><small data-da-follow-count>Delivered order-এর খোঁজ নিন</small></span><span className="da-more-arrow">›</span>
           </button>
@@ -711,6 +715,7 @@ export default function AdminPanel({ settings, onClose, onSaved }) {
     </>}
     {tab === 'bakery' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><BakeryAdmin onSaved={() => { loadAll(); onSaved?.() }} /></>}
     {tab === 'block' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><div className="da-section-heading"><div><h2>ফেক অর্ডার ও ব্লক</h2><p>ব্লক করা নম্বর থেকে সাইটে অর্ডার করা যাবে না।</p></div></div><BlockPanel store={blockList} /></>}
+    {tab === 'subs' && <><button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button><div className="da-section-heading"><div><h2>Subscription</h2><p>যাকে দেবেন শুধু সে-ই পাবে।</p></div></div><SubscriptionAdmin /></>}
     {tab === 'design' && <>
       <button type="button" className="btn btn-ghost da-back-btn" onClick={goBackToMore}>← আরও</button>
       <div className="da-section-heading"><div><h2>কাস্টমার পেজ ডিজাইন</h2><p>কাস্টমার অ্যাপের হিরো, যোগাযোগ ও দৃশ্যমান অংশ নিয়ন্ত্রণ করুন।</p></div></div>

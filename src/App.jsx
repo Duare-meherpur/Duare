@@ -9,6 +9,7 @@ import { smartSearchProducts, hasExactMatch } from './lib/smartSearch.js'
 import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
 import OrderReview from './components/OrderReview.jsx'
+import { SubscriptionButton, SubscriptionSheet, useSubscriptions } from './components/Subscription.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder, forgetPastCustomers } from './lib/storage.js'
 import './index.css'
@@ -241,6 +242,10 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   useEffect(() => { saveCustomer(customer) }, [customer])
   const account = useCustomerAccount()
   const [accountOpen, setAccountOpen] = useState(false)
+  const [subOpen, setSubOpen] = useState(false)
+  // নিজের লেখা নম্বর থাকলে সেটা, না থাকলে অর্ডার ফর্মের নম্বর
+  const [subPhone, setSubPhone] = useState('')
+  const subs = useSubscriptions(subPhone || (cartOpen ? '' : customer.phone), account.user?.id)
   // লগইন করলে ফাঁকা ঘরগুলো অ্যাকাউন্টের তথ্য দিয়ে ভরা (লেখা থাকলে বদলায় না)
   useEffect(() => {
     const u = account.user
@@ -393,7 +398,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
 
   // ফোনের Back বাটন: খোলা প্রতিটি স্তরের (ক্যাটাগরি/সার্চ, পণ্য, কার্ট) জন্য একটি করে history entry
   const browsing = activeCat !== 'সব' || query !== ''
-  const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute || accountOpen
+  const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute || accountOpen || subOpen
   useEffect(() => { if (pageCat !== BAKERY_TITLE) setBakeryView(null) }, [pageCat])
   useEffect(() => { if (!cartOpen) { setShopWarn(null); setReviewOpen(false) } }, [cartOpen])
   const depth = (reviewOpen ? 1 : 0) + (bakeryView ? 1 : 0) + (sheetOpen ? 1 : 0) + (selected ? 1 : 0) + (pageCat ? 1 : 0) + (sectionPage ? 1 : 0) + (catGridOpen ? 1 : 0) + ((query.trim() && !pageCat && !catGridOpen && !sectionPage) ? 1 : 0)
@@ -422,7 +427,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       let extra = now.depth - (e.state?.duare || 0)
       if (extra <= 0) { syncHistory(); return }
       if (now.reviewOpen) { setReviewOpen(false); extra-- }
-      if (extra > 0 && now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); setAccountOpen(false); extra-- }
+      if (extra > 0 && now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); setAccountOpen(false); setSubOpen(false); extra-- }
       if (extra > 0 && now.selected) { setSelected(null); extra-- }
       if (extra > 0 && now.bakeryView) { setBakeryView(null); extra-- }
       if (extra > 0 && now.pageCat) { setPageCat(null); setActiveCat('সব'); if (window.location.hash.startsWith('#/category/')) window.history.replaceState({ duare: e.state?.duare || 0 }, '', window.location.pathname + window.location.search); extra-- }
@@ -489,6 +494,10 @@ return (
             <span><b style={{ fontSize: 17, display: 'block' }}>ছবি পাঠিয়ে অর্ডার করুন</b><small style={{ display: 'block', fontWeight: 500 }}>ফর্দ বা পণ্যের ছবি WhatsApp-এ দিন</small></span>
           </a>
         </div>
+      )}
+
+      {!query.trim() && (
+        <div className="section" style={{ paddingBottom: 0 }}><SubscriptionButton subs={subs} onOpen={() => setSubOpen(true)} /></div>
       )}
 
       {/* অ্যাপ ইনস্টল - শুধু ইনস্টল সম্ভব হলে */}
@@ -611,7 +620,9 @@ return (
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
 
-      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); forgetPastCustomers(); setPastOrders(loadPastOrders()); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
+      {subOpen && <SubscriptionSheet subs={subs} phone={subPhone || customer.phone} onPhone={setSubPhone} onClose={() => setSubOpen(false)} />}
+
+      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); setSubPhone(''); forgetPastCustomers(); setPastOrders(loadPastOrders()); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
 
       {/* ওষুধ অর্ডারের নিয়ম */}
       {medOpen && (
