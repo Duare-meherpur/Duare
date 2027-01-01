@@ -5,25 +5,42 @@ import { customerClient } from '../lib/customerAuth.js'
 import { isValidBdPhone, normalizePhone, toBnDigits } from '../lib/format.js'
 import { FREQ, bnDate } from '../lib/subscription.js'
 
-export function useSubscriptions(phone, userId) {
+// সঠিক নম্বর+PIN এই ফোনে মনে রাখা হয়, যাতে বারবার লিখতে না হয়
+const STORE = 'duare_sub'
+const readSaved = () => { try { return JSON.parse(localStorage.getItem(STORE)) } catch { return null } }
+const writeSaved = (v) => { try { v ? localStorage.setItem(STORE, JSON.stringify(v)) : localStorage.removeItem(STORE) } catch { /* private mode */ } }
+
+export function useSubscriptions(userId) {
   const [list, setList] = useState([])
   const [state, setState] = useState('idle') // idle | loading | ok | error
-  const valid = isValidBdPhone(phone || '')
-  const key = valid ? normalizePhone(phone) : ''
+  const [pinError, setPinError] = useState('')
+  const [creds, setCreds] = useState(readSaved)
 
   const load = useCallback(async () => {
-    if (!key && !userId) { setList([]); setState('idle'); return }
+    if (!creds && !userId) { setList([]); setState('idle'); return }
     setState('loading')
     try {
       const client = userId ? customerClient : supabase
-      const { data, error } = await client.rpc('my_subscriptions', { p_phone: key || null })
+      const { data, error } = await client.rpc('my_subscriptions', { p_phone: creds?.phone || null, p_pin: creds?.pin || null })
       if (error) throw error
-      setList(data || []); setState('ok')
+      setList(data?.items || []); setState('ok')
+      if (data?.status === 'ok') { if (creds) writeSaved(creds) }
+      else {
+        // ভুল PIN আবার পাঠানো হবে না, নাহলে নম্বরটা আটকে যাবে
+        writeSaved(null); setCreds(null)
+        setPinError(data?.status === 'locked'
+          ? `অনেকবার ভুল হয়েছে। ${toBnDigits(data.minutes)} মিনিট পরে চেষ্টা করুন।`
+          : 'নম্বর বা PIN মিলছে না।')
+      }
     } catch { setList([]); setState('error') }
-  }, [key, userId])
+  }, [creds, userId])
   useEffect(() => { load() }, [load])
 
-  return { list, state, reload: load }
+  return {
+    list, state, pinError, reload: load, phone: creds?.phone || '',
+    check: (phone, pin) => { setPinError(''); setCreds({ phone, pin }) },
+    forget: () => { writeSaved(null); setCreds(null); setPinError(''); setList([]) },
+  }
 }
 
 const running = (s) => s.days_left > 0 && s.days_to_start === 0
@@ -37,15 +54,18 @@ export function SubscriptionButton({ subs, onOpen }) {
   )
 }
 
-export function SubscriptionSheet({ subs, phone, onPhone, onClose }) {
-  const [input, setInput] = useState(phone || '')
+export function SubscriptionSheet({ subs, phone, onClose }) {
+  const [input, setInput] = useState(subs.phone || phone || '')
+  const [pin, setPin] = useState('')
   const [err, setErr] = useState('')
   const show = (e) => {
     e.preventDefault()
     if (!isValidBdPhone(input)) { setErr('সঠিক মোবাইল নম্বর দিন (০১XXXXXXXXX)'); return }
+    const digits = pin.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '')
+    if (digits.length !== 4) { setErr('৪ সংখ্যার গোপন PIN দিন'); return }
     setErr('')
-    if (normalizePhone(input) === normalizePhone(phone || '')) subs.reload()
-    else onPhone(input)
+    subs.check(normalizePhone(input), digits)
+    setPin('')
   }
   return (
     <div className="overlay" onClick={onClose}><div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -67,10 +87,13 @@ export function SubscriptionSheet({ subs, phone, onPhone, onClose }) {
       })}
       {subs.state === 'loading' && <p className="note" style={{ marginTop: 12 }}>দেখা হচ্ছে…</p>}
       {subs.state === 'error' && <div className="msg err" style={{ marginTop: 12 }}>এখন দেখা যাচ্ছে না। <button type="button" className="btn btn-ghost" onClick={subs.reload}>আবার চেষ্টা</button></div>}
-      {subs.state === 'ok' && subs.list.length === 0 && <p className="note" style={{ marginTop: 12 }}>এই নম্বর বা অ্যাকাউন্টে কোনো subscription নেই।</p>}
+      {subs.state === 'ok' && subs.list.length === 0 && !subs.pinError && <p className="note" style={{ marginTop: 12 }}>কোনো চলতি subscription নেই।</p>}
 
       <form onSubmit={show}>
-        <div className="field"><label>আপনার মোবাইল নম্বর</label><input value={input} onChange={(e) => setInput(e.target.value)} inputMode="tel" placeholder="০১XXXXXXXXX" />{err && <div className="err">{err}</div>}</div>
+        <div className="field"><label>আপনার মোবাইল নম্বর</label><input value={input} onChange={(e) => setInput(e.target.value)} inputMode="tel" placeholder="০১XXXXXXXXX" /></div>
+        <div className="field"><label>গোপন PIN (৪ সংখ্যা)</label><input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" maxLength={4} />{err && <div className="err">{err}</div>}</div>
+        {subs.pinError && <div className="msg err" role="alert" style={{ marginTop: 10 }}>{subs.pinError}</div>}
+        <p className="note" style={{ marginTop: 6 }}>PIN জানা না থাকলে বা ভুলে গেলে আমাদের কাছ থেকে জেনে নিন।</p>
         <button className="btn btn-orange btn-block" style={{ marginTop: 10 }}>দেখুন</button>
       </form>
     </div></div>

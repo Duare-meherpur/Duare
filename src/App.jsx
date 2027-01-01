@@ -243,9 +243,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   const account = useCustomerAccount()
   const [accountOpen, setAccountOpen] = useState(false)
   const [subOpen, setSubOpen] = useState(false)
-  // নিজের লেখা নম্বর থাকলে সেটা, না থাকলে অর্ডার ফর্মের নম্বর
-  const [subPhone, setSubPhone] = useState('')
-  const subs = useSubscriptions(subPhone || (cartOpen ? '' : customer.phone), account.user?.id)
+  const subs = useSubscriptions(account.user?.id)
   // লগইন করলে ফাঁকা ঘরগুলো অ্যাকাউন্টের তথ্য দিয়ে ভরা (লেখা থাকলে বদলায় না)
   useEffect(() => {
     const u = account.user
@@ -620,9 +618,9 @@ return (
         <a href={`tel:${cleanPhone(settings.phone)}`}><span>📞</span>কল</a>
       </nav>
 
-      {subOpen && <SubscriptionSheet subs={subs} phone={subPhone || customer.phone} onPhone={setSubPhone} onClose={() => setSubOpen(false)} />}
+      {subOpen && <SubscriptionSheet subs={subs} phone={customer.phone} onClose={() => setSubOpen(false)} />}
 
-      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); setSubPhone(''); forgetPastCustomers(); setPastOrders(loadPastOrders()); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
+      {accountOpen && <AccountSheet account={account} onClose={() => setAccountOpen(false)} onLogout={async () => { await account.logout(); subs.forget(); forgetPastCustomers(); setPastOrders(loadPastOrders()); setCustomer({ name: '', phone: '', address: '', note: '' }); setAccountOpen(false) }} />}
 
       {/* ওষুধ অর্ডারের নিয়ম */}
       {medOpen && (

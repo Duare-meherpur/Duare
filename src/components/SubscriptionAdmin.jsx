@@ -52,7 +52,7 @@ export default function SubscriptionAdmin() {
     setBusy(false)
     if (error) return fail('সেভ হয়নি: ' + error.message)
     setForm(empty()); setFind('')
-    setMsg({ type: 'ok', text: '⭐ Subscription চালু হয়েছে' })
+    setMsg({ type: 'ok', text: form.by === 'phone' ? '⭐ চালু হয়েছে। নিচের তালিকা থেকে PIN কাস্টমারকে পাঠান।' : '⭐ Subscription চালু হয়েছে' })
     load()
   }
 
@@ -62,6 +62,14 @@ export default function SubscriptionAdmin() {
     if (error) setMsg({ type: 'err', text: 'মোছা যায়নি: ' + error.message })
     else load()
   }
+
+  const newPin = async (s) => {
+    if (!window.confirm(`0${s.phone_key} এর নতুন PIN তৈরি করবেন? পুরোনো PIN আর চলবে না।`)) return
+    const { error } = await supabase.rpc('duare_reset_sub_pin', { p_phone_key: s.phone_key })
+    if (error) setMsg({ type: 'err', text: 'PIN বদলানো যায়নি: ' + error.message })
+    else load()
+  }
+  const pinLink = (s) => `https://wa.me/880${s.phone_key}?text=${encodeURIComponent(`DUARE: আপনার "${s.plan}" subscription চালু আছে।\nদেখতে সাইটে "আমার subscription" খুলে আপনার নম্বর ও এই গোপন PIN দিন: ${s.pin}\nPIN কাউকে বলবেন না।\nhttps://duare-meherpur.github.io/Duare/`)}`
 
   if (state === 'loading') return <p className="note">লোড হচ্ছে…</p>
   if (state === 'setup') return <div className="msg err">একবারের কাজ বাকি: Supabase → SQL Editor-এ <b>supabase-subscriptions.sql</b> ফাইলটা চালান। তারপর <button type="button" className="btn btn-ghost" onClick={load}>আবার দেখুন</button></div>
@@ -118,6 +126,11 @@ export default function SubscriptionAdmin() {
                 <b>{s.plan}</b> · {FREQ[s.frequency]}<br />
                 <small>{s.phone_key ? '0' + s.phone_key : 'Google'}{s.customer_label ? ' · ' + s.customer_label : ''}</small><br />
                 <small className="note">{bnDate(s.start_date)} – {bnDate(s.end_date)} · {over ? 'মেয়াদ শেষ' : s.start_date > today ? 'এখনো শুরু হয়নি' : `আর ${toBnDigits(left)} দিন`}</small>
+                {s.phone_key && s.pin && <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 6 }}>
+                  <b style={{ letterSpacing: 2 }}>PIN: {s.pin}</b>
+                  <a className="btn btn-green" href={pinLink(s)} target="_blank" rel="noreferrer">WhatsApp-এ পাঠান</a>
+                  <button type="button" className="btn btn-ghost" onClick={() => newPin(s)}>নতুন PIN</button>
+                </span>}
               </span>
               <button type="button" className="btn btn-ghost" onClick={() => remove(s)}>মুছুন</button>
             </div>
