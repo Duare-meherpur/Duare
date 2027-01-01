@@ -8,6 +8,7 @@ import { DuareV28Home, V29HomeBoxes, CategoryGridPage, SectionPage, V28Descripti
 import { smartSearchProducts, hasExactMatch } from './lib/smartSearch.js'
 import { supabase, BUCKET } from './lib/supabase.js'
 import OrderTrack, { parseTrackHash } from './components/OrderTrack.jsx'
+import OrderReview from './components/OrderReview.jsx'
 import { toBnDigits, toBnPrice, toEnDigits, cleanPhone, normalizePhone, isValidBdPhone, waPhone, matchesSearch } from './lib/format.js'
 import { loadCart, saveCart, loadCustomer, saveCustomer, clearCustomer, loadPastOrders, addPastOrder, forgetPastCustomers } from './lib/storage.js'
 import './index.css'
@@ -149,6 +150,7 @@ useEffect(() => { if (!loading) { __duareSignalCatalogReady(); setSplashRetrying
   const [selected, setSelected] = useState(null)
   const [cartOpen, setCartOpen] = useState(false)
   const [buyNow, setBuyNow] = useState(null)
+  const [reviewOpen, setReviewOpen] = useState(false) // কনফার্মের আগের যাচাই পাতা
   const [catGridOpen, setCatGridOpen] = useState(false)
   const [sectionPage, setSectionPage] = useState(null)
 const [scrollTab, setScrollTab] = useState('home')
@@ -370,7 +372,7 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       if (buyNow) { setBuyNow(null) } else { setCart([]); saveCart([]) }
     } catch (e) {
       setOrderResult({ orderNo: '', items, customer: cust, error: 'অর্ডার সার্ভারে সেভ হয়নি। কারণ: ' + ((e && (e.message || e.code)) || 'জানা যায়নি') + '। নিচের WhatsApp বাটনে চাপ দিলে অর্ডারটা সরাসরি চলে যাবে।' })
-    } finally { setPlacing(false) }
+    } finally { setPlacing(false); setReviewOpen(false) }
   }
 
   const reorder = (past) => {
@@ -392,10 +394,10 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
   const browsing = activeCat !== 'সব' || query !== ''
   const sheetOpen = cartOpen || !!orderResult || medOpen || !!trackRoute || accountOpen
   useEffect(() => { if (pageCat !== BAKERY_TITLE) setBakeryView(null) }, [pageCat])
-  useEffect(() => { if (!cartOpen) setShopWarn(null) }, [cartOpen])
-  const depth = (bakeryView ? 1 : 0) + (sheetOpen ? 1 : 0) + (selected ? 1 : 0) + (pageCat ? 1 : 0) + (sectionPage ? 1 : 0) + (catGridOpen ? 1 : 0) + ((query.trim() && !pageCat && !catGridOpen && !sectionPage) ? 1 : 0)
+  useEffect(() => { if (!cartOpen) { setShopWarn(null); setReviewOpen(false) } }, [cartOpen])
+  const depth = (reviewOpen ? 1 : 0) + (bakeryView ? 1 : 0) + (sheetOpen ? 1 : 0) + (selected ? 1 : 0) + (pageCat ? 1 : 0) + (sectionPage ? 1 : 0) + (catGridOpen ? 1 : 0) + ((query.trim() && !pageCat && !catGridOpen && !sectionPage) ? 1 : 0)
   const layersRef = useRef({})
-  layersRef.current = { bakeryView: !!bakeryView, browsing, selected: !!selected, sheetOpen, pageCat: !!pageCat, sectionPage: !!sectionPage, catGridOpen, depth }
+  layersRef.current = { reviewOpen, bakeryView: !!bakeryView, browsing, selected: !!selected, sheetOpen, pageCat: !!pageCat, sectionPage: !!sectionPage, catGridOpen, depth }
   const goingBackRef = useRef(false)
 
   const syncHistory = () => {
@@ -418,7 +420,8 @@ const navHighlight = cartOpen ? 'cart' : scrollTab
       const now = layersRef.current
       let extra = now.depth - (e.state?.duare || 0)
       if (extra <= 0) { syncHistory(); return }
-      if (now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); setAccountOpen(false); extra-- }
+      if (now.reviewOpen) { setReviewOpen(false); extra-- }
+      if (extra > 0 && now.sheetOpen) { setCartOpen(false); setOrderResult(null); setMedOpen(false); setTrackRoute(null); setAccountOpen(false); extra-- }
       if (extra > 0 && now.selected) { setSelected(null); extra-- }
       if (extra > 0 && now.bakeryView) { setBakeryView(null); extra-- }
       if (extra > 0 && now.pageCat) { setPageCat(null); setActiveCat('সব'); if (window.location.hash.startsWith('#/category/')) window.history.replaceState({ duare: e.state?.duare || 0 }, '', window.location.pathname + window.location.search); extra-- }
@@ -639,7 +642,19 @@ return (
 
       {/* কার্ট + অর্ডার ফর্ম */}
       {cartOpen && !orderResult && (
-        <div className="overlay" onClick={() => setCartOpen(false)}><div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="overlay" onClick={() => setCartOpen(false)}>{reviewOpen ? <div className="sheet" key="review" onClick={(e) => e.stopPropagation()}>
+          <OrderReview
+            items={(buyNow ? [buyNow] : cart).map(fixWeightItem)}
+            customer={customer}
+            delivery={settings.delivery}
+            qtyLabel={qtyLabel}
+            placing={placing}
+            warning={multiShop && <div className="msg err" role="alert" style={{ marginTop: 12 }}>⚠️ আপনি {toBnDigits(checkoutShops.length)}টি বেকারি থেকে পণ্য নিচ্ছেন ({checkoutShops.join(', ')})। ডেলিভারিতে সময় বেশি লাগবে এবং ডেলিভারি চার্জ বেশি লাগতে পারে।</div>}
+            onEdit={() => setReviewOpen(false)}
+            onClose={() => setCartOpen(false)}
+            onConfirm={() => { if (!multiShop) placeOrder(); else setShopWarn('order') }}
+          />
+        </div> : <div className="sheet" key="cart" onClick={(e) => e.stopPropagation()}>
           <div className="sheet-head"><h2>{buyNow ? 'এখনই অর্ডার' : 'কার্ট'}</h2><button className="close-btn" onClick={() => setCartOpen(false)}>✕</button></div>
           {(buyNow ? [buyNow] : cart).length === 0 ? <div className="empty" style={{ marginTop: 12 }}>কার্ট এখনো খালি<br /><button className="btn btn-navy" style={{ marginTop: 10 }} onClick={() => setCartOpen(false)}>পণ্য দেখুন</button></div> : <>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
@@ -662,12 +677,12 @@ return (
               {(buyNow ? [buyNow] : cart).some((i) => i.price != null && i.price !== '') ? <span>মোট: <b>{toBnPrice(Math.round((buyNow ? [buyNow] : cart).reduce((sum, i) => sum + (i.price != null && i.price !== '' ? Number(i.price) * (sellModeOf(i) === 'kg' && i.unit === '১ কেজি' ? i.qty : i.qty) : 0), 0)))}</b></span> : <span className="note">মোট খরচ WhatsApp-এ জানিয়ে দেওয়া হবে</span>}
             </div>
             {multiShop && <div className="msg err" role="alert" style={{ marginTop: 12 }}>⚠️ আপনি {toBnDigits(checkoutShops.length)}টি বেকারি থেকে পণ্য নিচ্ছেন ({checkoutShops.join(', ')})। ডেলিভারিতে সময় বেশি লাগবে এবং ডেলিভারি চার্জ বেশি লাগতে পারে।</div>}
-            <button className="btn btn-orange btn-block" disabled={placing} onClick={() => { if (!multiShop) placeOrder(); else if (validateForm()) setShopWarn('order') }} style={{ marginTop: 12 }}>{placing ? 'অর্ডার পাঠানো হচ্ছে…' : 'অর্ডার কনফার্ম করুন'}</button>
+            <button className="btn btn-orange btn-block" disabled={placing} onClick={() => { if (validateForm()) setReviewOpen(true) }} style={{ marginTop: 12, minHeight: 50 }}>পরের ধাপ: অর্ডার যাচাই করুন →</button>
             <a className="btn btn-green btn-block" style={{ marginTop: 8 }} href={waLink(buildWaText('', buyNow ? [buyNow] : cart, { ...customer, phone: cleanPhone(customer.phone) }))} onClick={(e) => { if (!validateForm()) { e.preventDefault(); return } if (multiShop) { e.preventDefault(); setShopWarn('wa') } }}>WhatsApp-এ অর্ডার পাঠান</a>
             {buyNow ? <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setBuyNow(null); setCartOpen(false) }}>বাতিল করুন</button> : <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setCart([]); saveCart([]) }}>কার্ট খালি করুন</button>}
             <p className="note" style={{ textAlign: 'center', marginTop: 10 }}>পেমেন্ট: Cash on Delivery · ডেলিভারি: মেহেরপুর সদর</p>
           </>}
-        </div></div>
+        </div>}</div>
       )}
 
       {/* একাধিক বেকারি: অর্ডারের আগে সতর্কতা */}
