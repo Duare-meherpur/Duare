@@ -480,6 +480,17 @@ return (
         <div className="section"><div className="search-box" data-duare-search-wrap="1"><span>🔍</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="চাল, তেল, ডিম খুঁজুন..." aria-label="পণ্য খুঁজুন"  data-duare-search-input="1" />{query && <button onClick={() => setQuery('')} aria-label="খোঁজ মুছুন">✕</button>}</div></div>
       )}
 
+      {/* এক চাপে অর্ডার: WhatsApp খুলবে, কাস্টমার ছবি পাঠাবে, অ্যাডমিন কনফার্ম করবে */}
+      {!query.trim() && (
+        <div className="section" style={{ paddingBottom: 0 }}>
+          <a className="btn btn-green btn-block" style={{ minHeight: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'left' }}
+            href={waLink(`আসসালামু আলাইকুম, ছবি দিয়ে অর্ডার করতে চাই।\nনাম: ${customer.name || ''}\nঠিকানা: ${customer.address || ''}\n(এখন ছবি পাঠাচ্ছি)`)}>
+            <span style={{ fontSize: 28 }} aria-hidden>📷</span>
+            <span><b style={{ fontSize: 17, display: 'block' }}>ছবি পাঠিয়ে অর্ডার করুন</b><small style={{ display: 'block', fontWeight: 500 }}>ফর্দ বা পণ্যের ছবি WhatsApp-এ দিন</small></span>
+          </a>
+        </div>
+      )}
+
       {/* অ্যাপ ইনস্টল - শুধু ইনস্টল সম্ভব হলে */}
       {!isInstalled && (
         <div className="section" style={{ paddingBottom: 0 }}>
